@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">RCH Register</string>
+    <string name="phase_one_ready">Setup complete. Screens arrive in later phases.</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_replace">Replace</string>
+    <string name="pin_enter">Enter PIN</string>
+    <string name="pin_create">Create a 4–6 digit PIN</string>
+    <string name="dashboard_title">Dashboard</string>
+    <string name="search_hint">Name, husband/guardian, mobile or RCH/MCP ID</string>
+    <string name="kpi_anc_due">Due for ANC</string>
+    <string name="kpi_anc_missed">Missed ANC date</string>
+    <string name="kpi_delivery_due">Due for delivery</string>
+    <string name="kpi_high_risk">High risk (red sticker)</string>
+    <string name="kpi_pnc_due">PNC due / missed</string>
+    <string name="kpi_hbnc_due">HBNC due / missed</string>
+    <string name="id_photo_attached">ID photo attached</string>
+    <string name="id_photo_none">No ID photo</string>
+    <string name="aadhaar_length_warning">Aadhaar number is usually 12 digits. You can still save.</string>
+    <string name="consent_noted">Patient consent noted</string>
+</resources>
