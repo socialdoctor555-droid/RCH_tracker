@@ -120,9 +120,13 @@ class RegisterRepository(
     suspend fun revealAadhaar(woman: PregnantWomanEntity): String? =
         withContext(Dispatchers.IO) { woman.aadhaarEncrypted?.let(crypto::decryptText) }
 
-    suspend fun changeStatus(woman: PregnantWomanEntity, status: PwStatus, notes: String) =
-        women.update(woman.copy(status = status, statusReasonNotes = notes,
-            statusChangedDate = LocalDate.now(), updatedAt = System.currentTimeMillis()))
+    suspend fun changeStatus(
+        woman: PregnantWomanEntity,
+        status: PwStatus,
+        notes: String,
+        date: LocalDate = LocalDate.now(),
+    ) = women.update(woman.copy(status = status, statusReasonNotes = notes,
+            statusChangedDate = date, updatedAt = System.currentTimeMillis()))
 
     suspend fun saveVisit(woman: PregnantWomanEntity, visit: AncVisitEntity) = db.withTransaction {
         val lmp = rules.effectiveLmp(woman.lmpDate, woman.eddOverrideDate)

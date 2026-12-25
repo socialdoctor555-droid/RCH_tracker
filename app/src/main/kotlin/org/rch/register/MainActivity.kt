@@ -9,10 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -56,11 +52,11 @@ class MainActivity : FragmentActivity() {
                     else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
                 }
-                LegacyMaterialBridge {
+                Box(Modifier.fillMaxSize().background(colors.canvas)) {
                     // Keeps the current screen and any pending file pick across a re-lock.
                     val holder = rememberSaveableStateHolder()
                     if (!app.unlocked) {
-                        Box(Modifier.safeDrawingPadding().imePadding().padding(24.dp), Alignment.Center) {
+                        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(24.dp), Alignment.Center) {
                             LockScreen(this@MainActivity, app.pin) { app.unlocked = true }
                         }
                     } else {
@@ -81,26 +77,5 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
-    }
-}
-
-/** Temporary: tints the screens not yet rebuilt (batches 2 and 3). Remove with the last batch. */
-@Composable
-private fun LegacyMaterialBridge(content: @Composable () -> Unit) {
-    val c = Pink.colors
-    val base = if (c.isDark) darkColorScheme() else lightColorScheme()
-    val scheme = base.copy(
-        primary = c.accentDeep, onPrimary = c.onAccent,
-        primaryContainer = c.accentSoft, onPrimaryContainer = c.accentDeep,
-        secondaryContainer = c.accentSoft, onSecondaryContainer = c.accentDeep,
-        background = c.canvas, onBackground = c.textPrimary,
-        surface = c.canvas, onSurface = c.textPrimary,
-        surfaceVariant = c.muted, onSurfaceVariant = c.textSecondary,
-        surfaceContainerLow = c.surface, surfaceContainer = c.surface,
-        surfaceContainerHigh = c.surface, surfaceContainerHighest = c.surface,
-        outline = c.textTertiary, outlineVariant = c.hairline,
-    )
-    MaterialTheme(colorScheme = scheme) {
-        Surface(Modifier.fillMaxSize().background(c.canvas), color = c.canvas, content = content)
     }
 }

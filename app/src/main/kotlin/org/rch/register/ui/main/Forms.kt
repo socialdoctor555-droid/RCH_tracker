@@ -1,28 +1,33 @@
 package org.rch.register.ui.main
 
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R.string as S
 import org.rch.register.data.db.*
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.*
+import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.viewmodel.PwDetailViewModel
 import org.rch.register.ui.viewmodel.PwFormViewModel
 import org.rch.register.ui.viewmodel.ViewModels
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 @Composable
 private fun SaveButton(invalid: Boolean, failed: Boolean, label: Int = S.action_save, onClick: () -> Unit) {
-    if (invalid) Text(stringResource(S.f_check_fields), color = MaterialTheme.colorScheme.error)
-    if (failed) Text(stringResource(S.f_save_failed), color = MaterialTheme.colorScheme.error)
-    Button(onClick) { Text(stringResource(label)) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (invalid) PinkText(stringResource(S.f_check_fields), style = PinkType.footnote, color = Pink.colors.highRisk.ink)
+        if (failed) PinkText(stringResource(S.f_save_failed), style = PinkType.footnote, color = Pink.colors.highRisk.ink)
+        CupertinoButton(stringResource(label), onClick, Modifier.fillMaxWidth(), ButtonKind.PRIMARY)
+    }
 }
 
 @Composable
@@ -30,61 +35,114 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
     val model: PwFormViewModel = viewModel(factory = ViewModels.form(container))
     val areas by model.areas.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
+    val today = remember { LocalDate.now() }
     val f = rememberForm {
-        old?.let(::fieldsOf) ?: mapOf("registrationDate" to LocalDate.now().show(), "gravida" to "1")
+        old?.let(::fieldsOf) ?: mapOf("registrationDate" to today.show(), "gravida" to "1")
     }
     var aadhaar by remember { mutableStateOf("") } // never written to saved state
     var invalid by remember { mutableStateOf(false) }
+
+    val previewLmp = f.peekDate("lmpDate")
+    val previewEddOverride = f.peekDate("eddOverrideDate")
+    val lmpHelper = remember(previewLmp, previewEddOverride, today) {
+        val anchor = previewLmp ?: previewEddOverride?.let(container.rules::lmpFromEdd)
+        if (anchor == null) null else {
+            val edd = container.rules.effectiveEdd(anchor, previewEddOverride)
+            val effLmp = container.rules.effectiveLmp(anchor, previewEddOverride)
+            val days = ChronoUnit.DAYS.between(effLmp, today).coerceAtLeast(0).toInt()
+            Triple(edd.displayDate(), days / 7, days % 7)
+        }
+    }?.let { (eddStr, w, d) -> stringResource(S.cal_lmp_preview, eddStr, w, d) }
+
     FormColumn(modifier) {
-        f.Choice("areaId", S.f_areaId, areas.map { it.id.toString() to it.name })
-        f.Input("name", S.f_name)
-        f.Input("husbandOrGuardianName", S.f_husbandOrGuardianName)
-        f.Number("ageYears", S.f_ageYears)
-        f.Input("caste", S.f_caste)
-        f.Input("mobileNumber", S.f_mobileNumber, KeyboardType.Phone)
-        f.Input("rchMcpId", S.f_rchMcpId)
-        OutlinedTextField(aadhaar, { v -> aadhaar = v.filter(Char::isDigit) },
-            label = { Text(stringResource(S.f_aadhaar)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-        if (aadhaar.isNotEmpty() && aadhaar.length != 12) Text(stringResource(S.aadhaar_length_warning))
-        if (old?.aadhaarEncrypted != null) f.Check("removeAadhaar", S.f_remove_aadhaar)
-        f.Date("registrationDate", S.f_registrationDate)
-        f.Date("lmpDate", S.f_lmpDate)
-        f.Date("eddOverrideDate", S.f_eddOverrideDate)
-        f.Input("eddOverrideReason", S.f_eddOverrideReason)
-        f.Number("heightCm", S.f_heightCm)
-        f.Number("bookingWeightKg", S.f_bookingWeightKg)
-        f.Number("gravida", S.f_gravida)
-        f.Number("para", S.f_para)
-        f.Number("livingChildren", S.f_livingChildren)
-        f.Number("abortions", S.f_abortions)
-        f.Date("lastDeliveryDate", S.f_lastDeliveryDate)
-        f.Check("priorTwoTdWithinThreeYears", S.f_priorTwoTdWithinThreeYears)
-        f.Choice("previousDeliveryMode", S.f_previousDeliveryMode, options<PreviousDelivery>())
-        f.Check("previousStillbirth", S.f_previousStillbirth)
-        f.Check("previousPreEclampsia", S.f_previousPreEclampsia)
-        f.Input("previousComplicationsNotes", S.f_previousComplicationsNotes)
-        f.Choice("bloodGroup", S.f_bloodGroup,
-            listOf("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-").map { it to it })
-        f.Choice("hbsAgStatus", S.f_hbsAgStatus, options<TestResult>())
-        f.Choice("malariaStatus", S.f_malariaStatus, options<TestResult>())
-        f.Choice("hivStatus", S.f_hivStatus, options<TestResult>())
-        f.Choice("syphilisVdrlStatus", S.f_syphilisVdrlStatus, options<TestResult>())
-        f.Input("tshNotes", S.f_tshNotes)
-        f.Check("diabetes", S.f_diabetes)
-        f.Check("hypertension", S.f_hypertension)
-        f.Check("tuberculosis", S.f_tuberculosis)
-        f.Check("thyroid", S.f_thyroid)
-        f.Check("cardiac", S.f_cardiac)
-        f.Check("multiplePregnancy", S.f_multiplePregnancy)
-        f.Input("medicalHistoryNotes", S.f_medicalHistoryNotes)
-        f.Check("manualHighRiskOverride", S.f_manualHighRiskOverride)
-        f.Input("manualHighRiskNotes", S.f_manualHighRiskNotes)
-        f.Check("pmsmaCompleted", S.f_pmsmaCompleted)
-        f.Date("pmsmaDate", S.f_pmsmaDate)
+        InsetGroupedSection(header = stringResource(S.sec_identity)) {
+            row { f.Choice("areaId", S.f_areaId, areas.map { it.id.toString() to displayName(it.name) }, optional = false) }
+            row { f.Input("name", S.f_name) }
+            row { f.Input("husbandOrGuardianName", S.f_husbandOrGuardianName) }
+            row { f.Number("ageYears", S.f_ageYears) }
+            row { f.Input("caste", S.f_caste) }
+            row { f.Input("mobileNumber", S.f_mobileNumber, KeyboardType.Phone) }
+            row { f.Input("rchMcpId", S.f_rchMcpId) }
+            row {
+                Column {
+                    CupertinoTextField(
+                        value = aadhaar,
+                        onValueChange = { v -> aadhaar = v.filter(Char::isDigit) },
+                        label = stringResource(S.f_aadhaar),
+                        inline = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    if (aadhaar.isNotEmpty() && aadhaar.length != 12) {
+                        PinkText(
+                            stringResource(S.aadhaar_length_warning),
+                            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                            PinkType.footnote,
+                            Pink.colors.ancMissed.ink,
+                        )
+                    }
+                }
+            }
+            if (old?.aadhaarEncrypted != null) {
+                row { f.Check("removeAadhaar", S.f_remove_aadhaar) }
+            }
+        }
+
+        InsetGroupedSection(header = stringResource(S.sec_pregnancy)) {
+            row { f.Date("registrationDate", S.f_registrationDate, optional = false, maxDate = today) }
+            row {
+                f.Date(
+                    k = "lmpDate",
+                    label = S.f_lmpDate,
+                    optional = previewEddOverride != null,
+                    maxDate = today,
+                    helperText = lmpHelper,
+                )
+            }
+            row { f.Date("eddOverrideDate", S.f_eddOverrideDate, optional = true, maxDate = today.plusDays(320)) }
+            row { f.Input("eddOverrideReason", S.f_eddOverrideReason) }
+            row { f.Number("heightCm", S.f_heightCm) }
+            row { f.Number("bookingWeightKg", S.f_bookingWeightKg) }
+        }
+
+        InsetGroupedSection(header = stringResource(S.sec_obstetric)) {
+            row { f.Number("gravida", S.f_gravida) }
+            row { f.Number("para", S.f_para) }
+            row { f.Number("livingChildren", S.f_livingChildren) }
+            row { f.Number("abortions", S.f_abortions) }
+            row { f.Date("lastDeliveryDate", S.f_lastDeliveryDate, optional = true, minDate = today.minusYears(40), maxDate = today) }
+            row { f.Check("priorTwoTdWithinThreeYears", S.f_priorTwoTdWithinThreeYears) }
+            row { f.Choice("previousDeliveryMode", S.f_previousDeliveryMode, options<PreviousDelivery>()) }
+            row { f.Check("previousStillbirth", S.f_previousStillbirth) }
+            row { f.Check("previousPreEclampsia", S.f_previousPreEclampsia) }
+            row { f.Input("previousComplicationsNotes", S.f_previousComplicationsNotes) }
+        }
+
+        InsetGroupedSection(header = stringResource(S.sec_labs)) {
+            row { f.Choice("bloodGroup", S.f_bloodGroup, listOf("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-").map { it to it }) }
+            row { f.Choice("hbsAgStatus", S.f_hbsAgStatus, options<TestResult>()) }
+            row { f.Choice("malariaStatus", S.f_malariaStatus, options<TestResult>()) }
+            row { f.Choice("hivStatus", S.f_hivStatus, options<TestResult>()) }
+            row { f.Choice("syphilisVdrlStatus", S.f_syphilisVdrlStatus, options<TestResult>()) }
+            row { f.Input("tshNotes", S.f_tshNotes) }
+            row { f.Check("diabetes", S.f_diabetes) }
+            row { f.Check("hypertension", S.f_hypertension) }
+            row { f.Check("tuberculosis", S.f_tuberculosis) }
+            row { f.Check("thyroid", S.f_thyroid) }
+            row { f.Check("cardiac", S.f_cardiac) }
+            row { f.Check("multiplePregnancy", S.f_multiplePregnancy) }
+            row { f.Input("medicalHistoryNotes", S.f_medicalHistoryNotes) }
+        }
+
+        InsetGroupedSection(header = stringResource(S.sec_risk_pmsma)) {
+            row { f.Check("manualHighRiskOverride", S.f_manualHighRiskOverride) }
+            row { f.Input("manualHighRiskNotes", S.f_manualHighRiskNotes) }
+            row { f.Check("pmsmaCompleted", S.f_pmsmaCompleted) }
+            row { f.Date("pmsmaDate", S.f_pmsmaDate, optional = true, maxDate = today) }
+        }
+
         SaveButton(invalid, failed) {
             f.bad = false
-            val today = LocalDate.now()
+            val now = LocalDate.now()
             val edd = f.date("eddOverrideDate")
             val lmp = f.date("lmpDate") ?: edd?.let(container.rules::lmpFromEdd)
             val registered = f.date("registrationDate")
@@ -92,11 +150,12 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             val area = f.text("areaId").toLongOrNull()
             val base = old ?: PregnantWomanEntity(
                 recordUuid = UUID.randomUUID().toString(), areaId = 0, name = "", husbandOrGuardianName = "",
-                ageYears = 0, registrationDate = today, lmpDate = today, updatedAt = 0)
+                ageYears = 0, registrationDate = now, lmpDate = now, updatedAt = 0,
+            )
             val row = base.copy(
                 areaId = area ?: 0, name = f.text("name"), husbandOrGuardianName = f.text("husbandOrGuardianName"),
                 ageYears = age ?: 0, caste = f.text("caste"), mobileNumber = f.text("mobileNumber"),
-                rchMcpId = f.optional("rchMcpId"), registrationDate = registered ?: today, lmpDate = lmp ?: today,
+                rchMcpId = f.optional("rchMcpId"), registrationDate = registered ?: now, lmpDate = lmp ?: now,
                 eddOverrideDate = edd, eddOverrideReason = f.optional("eddOverrideReason"),
                 heightCm = f.num("heightCm"), bookingWeightKg = f.num("bookingWeightKg"),
                 gravida = f.int("gravida") ?: 1, para = f.int("para") ?: 0,
@@ -122,7 +181,7 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
                 pmsmaCompleted = f.flag("pmsmaCompleted"), pmsmaDate = f.date("pmsmaDate"),
             )
             invalid = f.bad || area == null || row.name.isEmpty() || age == null || age !in 10..60 ||
-                lmp == null || lmp.isAfter(today) || registered == null || registered.isAfter(today)
+                lmp == null || lmp.isAfter(now) || registered == null || registered.isAfter(now)
             val secret = if (f.flag("removeAadhaar")) "" else aadhaar.ifEmpty { null }
             if (!invalid) model.save(row, secret, onDone)
         }
@@ -133,41 +192,58 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
 fun AncForm(
     model: PwDetailViewModel, old: AncVisitEntity?, failed: Boolean, modifier: Modifier, onDone: () -> Unit,
 ) {
-    val f = rememberForm { old?.let(::fieldsOf) ?: mapOf("visitDate" to LocalDate.now().show()) }
+    val today = remember { LocalDate.now() }
+    val f = rememberForm { old?.let(::fieldsOf) ?: mapOf("visitDate" to today.show()) }
     var invalid by remember { mutableStateOf(false) }
+
     FormColumn(modifier) {
-        f.Date("visitDate", S.f_visitDate)
-        f.Number("weightKg", S.f_weightKg)
-        f.Number("bpSystolic", S.f_bpSystolic)
-        f.Number("bpDiastolic", S.f_bpDiastolic)
-        f.Number("pulseBpm", S.f_pulseBpm)
-        f.Number("hbGramsPerDl", S.f_hbGramsPerDl)
-        f.Choice("bloodSugarTestType", S.f_bloodSugarTestType, options<SugarTest>())
-        f.Number("bloodSugarMgDl", S.f_bloodSugarMgDl)
-        f.Choice("urineAlbumin", S.f_urineAlbumin, options<UrineLevel>())
-        f.Choice("urineSugar", S.f_urineSugar, options<UrineLevel>())
-        f.Check("pallorPresent", S.f_pallorPresent)
-        f.Check("jaundicePresent", S.f_jaundicePresent)
-        f.Check("pedalEdemaPresent", S.f_pedalEdemaPresent)
-        f.Number("fundalHeightCm", S.f_fundalHeightCm)
-        f.Number("abdominalGirthCm", S.f_abdominalGirthCm)
-        f.Choice("fhsPresent", S.f_fhsPresent, yesNo)
-        f.Number("fhsRateBpm", S.f_fhsRateBpm)
-        f.Input("fetalPresentation", S.f_fetalPresentation)
-        f.Choice("fetalMovementsNormal", S.f_fetalMovementsNormal, yesNo)
-        f.Choice("tdDoseGiven", S.f_tdDoseGiven, options<TdDose>())
-        f.Number("ifaTabletsDispensed", S.f_ifaTabletsDispensed)
-        f.Number("calciumTabletsDispensed", S.f_calciumTabletsDispensed)
-        f.Check("albendazole400mgGiven", S.f_albendazole400mgGiven)
-        f.Check("counselledBirthPreparedness", S.f_counselledBirthPreparedness)
-        f.Check("usgDone", S.f_usgDone)
-        f.Date("usgDate", S.f_usgDate)
-        f.Choice("usgType", S.f_usgType, options<UsgType>())
-        f.Input("usgSummary", S.f_usgSummary)
-        f.Input("dangerSignsNotes", S.f_dangerSignsNotes)
-        f.Input("referredToFacility", S.f_referredToFacility)
-        f.Date("nextVisitDueDate", S.f_nextVisitDueDate)
-        f.Input("remarks", S.f_remarks)
+        InsetGroupedSection(header = stringResource(S.sec_vitals)) {
+            row { f.Date("visitDate", S.f_visitDate, optional = false, maxDate = today) }
+            row { f.Number("weightKg", S.f_weightKg) }
+            row { f.Number("bpSystolic", S.f_bpSystolic) }
+            row { f.Number("bpDiastolic", S.f_bpDiastolic) }
+            row { f.Number("pulseBpm", S.f_pulseBpm) }
+            row { f.Number("hbGramsPerDl", S.f_hbGramsPerDl) }
+            row { f.Choice("bloodSugarTestType", S.f_bloodSugarTestType, options<SugarTest>()) }
+            row { f.Number("bloodSugarMgDl", S.f_bloodSugarMgDl) }
+            row { f.Choice("urineAlbumin", S.f_urineAlbumin, options<UrineLevel>()) }
+            row { f.Choice("urineSugar", S.f_urineSugar, options<UrineLevel>()) }
+        }
+
+        InsetGroupedSection(header = stringResource(S.sec_exam)) {
+            row { f.Check("pallorPresent", S.f_pallorPresent) }
+            row { f.Check("jaundicePresent", S.f_jaundicePresent) }
+            row { f.Check("pedalEdemaPresent", S.f_pedalEdemaPresent) }
+            row { f.Number("fundalHeightCm", S.f_fundalHeightCm) }
+            row { f.Number("abdominalGirthCm", S.f_abdominalGirthCm) }
+            row { f.Choice("fhsPresent", S.f_fhsPresent, yesNo) }
+            row { f.Number("fhsRateBpm", S.f_fhsRateBpm) }
+            row { f.Input("fetalPresentation", S.f_fetalPresentation) }
+            row { f.Choice("fetalMovementsNormal", S.f_fetalMovementsNormal, yesNo) }
+        }
+
+        InsetGroupedSection(header = stringResource(S.sec_interventions)) {
+            row { f.Choice("tdDoseGiven", S.f_tdDoseGiven, options<TdDose>()) }
+            row { f.Number("ifaTabletsDispensed", S.f_ifaTabletsDispensed) }
+            row { f.Number("calciumTabletsDispensed", S.f_calciumTabletsDispensed) }
+            row { f.Check("albendazole400mgGiven", S.f_albendazole400mgGiven) }
+            row { f.Check("counselledBirthPreparedness", S.f_counselledBirthPreparedness) }
+        }
+
+        InsetGroupedSection(header = stringResource(S.sec_usg)) {
+            row { f.Check("usgDone", S.f_usgDone) }
+            row { f.Date("usgDate", S.f_usgDate, optional = true, maxDate = today) }
+            row { f.Choice("usgType", S.f_usgType, options<UsgType>()) }
+            row { f.Input("usgSummary", S.f_usgSummary) }
+        }
+
+        InsetGroupedSection(header = stringResource(S.sec_followup)) {
+            row { f.Input("dangerSignsNotes", S.f_dangerSignsNotes) }
+            row { f.Input("referredToFacility", S.f_referredToFacility) }
+            row { f.Date("nextVisitDueDate", S.f_nextVisitDueDate, optional = true, maxDate = today.plusDays(320)) }
+            row { f.Input("remarks", S.f_remarks) }
+        }
+
         SaveButton(invalid, failed) {
             f.bad = false
             val date = f.date("visitDate")
@@ -206,26 +282,37 @@ fun AncForm(
 fun DeliveryForm(
     model: PwDetailViewModel, woman: PregnantWomanEntity, failed: Boolean, modifier: Modifier, onDone: () -> Unit,
 ) {
-    val f = rememberForm { mapOf("babyCount" to "1") }
+    val today = remember { LocalDate.now() }
+    val f = rememberForm { mapOf("deliveryDate" to today.show(), "babyCount" to "1") }
     var invalid by remember { mutableStateOf(false) }
     val count = f.text("babyCount").toIntOrNull() ?: 1
+
     FormColumn(modifier) {
-        f.Date("deliveryDate", S.f_deliveryDate)
-        f.Choice("deliveryPlace", S.f_deliveryPlace, options<DeliveryPlace>())
-        f.Choice("deliveryMode", S.f_deliveryMode, options<DeliveryMode>())
-        f.Choice("babyCount", S.f_babyCount, (1..4).map { "$it" to "$it" })
-        f.Number("pncHbGramsPerDl", S.f_pncHbGramsPerDl)
-        f.Input("motherComplicationsNotes", S.f_motherComplicationsNotes)
-        for (i in 1..count) {
-            HorizontalDivider()
-            Text("#$i")
-            f.Input("label$i", S.f_label)
-            f.Choice("sex$i", S.f_sex, options<Sex>())
-            f.Number("birthWeightKg$i", S.f_birthWeightKg)
-            f.Choice("outcomeType$i", S.f_outcomeType, options<OutcomeType>().filter { it.first != "MIXED" })
-            f.Check("sncuAdmission$i", S.f_sncuAdmission)
-            f.Input("notes$i", S.f_notes)
+        InsetGroupedSection(header = stringResource(S.sec_delivery)) {
+            row { f.Date("deliveryDate", S.f_deliveryDate, optional = false, minDate = woman.lmpDate, maxDate = today) }
+            row { f.Choice("deliveryPlace", S.f_deliveryPlace, options<DeliveryPlace>(), optional = false) }
+            row { f.Choice("deliveryMode", S.f_deliveryMode, options<DeliveryMode>(), optional = false) }
+            row { f.Choice("babyCount", S.f_babyCount, (1..4).map { "$it" to "$it" }, optional = false) }
+            row { f.Number("pncHbGramsPerDl", S.f_pncHbGramsPerDl) }
+            row { f.Input("motherComplicationsNotes", S.f_motherComplicationsNotes) }
         }
+
+        for (i in 1..count) {
+            InsetGroupedSection(header = stringResource(S.sec_baby_n, i)) {
+                row { f.Input("label$i", S.f_label) }
+                row { f.Choice("sex$i", S.f_sex, options<Sex>()) }
+                row { f.Number("birthWeightKg$i", S.f_birthWeightKg) }
+                row {
+                    f.Choice(
+                        "outcomeType$i", S.f_outcomeType,
+                        options<OutcomeType>().filter { it.first != "MIXED" }, optional = false,
+                    )
+                }
+                row { f.Check("sncuAdmission$i", S.f_sncuAdmission) }
+                row { f.Input("notes$i", S.f_notes) }
+            }
+        }
+
         SaveButton(invalid, failed) {
             f.bad = false
             val date = f.date("deliveryDate")
@@ -234,7 +321,8 @@ fun DeliveryForm(
                     babyIndex = i, label = f.optional("label$i") ?: "Baby $i",
                     sex = f.pick("sex$i", Sex.UNDETERMINED), birthWeightKg = f.num("birthWeightKg$i"),
                     outcomeType = f.pick("outcomeType$i", OutcomeType.LIVE_BIRTH),
-                    sncuAdmission = f.flag("sncuAdmission$i"), notes = f.text("notes$i"))
+                    sncuAdmission = f.flag("sncuAdmission$i"), notes = f.text("notes$i"),
+                )
             }
             val hb = f.num("pncHbGramsPerDl")
             // Place, mode and each outcome must be chosen, because they decide the visit schedule.
@@ -248,16 +336,20 @@ fun DeliveryForm(
                     deliveryMode = f.pick("deliveryMode", DeliveryMode.NORMAL),
                     outcomeType = babies.map { it.outcomeType }.distinct().singleOrNull() ?: OutcomeType.MIXED,
                     babyCount = count, pncHbGramsPerDl = hb,
-                    motherComplicationsNotes = f.text("motherComplicationsNotes")),
-                babies, onDone)
+                    motherComplicationsNotes = f.text("motherComplicationsNotes"),
+                ),
+                babies, onDone,
+            )
         }
     }
 }
 
 @Composable
 fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, onDone: () -> Unit) {
-    val f = rememberForm { mapOf("actualVisitDate" to LocalDate.now().show()) + fieldsOf(old) }
+    val today = remember { LocalDate.now() }
+    val f = rememberForm { mapOf("actualVisitDate" to today.show()) + fieldsOf(old) }
     var invalid by remember { mutableStateOf(false) }
+
     fun save(status: FollowUpStatus) {
         f.bad = false
         val row = old.copy(
@@ -267,32 +359,38 @@ fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, o
             breastfeedingOk = f.maybe("breastfeedingOk"), csectionWoundOk = f.maybe("csectionWoundOk"),
             ifaCalciumContinued = f.maybe("ifaCalciumContinued"),
             familyPlanningCounselled = f.flag("familyPlanningCounselled"),
-            dangerSigns = f.text("dangerSigns"), referralNotes = f.text("referralNotes"))
+            dangerSigns = f.text("dangerSigns"), referralNotes = f.text("referralNotes"),
+        )
         invalid = f.bad
         if (!invalid) { model.updatePnc(row); onDone() }
     }
+
     FormColumn(modifier) {
-        f.Date("actualVisitDate", S.f_actualVisitDate)
-        f.Number("bpSystolic", S.f_bpSystolic)
-        f.Number("bpDiastolic", S.f_bpDiastolic)
-        f.Number("pulseBpm", S.f_pulseBpm)
-        f.Number("temperatureC", S.f_temperatureC)
-        f.Choice("lochiaNormal", S.f_lochiaNormal, yesNo)
-        f.Choice("breastfeedingOk", S.f_breastfeedingOk, yesNo)
-        f.Choice("csectionWoundOk", S.f_csectionWoundOk, yesNo)
-        f.Choice("ifaCalciumContinued", S.f_ifaCalciumContinued, yesNo)
-        f.Check("familyPlanningCounselled", S.f_familyPlanningCounselled)
-        f.Input("dangerSigns", S.f_dangerSignsNotes)
-        f.Input("referralNotes", S.f_referralNotes)
+        InsetGroupedSection(header = stringResource(S.sec_pnc_check)) {
+            row { f.Date("actualVisitDate", S.f_actualVisitDate, optional = false, maxDate = today) }
+            row { f.Number("bpSystolic", S.f_bpSystolic) }
+            row { f.Number("bpDiastolic", S.f_bpDiastolic) }
+            row { f.Number("pulseBpm", S.f_pulseBpm) }
+            row { f.Number("temperatureC", S.f_temperatureC) }
+            row { f.Choice("lochiaNormal", S.f_lochiaNormal, yesNo) }
+            row { f.Choice("breastfeedingOk", S.f_breastfeedingOk, yesNo) }
+            row { f.Choice("csectionWoundOk", S.f_csectionWoundOk, yesNo) }
+            row { f.Choice("ifaCalciumContinued", S.f_ifaCalciumContinued, yesNo) }
+            row { f.Check("familyPlanningCounselled", S.f_familyPlanningCounselled) }
+            row { f.Input("dangerSigns", S.f_dangerSignsNotes) }
+            row { f.Input("referralNotes", S.f_referralNotes) }
+        }
         SaveButton(invalid, false, S.f_mark_done) { save(FollowUpStatus.DONE) }
-        TextButton({ save(FollowUpStatus.SKIPPED) }) { Text(stringResource(S.f_mark_skip)) }
+        CupertinoButton(stringResource(S.f_mark_skip), { save(FollowUpStatus.SKIPPED) }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
     }
 }
 
 @Composable
 fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier, onDone: () -> Unit) {
-    val f = rememberForm { mapOf("actualVisitDate" to LocalDate.now().show()) + fieldsOf(old) }
+    val today = remember { LocalDate.now() }
+    val f = rememberForm { mapOf("actualVisitDate" to today.show()) + fieldsOf(old) }
     var invalid by remember { mutableStateOf(false) }
+
     fun save(status: FollowUpStatus) {
         f.bad = false
         val row = old.copy(
@@ -302,24 +400,30 @@ fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier,
             lethargy = f.flag("lethargy"), poorSucking = f.flag("poorSucking"),
             fastBreathing = f.flag("fastBreathing"), jaundice = f.flag("jaundice"),
             feverOrHypothermia = f.flag("feverOrHypothermia"),
-            skinPustulesOrSepsis = f.flag("skinPustulesOrSepsis"), referralNotes = f.text("referralNotes"))
+            skinPustulesOrSepsis = f.flag("skinPustulesOrSepsis"), referralNotes = f.text("referralNotes"),
+        )
         invalid = f.bad
         if (!invalid) { model.updateHbnc(row); onDone() }
     }
+
     FormColumn(modifier) {
-        f.Date("actualVisitDate", S.f_actualVisitDate)
-        f.Number("babyWeightKg", S.f_babyWeightKg)
-        f.Number("temperatureC", S.f_temperatureC)
-        f.Input("cordStatus", S.f_cordStatus)
-        f.Input("feedingStatus", S.f_feedingStatus)
-        f.Check("lethargy", S.f_lethargy)
-        f.Check("poorSucking", S.f_poorSucking)
-        f.Check("fastBreathing", S.f_fastBreathing)
-        f.Check("jaundice", S.f_jaundice)
-        f.Check("feverOrHypothermia", S.f_feverOrHypothermia)
-        f.Check("skinPustulesOrSepsis", S.f_skinPustulesOrSepsis)
-        f.Input("referralNotes", S.f_referralNotes)
+        InsetGroupedSection(header = stringResource(S.sec_hbnc_check)) {
+            row { f.Date("actualVisitDate", S.f_actualVisitDate, optional = false, maxDate = today) }
+            row { f.Number("babyWeightKg", S.f_babyWeightKg) }
+            row { f.Number("temperatureC", S.f_temperatureC) }
+            row { f.Input("cordStatus", S.f_cordStatus) }
+            row { f.Input("feedingStatus", S.f_feedingStatus) }
+            row { f.Input("referralNotes", S.f_referralNotes) }
+        }
+        InsetGroupedSection(header = stringResource(S.sec_danger_signs)) {
+            row { f.Check("lethargy", S.f_lethargy) }
+            row { f.Check("poorSucking", S.f_poorSucking) }
+            row { f.Check("fastBreathing", S.f_fastBreathing) }
+            row { f.Check("jaundice", S.f_jaundice) }
+            row { f.Check("feverOrHypothermia", S.f_feverOrHypothermia) }
+            row { f.Check("skinPustulesOrSepsis", S.f_skinPustulesOrSepsis) }
+        }
         SaveButton(invalid, false, S.f_mark_done) { save(FollowUpStatus.DONE) }
-        TextButton({ save(FollowUpStatus.SKIPPED) }) { Text(stringResource(S.f_mark_skip)) }
+        CupertinoButton(stringResource(S.f_mark_skip), { save(FollowUpStatus.SKIPPED) }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
     }
 }

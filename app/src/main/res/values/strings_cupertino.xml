@@ -18,4 +18,15 @@
     <string name="status_migrated">Migrated out</string>
     <string name="status_closed">Closed</string>
     <string name="search_no_match">No matching records</string>
+    <string name="theme_header">Appearance</string>
+    <string name="theme_light">Light Pink</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_system">System</string>
+    <string name="backup_header">Encrypted backup</string>
+    <string name="export_header">Reporting export</string>
+    <string name="area_editor_header">Add or rename area</string>
+    <string name="area_list_header">Registered areas</string>
+    <string name="no_visits_yet">No ANC visits recorded yet</string>
+    <string name="no_delivery_yet">Delivery not recorded yet</string>
+    <string name="overweight_risk_note">Overweight risk</string>
 </resources>

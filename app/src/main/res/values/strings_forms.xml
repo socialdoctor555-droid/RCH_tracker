@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="f_name">Name</string>
     <string name="f_husbandOrGuardianName">Husband / guardian</string>
@@ -101,19 +102,59 @@
     <string name="f_jaundice">Baby jaundice</string>
     <string name="f_feverOrHypothermia">Fever / hypothermia</string>
     <string name="f_skinPustulesOrSepsis">Skin pustules / sepsis</string>
-    <string name="f_tab_profile">Profile</string>
-    <string name="f_tab_anc">ANC</string>
+    <string name="f_tab_profile">Profile &amp; ID</string>
+    <string name="f_tab_anc">ANC Visits</string>
     <string name="f_tab_after">Delivery / PNC</string>
     <string name="f_edit">Edit</string>
     <string name="f_record_delivery">Record delivery</string>
     <string name="f_change_status">Change status</string>
     <string name="f_add_anc">Add ANC visit</string>
     <string name="f_mark_done">Mark done</string>
-    <string name="f_mark_skip">Skipped</string>
+    <string name="f_mark_skip">Mark skipped</string>
     <string name="f_show">Show</string>
     <string name="f_hide">Hide</string>
     <string name="f_remove_aadhaar">Remove stored Aadhaar number</string>
-    <string name="f_check_fields">Check required fields and dates (DD-MM-YYYY)</string>
+    <string name="f_check_fields">Please check required fields and selected dates</string>
     <string name="f_save_failed">Could not save</string>
     <string name="f_joint">Joint ANM / CHO visit</string>
+
+    <!-- Calendar picker -->
+    <string name="cal_select_date">Select date</string>
+    <string name="cal_today">Today</string>
+    <string name="cal_clear">Clear</string>
+    <string name="cal_done">Done</string>
+    <string name="cal_prev_month">Previous month</string>
+    <string name="cal_next_month">Next month</string>
+    <string name="cal_toggle_month_year">Switch month and year</string>
+    <string name="cal_open_picker">Open calendar</string>
+    <string name="cal_year_label">Year</string>
+    <string name="cal_month_label">Month</string>
+    <string name="cal_lmp_preview">EDD %1$s · POG %2$dw %3$dd</string>
+
+    <!-- Form sections & status change -->
+    <string name="sec_identity">Identity &amp; contact</string>
+    <string name="sec_pregnancy">Pregnancy dates &amp; baseline</string>
+    <string name="sec_obstetric">Obstetric history</string>
+    <string name="sec_labs">Baseline labs &amp; medical history</string>
+    <string name="sec_risk_pmsma">High risk &amp; PMSMA</string>
+    <string name="sec_vitals">Visit &amp; vitals</string>
+    <string name="sec_exam">Exam &amp; fetal check</string>
+    <string name="sec_interventions">Interventions &amp; supplements</string>
+    <string name="sec_usg">Ultrasound (USG)</string>
+    <string name="sec_followup">Follow-up &amp; referral</string>
+    <string name="sec_delivery">Delivery details</string>
+    <string name="sec_baby_n">Baby #%1$d</string>
+    <string name="sec_pnc_check">Postnatal check</string>
+    <string name="sec_hbnc_check">Newborn check</string>
+    <string name="sec_danger_signs">Danger signs</string>
+    <string name="sec_id_docs">Aadhaar &amp; ID photos</string>
+    <string name="sec_anc_schedule">ANC schedule</string>
+    <string name="sec_anc_history">Recorded visits</string>
+    <string name="sec_pnc_schedule">Mother PNC schedule</string>
+    <string name="f_status_date">Status change date</string>
+    <string name="f_status_notes">Reason / notes (optional)</string>
+    <string name="f_none_selected">Select</string>
+    <string name="f_clear_choice">None</string>
+    <string name="f_recommended_gain">Recommended gain</string>
+    <string name="f_weight_gain">Weight gain</string>
 </resources>

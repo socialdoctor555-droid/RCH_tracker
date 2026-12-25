@@ -13,6 +13,7 @@ import org.rch.register.data.repository.*
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.PwStatus
 import java.io.File
+import java.time.LocalDate
 
 abstract class BaseViewModel : ViewModel() {
     private val _failed = MutableStateFlow(false)
@@ -99,7 +100,7 @@ class PwDetailViewModel(private val repository: RegisterRepository, pwId: Long) 
 
     fun reveal() = action { _aadhaar.value = repository.revealAadhaar(woman) }
     fun hide() { _aadhaar.value = null }
-    fun changeStatus(status: PwStatus, notes: String) = action { repository.changeStatus(woman, status, notes) }
+    fun changeStatus(status: PwStatus, notes: String, date: LocalDate = LocalDate.now()) = action { repository.changeStatus(woman, status, notes, date) }
     fun saveVisit(visit: AncVisitEntity, onDone: () -> Unit) = action(onDone) { repository.saveVisit(woman, visit) }
     fun recordDelivery(outcome: DeliveryOutcomeEntity, babies: List<NewbornEntity>, onDone: () -> Unit) =
         action(onDone) { repository.recordDelivery(woman, outcome, babies) }
