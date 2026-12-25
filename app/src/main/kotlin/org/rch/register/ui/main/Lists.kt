@@ -3,30 +3,42 @@ package org.rch.register.ui.main
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.clickable
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material3.*
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R
+import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.repository.PwSummary
 import org.rch.register.di.AppContainer
+import org.rch.register.domain.PwStatus
+import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.viewmodel.DashboardViewModel
 import org.rch.register.ui.viewmodel.PwListViewModel
 import org.rch.register.ui.viewmodel.ViewModels
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 fun Kpi.label(): Int = when (this) {
     Kpi.ANC_DUE -> R.string.kpi_anc_due
@@ -37,31 +49,221 @@ fun Kpi.label(): Int = when (this) {
     Kpi.HBNC_DUE -> R.string.kpi_hbnc_due
 }
 
+@DrawableRes
+private fun Kpi.icon(): Int = when (this) {
+    Kpi.ANC_DUE -> R.drawable.ic_calendar
+    Kpi.ANC_MISSED -> R.drawable.ic_warning
+    Kpi.DELIVERY_DUE -> R.drawable.ic_hospital
+    Kpi.HIGH_RISK -> R.drawable.ic_heart_alert
+    Kpi.PNC_DUE -> R.drawable.ic_mother
+    Kpi.HBNC_DUE -> R.drawable.ic_baby
+}
+
 @Composable
-fun Dashboard(container: AppContainer, onKpi: (Kpi) -> Unit, onWoman: (Long) -> Unit, modifier: Modifier) {
+private fun Kpi.tone(): Tone = when (this) {
+    Kpi.ANC_DUE -> Pink.colors.ancDue
+    Kpi.ANC_MISSED -> Pink.colors.ancMissed
+    Kpi.DELIVERY_DUE -> Pink.colors.deliveryDue
+    Kpi.HIGH_RISK -> Pink.colors.highRisk
+    Kpi.PNC_DUE -> Pink.colors.pnc
+    Kpi.HBNC_DUE -> Pink.colors.hbnc
+}
+
+/** For display only: the stored name is never changed. */
+fun displayName(name: String): String =
+    name.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+
+@Composable
+fun Dashboard(
+    container: AppContainer,
+    areas: List<AreaEntity>,
+    showMenu: Boolean,
+    onMenu: () -> Unit,
+    onSettings: () -> Unit,
+    onRegister: () -> Unit,
+    onKpi: (Kpi) -> Unit,
+    onArea: (Long) -> Unit,
+    onWoman: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val model: DashboardViewModel = viewModel(factory = ViewModels.dashboard(container))
     val query by model.query.collectAsStateWithLifecycle()
     val results by model.results.collectAsStateWithLifecycle()
     val counts by model.counts.collectAsStateWithLifecycle()
-    Column(modifier.padding(horizontal = 16.dp)) {
-        OutlinedTextField(
-            value = query, onValueChange = { model.query.value = it }, singleLine = true,
-            label = { Text(stringResource(R.string.search_hint)) }, modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        if (query.isNotBlank()) PwList(results, onWoman, Modifier.fillMaxSize())
-        else LazyVerticalGrid(
-            columns = GridCells.Adaptive(150.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val attention by model.attention.collectAsStateWithLifecycle()
+    val areaNames = remember(areas) { areas.associate { it.id to displayName(it.name) } }
+    val state = rememberLazyListState()
+    val collapsed by remember {
+        derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 90 }
+    }
+    val date = remember { LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM")) }
+
+    val menuButton: @Composable () -> Unit = {
+        if (showMenu) CircleIconButton(R.drawable.ic_menu, stringResource(R.string.menu), onMenu)
+    }
+    val settingsButton: @Composable () -> Unit = {
+        CircleIconButton(R.drawable.ic_settings, stringResource(R.string.settings), onSettings)
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val columns = if (maxWidth < 600.dp) 2 else 3
+        val side = if (maxWidth > 1072.dp) (maxWidth - 1040.dp) / 2 else 16.dp
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize().imePadding(),
+            contentPadding = PaddingValues(
+                start = side, end = side,
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 88.dp),
         ) {
-            items(Kpi.entries) { kpi ->
-                Card(onClick = { onKpi(kpi) }, modifier = Modifier.heightIn(min = 130.dp)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("${counts[kpi] ?: 0}", style = MaterialTheme.typography.displaySmall)
-                        Text(stringResource(kpi.label()))
+            item(key = "header") {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    menuButton()
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PinkText(stringResource(R.string.app_name), style = PinkType.largeTitle, maxLines = 1)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Pill(stringResource(R.string.offline_encrypted), Pink.colors.ancDue)
+                            PinkText(date, style = PinkType.footnote, color = Pink.colors.textSecondary, maxLines = 1)
+                        }
                     }
+                    settingsButton()
+                }
+            }
+            item(key = "search") {
+                CupertinoSearchBar(
+                    query, { model.query.value = it }, stringResource(R.string.search_hint),
+                    Modifier.widthIn(max = 680.dp),
+                )
+            }
+            if (query.isNotBlank()) {
+                if (results.isEmpty()) item(key = "no-results") { EmptyNote(stringResource(R.string.search_no_match)) }
+                else womanRows(results, areaNames, onWoman)
+            } else {
+                item(key = "kpis") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Kpi.entries.chunked(columns).forEach { group ->
+                            Row(
+                                Modifier.height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                group.forEach { kpi ->
+                                    KpiCard(kpi, counts[kpi] ?: 0, Modifier.weight(1f).fillMaxHeight()) { onKpi(kpi) }
+                                }
+                                repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+                if (attention.isNotEmpty()) item(key = "attention") {
+                    val header = stringResource(R.string.needs_attention)
+                    InsetGroupedSection(Modifier.padding(top = 8.dp), header) {
+                        attention.forEach { entry ->
+                            row(68.dp) {
+                                WomanRow(entry.summary, displayName(entry.areaName), showCall = false) {
+                                    onWoman(entry.summary.woman.id)
+                                }
+                            }
+                        }
+                    }
+                } else if (areas.isNotEmpty()) item(key = "area-shortcuts") {
+                    AreaShortcuts(areas, onArea)
+                }
+            }
+        }
+
+        AnimatedVisibility(collapsed, enter = fadeIn(), exit = fadeOut()) {
+            CupertinoTopBar(
+                stringResource(R.string.app_name), collapsed = true,
+                leading = menuButton, trailing = { settingsButton() },
+            )
+        }
+
+        val accent = Pink.colors.accent
+        val shape = RoundedCornerShape(26.dp)
+        Row(
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().imePadding().padding(20.dp)
+                .shadow(8.dp, shape, ambientColor = accent, spotColor = accent)
+                .pressScaleClickable(shape = shape, onClick = onRegister)
+                .background(accent).heightIn(min = 52.dp).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PinkIcon(R.drawable.ic_plus, null, tint = Pink.colors.onAccent, size = 20.dp)
+            PinkText(stringResource(R.string.register_pw), style = PinkType.headline, color = Pink.colors.onAccent)
+        }
+    }
+}
+
+@Composable
+private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Unit) {
+    val colors = Pink.colors
+    val tone = kpi.tone()
+    val active = count > 0
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier.pressScaleClickable(shape = shape, onClick = onClick).background(colors.surface)
+            .border(1.dp, if (active) tone.ink.copy(alpha = 0.3f) else colors.surface, shape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(kpi.icon(), if (active) tone else Tone(colors.textTertiary, colors.field), size = 36.dp)
+            Spacer(Modifier.weight(1f))
+            PinkIcon(R.drawable.ic_chevron_right, null, tint = colors.textTertiary, size = 16.dp)
+        }
+        PinkText("$count", Modifier.padding(top = 6.dp), PinkType.count)
+        BasicText(
+            stringResource(kpi.label()),
+            style = PinkType.subhead.copy(color = colors.textPrimary),
+            minLines = 2,
+        )
+        PinkText(
+            stringResource(if (active) R.string.kpi_tap else R.string.kpi_all_clear),
+            style = PinkType.caption,
+            color = if (active) tone.ink else colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun AreaShortcuts(areas: List<AreaEntity>, onArea: (Long) -> Unit) {
+    InsetGroupedSection(Modifier.padding(top = 8.dp), stringResource(R.string.areas_header)) {
+        areas.forEach { area ->
+            row(58.dp) {
+                GroupedRow(displayName(area.name), icon = R.drawable.ic_location, onClick = { onArea(area.id) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyNote(text: String) {
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Pink.colors.surface).padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) { PinkText(text, color = Pink.colors.textSecondary) }
+}
+
+/** Lazy rows that still look like one inset grouped section. */
+private fun androidx.compose.foundation.lazy.LazyListScope.womanRows(
+    women: List<PwSummary>,
+    areaNames: Map<Long, String>,
+    onWoman: (Long) -> Unit,
+) {
+    item(key = "rows") {
+        // A single item keeps the parent's 12 dp spacing from splitting the group.
+        InsetGroupedSection {
+            women.forEach { item ->
+                row(68.dp) {
+                    WomanRow(item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
                 }
             }
         }
@@ -69,52 +271,146 @@ fun Dashboard(container: AppContainer, onKpi: (Kpi) -> Unit, onWoman: (Long) -> 
 }
 
 @Composable
-fun FilteredList(container: AppContainer, areaId: Long?, kpi: Kpi?, onWoman: (Long) -> Unit, modifier: Modifier) {
+fun FilteredList(
+    container: AppContainer,
+    areas: List<AreaEntity>,
+    areaId: Long?,
+    kpi: Kpi?,
+    title: String,
+    onBack: () -> Unit,
+    onSettings: () -> Unit,
+    onWoman: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val model: PwListViewModel = viewModel(key = "list-$areaId-$kpi", factory = ViewModels.list(container, areaId, kpi))
     val women by model.women.collectAsStateWithLifecycle()
-    PwList(women, onWoman, modifier)
+    var query by rememberSaveable(areaId, kpi) { mutableStateOf("") }
+    var filter by rememberSaveable(areaId, kpi) { mutableStateOf(0) }
+    val areaNames = remember(areas) { areas.associate { it.id to displayName(it.name) } }
+    val shown = remember(women, query, filter) {
+        val q = query.trim()
+        women.filter { item ->
+            val w = item.woman
+            val matches = q.isEmpty() || w.name.contains(q, true) || w.husbandOrGuardianName.contains(q, true) ||
+                w.mobileNumber.contains(q) || w.rchMcpId.orEmpty().contains(q, true)
+            matches && when (filter) {
+                1 -> item.highRisk
+                2 -> item.ancDue || item.deliveryDue || item.pncDue || item.hbncDueBabies > 0
+                3 -> item.ancMissed
+                else -> true
+            }
+        }
+    }
+    val state = rememberLazyListState()
+    val collapsed by remember { derivedStateOf { state.firstVisibleItemIndex > 0 } }
+    val filters = listOf(
+        stringResource(R.string.filter_all), stringResource(R.string.filter_risk),
+        stringResource(R.string.filter_due), stringResource(R.string.filter_missed),
+    )
+
+    Column(modifier.fillMaxSize()) {
+        CupertinoTopBar(
+            title, collapsed,
+            leading = { CircleIconButton(R.drawable.ic_back, stringResource(R.string.back), onBack) },
+            trailing = { CircleIconButton(R.drawable.ic_settings, stringResource(R.string.settings), onSettings) },
+        )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val side = if (maxWidth > 872.dp) (maxWidth - 840.dp) / 2 else 16.dp
+            LazyColumn(
+                state = state,
+                modifier = Modifier.fillMaxSize().imePadding(),
+                contentPadding = PaddingValues(
+                    start = side, end = side,
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp,
+                ),
+            ) {
+                item(key = "title") { CupertinoLargeTitle(title, Modifier.padding(bottom = 12.dp)) }
+                item(key = "search") {
+                    CupertinoSearchBar(query, { query = it }, stringResource(R.string.search_hint))
+                }
+                item(key = "filters") {
+                    CupertinoSegmentedControl(filters, filter, { filter = it }, Modifier.padding(vertical = 12.dp))
+                }
+                if (shown.isEmpty()) item(key = "empty") { EmptyNote(stringResource(R.string.empty_list)) }
+                // Lazy: an area can hold hundreds of records.
+                itemsIndexed(shown, key = { _, item -> item.woman.id }) { index, item ->
+                    val top = if (index == 0) 22.dp else 0.dp
+                    val bottom = if (index == shown.lastIndex) 22.dp else 0.dp
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom))
+                            .background(Pink.colors.surface),
+                    ) {
+                        if (index > 0) Hairline(startInset = 68.dp)
+                        WomanRow(item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
+                    }
+                }
+            }
+        }
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PwList(women: List<PwSummary>, onWoman: (Long) -> Unit, modifier: Modifier) {
+private fun WomanRow(item: PwSummary, areaName: String, showCall: Boolean = true, onClick: () -> Unit) {
+    val colors = Pink.colors
     val context = LocalContext.current
-    if (women.isEmpty()) {
-        Text(stringResource(R.string.empty_list), modifier.padding(16.dp))
-        return
+    val woman = item.woman
+    val progress = when (woman.status) {
+        PwStatus.ACTIVE_ANC -> null
+        PwStatus.DELIVERED_PNC_HBNC -> stringResource(R.string.status_delivered)
+        PwStatus.ABORTION -> stringResource(R.string.status_abortion)
+        PwStatus.MIGRATED_OUT -> stringResource(R.string.status_migrated)
+        PwStatus.CLOSED -> stringResource(R.string.status_closed)
     }
-    LazyColumn(modifier) {
-        items(women, key = { it.woman.id }) { item ->
-            val badges = listOfNotNull(
-                stringResource(if (item.highRisk) R.string.badge_red else R.string.badge_green),
-                if (item.ancMissed) stringResource(R.string.badge_missed) else null,
-                if (item.ancDue) stringResource(R.string.badge_due) else null,
-                if (item.deliveryDue) stringResource(R.string.badge_delivery) else null,
-                if (item.pncDue) stringResource(R.string.badge_pnc) else null,
-                if (item.hbncDueBabies > 0) stringResource(R.string.badge_hbnc) else null,
+    val info = stringResource(R.string.row_info, woman.husbandOrGuardianName, item.weeks)
+    val subtitle = listOf(
+        if (progress == null) info else "${woman.husbandOrGuardianName} · $progress",
+        areaName,
+    ).filter { it.isNotBlank() }.joinToString(" · ")
+
+    Row(
+        Modifier.fillMaxWidth().pressScaleClickable(pressedScale = 0.985f, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(42.dp).clip(CircleShape).background(colors.accentSoft),
+            contentAlignment = Alignment.Center,
+        ) { PinkText(woman.name.trim().take(1).uppercase(), style = PinkType.headline, color = colors.accentDeep) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            PinkText(woman.name, style = PinkType.headline)
+            PinkText(
+                subtitle, style = PinkType.footnote.copy(fontFeatureSettings = "tnum"),
+                color = colors.textSecondary,
             )
-            ListItem(
-                modifier = Modifier.clickable { onWoman(item.woman.id) },
-                headlineContent = { Text(item.woman.name) },
-                supportingContent = {
-                    Column {
-                        Text(stringResource(R.string.row_info, item.woman.husbandOrGuardianName, item.weeks))
-                        Text(badges.joinToString(" · "),
-                            color = if (item.highRisk) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.primary)
-                    }
-                },
-                trailingContent = {
-                    if (item.woman.mobileNumber.isNotBlank()) IconButton({
-                        try {
-                            context.startActivity(
-                                Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", item.woman.mobileNumber, null)))
-                        } catch (e: ActivityNotFoundException) {
-                            // Tablets without a dialler have nothing to open.
-                        }
-                    }) { Icon(Icons.Filled.Call, stringResource(R.string.call)) }
-                },
-            )
-            HorizontalDivider()
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (item.highRisk) Pill(stringResource(R.string.badge_red), colors.highRisk)
+                else Pill(stringResource(R.string.badge_green), colors.noRisk)
+                if (item.ancMissed) Pill(stringResource(R.string.badge_missed), colors.ancMissed)
+                if (item.ancDue) Pill(stringResource(R.string.badge_due), colors.ancDue)
+                if (item.deliveryDue) Pill(stringResource(R.string.badge_delivery), colors.deliveryDue)
+                if (item.pncDue) Pill(stringResource(R.string.badge_pnc), colors.pnc)
+                if (item.hbncDueBabies > 0) Pill(stringResource(R.string.badge_hbnc), colors.hbnc)
+            }
         }
+        if (showCall && woman.mobileNumber.isNotBlank()) {
+            val call = stringResource(R.string.call)
+            Box(
+                Modifier.size(42.dp).pressScaleClickable(onClickLabel = call, shape = CircleShape) {
+                    try {
+                        context.startActivity(
+                            Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", woman.mobileNumber, null)))
+                    } catch (e: ActivityNotFoundException) {
+                        // Tablets without a dialler have nothing to open.
+                    }
+                }.background(colors.accentSoft),
+                contentAlignment = Alignment.Center,
+            ) { PinkIcon(R.drawable.ic_phone, call, tint = colors.accentDeep, size = 20.dp) }
+        }
+        PinkIcon(R.drawable.ic_chevron_right, null, tint = colors.textTertiary, size = 16.dp)
     }
 }

@@ -43,6 +43,16 @@ abstract class BaseViewModel : ViewModel() {
         stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initial)
 }
 
+/** Read-only row for the dashboard's "Needs attention" list. */
+data class AttentionItem(val summary: PwSummary, val areaName: String)
+
+private fun urgency(s: PwSummary): Int {
+    val active = s.woman.status == PwStatus.ACTIVE_ANC
+    return (if (active && s.highRisk) 8 else 0) + (if (s.ancMissed) 4 else 0) +
+        (if (s.deliveryDue) 2 else 0) + (if (s.pncDue || s.hbncDueBabies > 0) 2 else 0) +
+        (if (s.ancDue) 1 else 0)
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class DashboardViewModel(repository: RegisterRepository) : BaseViewModel() {
     val query = MutableStateFlow("")
@@ -50,10 +60,20 @@ class DashboardViewModel(repository: RegisterRepository) : BaseViewModel() {
     val counts = repository.summaries
         .map { list -> Kpi.entries.associateWith { kpi -> list.sumOf(kpi.count) } }
         .state(emptyMap())
+    val attention = combine(repository.summaries, repository.areas) { list, areas ->
+        val names = areas.associate { it.id to it.name }
+        list.filter { urgency(it) > 0 }
+            .sortedByDescending(::urgency)
+            .take(5)
+            .map { AttentionItem(it, names[it.woman.areaId].orEmpty()) }
+    }.state(emptyList())
 }
 
 class AreaViewModel(private val repository: RegisterRepository) : BaseViewModel() {
     val areas = repository.areas.state(emptyList())
+    val womenPerArea = repository.summaries
+        .map { list -> list.groupingBy { it.woman.areaId }.eachCount() }
+        .state(emptyMap())
     fun save(area: AreaEntity, onDone: () -> Unit) = action(onDone) { repository.saveArea(area) }
     fun delete(area: AreaEntity) = action { repository.deleteArea(area) }
 }

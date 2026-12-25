@@ -1,104 +1,252 @@
 package org.rch.register.ui.main
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import org.rch.register.R
+import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.repository.Kpi
 import org.rch.register.di.AppContainer
+import org.rch.register.ui.cupertino.*
+import org.rch.register.ui.viewmodel.AreaViewModel
 import org.rch.register.ui.viewmodel.ViewModels
+import kotlin.math.roundToInt
+
+private val DRAWER_WIDTH = 300.dp
 
 /** Routes: home, areas, settings, area:<id>, kpi:<name>. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(container: AppContainer) {
     var route by rememberSaveable { mutableStateOf("home") }
-    val drawer = rememberDrawerState(DrawerValue.Closed)
+    var drawerOpen by remember { mutableStateOf(false) }
+    val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
-    val areaModel: org.rch.register.ui.viewmodel.AreaViewModel = viewModel(factory = ViewModels.areas(container))
+    val areaModel: AreaViewModel = viewModel(factory = ViewModels.areas(container))
     val areas by areaModel.areas.collectAsStateWithLifecycle()
-    val openWoman: (Long) -> Unit = { route = "pw:$it" }
+    val perArea by areaModel.womenPerArea.collectAsStateWithLifecycle()
+
+    fun setDrawer(open: Boolean) {
+        drawerOpen = open
+        scope.launch {
+            progress.animateTo(
+                if (open) 1f else 0f,
+                spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+            )
+        }
+    }
     fun go(target: String) {
         route = target
-        scope.launch { drawer.close() }
+        setDrawer(false)
     }
-    BackHandler(route != "home" || drawer.isOpen) { go(if (drawer.isOpen) route else "home") }
+    val openWoman: (Long) -> Unit = { route = "pw:$it" }
+    BackHandler(route != "home" || drawerOpen) { if (drawerOpen) setDrawer(false) else go("home") }
 
     val kpi = if (route.startsWith("kpi:")) Kpi.valueOf(route.removePrefix("kpi:")) else null
     val areaId = if (route.startsWith("area:")) route.removePrefix("area:").toLong() else null
     val title = when {
         kpi != null -> stringResource(kpi.label())
-        areaId != null -> areas.firstOrNull { it.id == areaId }?.name.orEmpty()
+        areaId != null -> displayName(areas.firstOrNull { it.id == areaId }?.name.orEmpty())
         route == "new" -> stringResource(R.string.add_woman)
-        route.startsWith("pw:") -> stringResource(R.string.app_name)
         route == "areas" -> stringResource(R.string.areas_manage)
         route == "settings" -> stringResource(R.string.settings)
-        else -> stringResource(R.string.dashboard_title)
+        else -> stringResource(R.string.app_name)
     }
 
-    ModalNavigationDrawer(drawerState = drawer, drawerContent = {
-        ModalDrawerSheet {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-                NavigationDrawerItem({ Text(stringResource(R.string.dashboard_title)) }, route == "home", { go("home") })
-                HorizontalDivider()
-                for (area in areas) {
-                    NavigationDrawerItem({ Text(area.name) }, areaId == area.id, { go("area:${area.id}") })
-                }
-                HorizontalDivider()
-                NavigationDrawerItem({ Text(stringResource(R.string.areas_manage)) }, route == "areas", { go("areas") })
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Landscape tablets keep the sidebar on screen; smaller windows slide it over the content.
+        val wide = maxWidth >= 840.dp
+        val widthPx = with(LocalDensity.current) { DRAWER_WIDTH.toPx() }
+        val drag = rememberDraggableState { delta ->
+            scope.launch { progress.snapTo((progress.value + delta / widthPx).coerceIn(0f, 1f)) }
+        }
+        val drawerVisible by remember { derivedStateOf { progress.value > 0f } }
+        LaunchedEffect(wide) {
+            if (wide) {
+                drawerOpen = false
+                progress.snapTo(0f)
             }
         }
-    }) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(title) },
-                    navigationIcon = {
-                        if (route == "home") IconButton({ scope.launch { drawer.open() } }) {
-                            Icon(Icons.Filled.Menu, stringResource(R.string.menu))
-                        } else IconButton({ go("home") }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
-                        }
-                    },
-                    actions = {
-                        IconButton({ go("settings") }) {
-                            Icon(Icons.Filled.Settings, stringResource(R.string.settings))
-                        }
+
+        Row(
+            Modifier.fillMaxSize().draggable(
+                state = drag,
+                orientation = Orientation.Horizontal,
+                enabled = !wide,
+                onDragStopped = { velocity ->
+                    setDrawer(if (velocity > 800f) true else if (velocity < -800f) false else progress.value > 0.5f)
+                },
+            ),
+        ) {
+            if (wide) Sidebar(route, areas, perArea, Modifier.width(280.dp)) { go(it) }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                val content = Modifier.fillMaxWidth().weight(1f)
+                // Screens without their own header get a compact one.
+                if (route != "home" && kpi == null && areaId == null) CupertinoTopBar(
+                    title, collapsed = true,
+                    leading = { CircleIconButton(R.drawable.ic_back, stringResource(R.string.back), { go("home") }) },
+                    trailing = {
+                        CircleIconButton(R.drawable.ic_settings, stringResource(R.string.settings), { go("settings") })
                     },
                 )
-            },
-            floatingActionButton = {
-                if (route == "home") FloatingActionButton({ go("new") }) {
-                    Icon(Icons.Filled.Add, stringResource(R.string.add_woman))
+                val legacy = content.navigationBarsPadding().imePadding()
+                when {
+                    route == "new" -> WomanForm(container, null, legacy) { go("home") }
+                    route.startsWith("pw:") -> DetailScreen(container, route.removePrefix("pw:").toLong(), legacy)
+                    route == "areas" -> AreasScreen(areaModel, areas, legacy)
+                    route == "settings" -> SettingsScreen(container, legacy)
+                    kpi != null || areaId != null -> FilteredList(
+                        container, areas, areaId, kpi, title,
+                        onBack = { go("home") }, onSettings = { go("settings") },
+                        onWoman = openWoman, modifier = content,
+                    )
+                    else -> Dashboard(
+                        container, areas,
+                        showMenu = !wide,
+                        onMenu = { setDrawer(true) },
+                        onSettings = { go("settings") },
+                        onRegister = { go("new") },
+                        onKpi = { go("kpi:${it.name}") },
+                        onArea = { go("area:$it") },
+                        onWoman = openWoman,
+                        modifier = content,
+                    )
                 }
-            },
-            snackbarHost = { SnackbarHost(snackbar) },
-        ) { padding ->
-            val modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()
-            when {
-                route == "new" -> WomanForm(container, null, modifier) { go("home") }
-                route.startsWith("pw:") -> DetailScreen(container, route.removePrefix("pw:").toLong(), modifier)
-                route == "areas" -> AreasScreen(areaModel, areas, modifier)
-                route == "settings" -> SettingsScreen(container, modifier)
-                kpi != null || areaId != null -> FilteredList(container, areaId, kpi, openWoman, modifier)
-                else -> Dashboard(container, { go("kpi:${it.name}") }, openWoman, modifier)
             }
         }
+
+        if (!wide && drawerVisible) {
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer { alpha = progress.value }
+                    .background(Pink.colors.scrim)
+                    .pointerInput(Unit) { detectTapGestures { setDrawer(false) } }
+                    .draggable(
+                        state = drag,
+                        orientation = Orientation.Horizontal,
+                        onDragStopped = { velocity -> setDrawer(velocity > -800f && progress.value > 0.5f) },
+                    ),
+            )
+            Sidebar(
+                route, areas, perArea,
+                Modifier.width(DRAWER_WIDTH)
+                    .offset { IntOffset(((progress.value - 1f) * widthPx).roundToInt(), 0) }
+                    .draggable(
+                        state = drag,
+                        orientation = Orientation.Horizontal,
+                        onDragStopped = { velocity -> setDrawer(velocity > -800f && progress.value > 0.5f) },
+                    ),
+            ) { go(it) }
+        }
+    }
+}
+
+@Composable
+private fun Sidebar(
+    route: String,
+    areas: List<AreaEntity>,
+    perArea: Map<Long, Int>,
+    modifier: Modifier,
+    onGo: (String) -> Unit,
+) {
+    val colors = Pink.colors
+    val shape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp)
+    Column(
+        modifier.fillMaxHeight().shadow(8.dp, shape).clip(shape).background(colors.surface)
+            // Taps on empty space must not reach the scrim behind.
+            .pointerInput(Unit) { detectTapGestures { } }
+            .statusBarsPadding().navigationBarsPadding()
+            .verticalScroll(rememberScrollState()).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconBadge(R.drawable.ic_emblem, Tone(colors.onAccent, colors.accent), size = 40.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                PinkText(stringResource(R.string.app_name), style = PinkType.title)
+                Pill(stringResource(R.string.local_offline), colors.ancDue)
+            }
+        }
+        SidebarRow(stringResource(R.string.dashboard_title), route == "home") { onGo("home") }
+        PinkText(
+            stringResource(R.string.areas_header).uppercase(),
+            Modifier.padding(start = 12.dp, top = 10.dp),
+            PinkType.caption, colors.textSecondary,
+        )
+        if (areas.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.canvas)) {
+                areas.forEachIndexed { index, area ->
+                    if (index > 0) Hairline(startInset = 50.dp)
+                    SidebarRow(
+                        displayName(area.name), route == "area:${area.id}",
+                        icon = true, count = perArea[area.id] ?: 0,
+                    ) { onGo("area:${area.id}") }
+                }
+            }
+        }
+        Hairline(Modifier.padding(vertical = 8.dp))
+        CupertinoButton(
+            stringResource(R.string.areas_manage), { onGo("areas") },
+            Modifier.fillMaxWidth(), ButtonKind.SOFT,
+        )
+    }
+}
+
+@Composable
+private fun SidebarRow(
+    label: String,
+    selected: Boolean,
+    icon: Boolean = false,
+    count: Int? = null,
+    onClick: () -> Unit,
+) {
+    val colors = Pink.colors
+    Row(
+        Modifier.fillMaxWidth()
+            .pressScaleClickable(role = Role.Tab, shape = RoundedCornerShape(14.dp), onClick = onClick)
+            .background(if (selected) colors.accentSoft else colors.accentSoft.copy(alpha = 0f))
+            .heightIn(min = 46.dp).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (icon) IconBadge(R.drawable.ic_location, Tone(colors.accentDeep, colors.accentSoft), size = 28.dp)
+        PinkText(
+            label, Modifier.weight(1f), if (selected) PinkType.headline else PinkType.body,
+            if (selected) colors.accentDeep else colors.textPrimary,
+        )
+        if (count != null) PinkText(
+            "$count",
+            Modifier.clip(CircleShape).background(colors.muted).padding(horizontal = 8.dp, vertical = 2.dp),
+            PinkType.caption.copy(fontFeatureSettings = "tnum"), colors.textSecondary,
+        )
     }
 }

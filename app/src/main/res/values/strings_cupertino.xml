@@ -1,4 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cd_clear_search">Clear search</string>
+    <string name="cd_delete_digit">Delete last digit</string>
+    <string name="offline_encrypted">Offline • Encrypted</string>
+    <string name="local_offline">Local • Offline</string>
+    <string name="needs_attention">Needs attention</string>
+    <string name="areas_header">Areas</string>
+    <string name="register_pw">Register PW</string>
+    <string name="kpi_all_clear">All clear</string>
+    <string name="kpi_tap">Tap to view</string>
+    <string name="filter_all">All</string>
+    <string name="filter_risk">High risk</string>
+    <string name="filter_due">Due</string>
+    <string name="filter_missed">Missed</string>
+    <string name="status_delivered">Delivered</string>
+    <string name="status_abortion">Abortion</string>
+    <string name="status_migrated">Migrated out</string>
+    <string name="status_closed">Closed</string>
+    <string name="search_no_match">No matching records</string>
 </resources>

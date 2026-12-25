@@ -74,13 +74,14 @@ fun PinkIcon(
     Image(painterResource(icon), contentDescription, modifier.size(size), colorFilter = ColorFilter.tint(tint))
 }
 
-/** Spring press-scale with a faint tint, used instead of a ripple. Clip before applying it. */
+/** Spring press-scale with a faint tint, used instead of a ripple. Apply before the background. */
 @Composable
 fun Modifier.pressScaleClickable(
     enabled: Boolean = true,
     role: Role = Role.Button,
     pressedScale: Float = 0.97f,
     onClickLabel: String? = null,
+    shape: Shape = RectangleShape,
     onClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
@@ -93,7 +94,12 @@ fun Modifier.pressScaleClickable(
     val accent = Pink.colors.accent
     val tint by animateColorAsState(accent.copy(alpha = if (pressed) 0.08f else 0f), label = "pressTint")
     return this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            this.shape = shape
+            clip = true
+        }
         .drawWithContent { drawContent(); drawRect(tint) }
         .clickable(source, null, enabled, onClickLabel, role, onClick)
 }
@@ -223,7 +229,7 @@ fun CupertinoSearchBar(
                 if (value.isNotEmpty()) {
                     val clear = stringResource(R.string.cd_clear_search)
                     Box(
-                        Modifier.size(34.dp).clip(CircleShape).pressScaleClickable(onClickLabel = clear) {
+                        Modifier.size(34.dp).pressScaleClickable(onClickLabel = clear, shape = CircleShape) {
                             onValueChange("")
                         },
                         contentAlignment = Alignment.Center,
@@ -333,8 +339,8 @@ fun CupertinoButton(
     }
     Row(
         modifier.graphicsLayer { alpha = if (enabled) 1f else 0.45f }
-            .clip(RoundedCornerShape(16.dp)).background(tone.fill)
-            .pressScaleClickable(enabled = enabled, onClick = onClick)
+            .pressScaleClickable(enabled = enabled, shape = RoundedCornerShape(16.dp), onClick = onClick)
+            .background(tone.fill)
             .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -526,8 +532,8 @@ fun CircleIconButton(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier.size(44.dp).clip(CircleShape).background(Pink.colors.surface)
-            .pressScaleClickable(onClick = onClick),
+        modifier.size(44.dp).pressScaleClickable(shape = CircleShape, onClick = onClick)
+            .background(Pink.colors.surface),
         contentAlignment = Alignment.Center,
     ) { PinkIcon(icon, contentDescription, tint = Pink.colors.accentDeep) }
 }
