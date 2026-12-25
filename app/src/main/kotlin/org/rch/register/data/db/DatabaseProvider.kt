@@ -25,7 +25,7 @@ object DatabaseProvider {
         }
         return Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
             .openHelperFactory(SupportOpenHelperFactory(passphrase))
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
             .build()
     }
 }

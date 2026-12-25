@@ -61,7 +61,7 @@ data class AncVisitEntity(
     val fundalHeightCm: Double? = null, val abdominalGirthCm: Double? = null,
     val fhsPresent: Boolean? = null, val fhsRateBpm: Int? = null,
     val fetalPresentation: String? = null, val fetalMovementsNormal: Boolean? = null,
-    val tdDoseGiven: TdDose = TdDose.NONE, val ifaTabletsDispensed: Int = 0,
+    val tdDoseGiven: TdDose = TdDose.NONE, val tdDate: LocalDate? = null, val ifaTabletsDispensed: Int = 0,
     val calciumTabletsDispensed: Int = 0, val albendazole400mgGiven: Boolean = false,
     val counselledBirthPreparedness: Boolean = false,
     val usgDone: Boolean = false, val usgDate: LocalDate? = null, val usgType: UsgType? = null,

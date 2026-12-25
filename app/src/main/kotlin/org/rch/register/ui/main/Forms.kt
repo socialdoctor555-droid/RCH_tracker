@@ -332,6 +332,7 @@ fun AncForm(
     container: AppContainer,
     model: PwDetailViewModel,
     woman: PregnantWomanEntity,
+    visits: List<AncVisitEntity>,
     old: AncVisitEntity?,
     failed: Boolean,
     modifier: Modifier,
@@ -340,7 +341,44 @@ fun AncForm(
     val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val f = rememberForm { old?.let(::fieldsOf) ?: mapOf("visitDate" to today.show()) }
+    val f = rememberForm {
+        if (old == null) {
+            mapOf("visitDate" to today.show())
+        } else {
+            val base = fieldsOf(old).toMutableMap()
+            if (old.tdDoseGiven == TdDose.NONE) {
+                base.remove("tdDoseGiven")
+                base.remove("tdDate")
+            } else if (old.tdDate == null) {
+                base["tdDate"] = old.visitDate.show()
+            }
+            base
+        }
+    }
+
+    val otherTdVisits = remember(visits, old?.id) {
+        visits.filter { it.id != old?.id && it.tdDoseGiven != TdDose.NONE }
+    }
+    val otherTdDoses = remember(otherTdVisits) { otherTdVisits.map { it.tdDoseGiven }.toSet() }
+    val tdAlreadyComplete = remember(otherTdVisits, otherTdDoses) {
+        TdDose.TD_2 in otherTdDoses ||
+            TdDose.TD_BOOSTER in otherTdDoses ||
+            otherTdVisits.count { it.tdDoseGiven == TdDose.TD_1 || it.tdDoseGiven == TdDose.TD_2 } >= 2
+    }
+    val showTdFields = !tdAlreadyComplete || (old != null && old.tdDoseGiven != TdDose.NONE)
+    val tdOptions = remember(otherTdDoses, old?.tdDoseGiven) {
+        TdDose.entries
+            .filter { dose -> dose != TdDose.NONE && (dose == old?.tdDoseGiven || dose !in otherTdDoses) }
+            .map { it.name to pretty(it) }
+    }
+
+    val selectedTdText = f.text("tdDoseGiven")
+    LaunchedEffect(selectedTdText) {
+        if (selectedTdText.isEmpty() || selectedTdText == TdDose.NONE.name) {
+            f.values.remove("tdDate")
+            f.clearError("tdDate")
+        }
+    }
 
     val errRequired = stringResource(S.f_err_required)
     val errBadNum = stringResource(S.f_err_invalid_number)
@@ -376,7 +414,10 @@ fun AncForm(
         }
 
         InsetGroupedSection(header = stringResource(S.sec_interventions)) {
-            row { f.Choice("tdDoseGiven", S.f_tdDoseGiven, options<TdDose>()) }
+            if (showTdFields) {
+                row { f.Choice("tdDoseGiven", S.f_tdDoseGiven, tdOptions) }
+                row { f.Date("tdDate", S.f_tdDate, optional = true, maxDate = today) }
+            }
             row { f.Number("ifaTabletsDispensed", S.f_ifaTabletsDispensed) }
             row { f.Number("calciumTabletsDispensed", S.f_calciumTabletsDispensed) }
             row { f.Check("albendazole400mgGiven", S.f_albendazole400mgGiven) }
@@ -401,6 +442,8 @@ fun AncForm(
             f.beginValidation()
             val now = LocalDate.now()
             val date = f.date("visitDate")
+            val tdDose = if (showTdFields) f.pick("tdDoseGiven", TdDose.NONE) else (old?.tdDoseGiven ?: TdDose.NONE)
+            val tdDateVal = if (showTdFields) f.date("tdDate") else old?.tdDate
             val row = AncVisitEntity(
                 id = old?.id ?: 0, pwId = 0, visitNumber = old?.visitNumber ?: 0,
                 usgEncryptedPhotoPath = old?.usgEncryptedPhotoPath, visitDate = date ?: now, pogWeeksAtVisit = 0,
@@ -415,7 +458,8 @@ fun AncForm(
                 abdominalGirthCm = f.num("abdominalGirthCm"), fhsPresent = f.maybe("fhsPresent"),
                 fhsRateBpm = f.int("fhsRateBpm"), fetalPresentation = f.optional("fetalPresentation"),
                 fetalMovementsNormal = f.maybe("fetalMovementsNormal"),
-                tdDoseGiven = f.pick("tdDoseGiven", TdDose.NONE),
+                tdDoseGiven = tdDose,
+                tdDate = if (tdDose != TdDose.NONE) tdDateVal else null,
                 ifaTabletsDispensed = f.int("ifaTabletsDispensed") ?: 0,
                 calciumTabletsDispensed = f.int("calciumTabletsDispensed") ?: 0,
                 albendazole400mgGiven = f.flag("albendazole400mgGiven"),
@@ -428,7 +472,15 @@ fun AncForm(
             )
             if (date == null) f.markError("visitDate", errRequired)
             else if (date.isAfter(now)) f.markError("visitDate", errFuture)
-            val dateKeys = setOf("visitDate", "usgDate", "nextVisitDueDate")
+            if (showTdFields) {
+                if (tdDose != TdDose.NONE) {
+                    if (tdDateVal == null) f.markError("tdDate", errRequired)
+                    else if (tdDateVal.isAfter(now)) f.markError("tdDate", errFuture)
+                } else if (tdDateVal != null) {
+                    f.markError("tdDoseGiven", errRequired)
+                }
+            }
+            val dateKeys = setOf("visitDate", "tdDate", "usgDate", "nextVisitDueDate")
             f.badKeys.forEach { key ->
                 f.markError(key, if (key in dateKeys) errBadDate else errBadNum)
             }

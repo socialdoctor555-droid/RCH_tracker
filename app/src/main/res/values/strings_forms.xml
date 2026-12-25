@@ -62,7 +62,11 @@
     <string name="f_fhsRateBpm">FHS rate</string>
     <string name="f_fetalPresentation">Presentation</string>
     <string name="f_fetalMovementsNormal">Fetal movements normal</string>
+    <string name="f_td_vaccination">Td vaccination</string>
     <string name="f_tdDoseGiven">Td dose given</string>
+    <string name="f_tdDate">Td vaccination date</string>
+    <string name="td_completed">Completed</string>
+    <string name="td_next_due">%1$s due %2$s</string>
     <string name="f_ifaTabletsDispensed">IFA tablets</string>
     <string name="f_calciumTabletsDispensed">Calcium tablets</string>
     <string name="f_albendazole400mgGiven">Albendazole 400 mg</string>

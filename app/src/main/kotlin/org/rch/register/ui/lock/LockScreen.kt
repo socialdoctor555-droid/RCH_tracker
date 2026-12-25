@@ -5,16 +5,22 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -94,7 +100,16 @@ fun LockScreen(activity: FragmentActivity, manager: PinManager, onUnlocked: () -
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.widthIn(max = 320.dp),
         ) {
-            IconBadge(R.drawable.ic_emblem, Tone(Pink.colors.onAccent, Pink.colors.accent), size = 68.dp)
+            val logoShape = RoundedCornerShape(20.dp)
+            Image(
+                painter = painterResource(R.drawable.ic_app_logo),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(76.dp)
+                    .shadow(6.dp, logoShape, ambientColor = Pink.colors.accent.copy(alpha = 0.25f), spotColor = Pink.colors.accent.copy(alpha = 0.25f))
+                    .clip(logoShape)
+                    .border(0.5.dp, Pink.colors.hairline, logoShape),
+            )
             PinkText(title, style = PinkType.largeTitle)
             PinkText(
                 stringResource(R.string.app_full_name),

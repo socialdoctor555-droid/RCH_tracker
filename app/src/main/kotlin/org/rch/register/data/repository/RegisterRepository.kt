@@ -82,7 +82,7 @@ class RegisterRepository(
             val bmi = if (w.bookingWeightKg != null && w.heightCm != null)
                 rules.bmi(w.bookingWeightKg, w.heightCm) else null
             val latestWeight = visits.lastOrNull { it.weightKg != null }?.weightKg
-            val given = visits.filter { it.tdDoseGiven != TdDose.NONE }.associate { it.tdDoseGiven to it.visitDate }
+            val given = visits.filter { it.tdDoseGiven != TdDose.NONE }.associate { it.tdDoseGiven to (it.tdDate ?: it.visitDate) }
             PwDetail(
                 woman = w, visits = visits, delivery = delivery, pnc = pnc,
                 weeks = rules.gestationalWeeks(lmp, delivery?.outcome?.deliveryDate ?: date), edd = w.edd(rules),

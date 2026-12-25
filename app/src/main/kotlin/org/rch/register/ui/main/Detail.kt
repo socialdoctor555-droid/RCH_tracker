@@ -25,6 +25,7 @@ import org.rch.register.data.db.displayPhotoPath
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.DueState
 import org.rch.register.domain.PwStatus
+import org.rch.register.domain.TdDose
 import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.viewmodel.PwDetailViewModel
 import org.rch.register.ui.viewmodel.ViewModels
@@ -77,9 +78,9 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
 
     when {
         page == "edit" -> WomanForm(container, w, modifier, close)
-        page == "anc" -> AncForm(container, model, w, null, failed, modifier, close)
+        page == "anc" -> AncForm(container, model, w, d.visits, null, failed, modifier, close)
         page.startsWith("anc:") -> d.visits.firstOrNull { "anc:${it.id}" == page }
-            ?.let { AncForm(container, model, w, it, failed, modifier, close) }
+            ?.let { AncForm(container, model, w, d.visits, it, failed, modifier, close) }
         page == "delivery" -> DeliveryForm(model, w, failed, modifier, close)
         page.startsWith("pnc:") -> d.pnc.firstOrNull { "pnc:${it.id}" == page }
             ?.let { PncForm(model, it, modifier, close) }
@@ -272,12 +273,28 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
                                 )
                             }
                         }
+                        val recordedTd = d.visits
+                            .filter { it.tdDoseGiven != TdDose.NONE }
+                            .map { v -> "${pretty(v.tdDoseGiven)} · ${(v.tdDate ?: v.visitDate).displayDate()}" }
+                        val tdComplete = d.visits.any { it.tdDoseGiven == TdDose.TD_2 || it.tdDoseGiven == TdDose.TD_BOOSTER } ||
+                            d.visits.count { it.tdDoseGiven == TdDose.TD_1 || it.tdDoseGiven == TdDose.TD_2 } >= 2
                         row {
                             GroupedRow(
-                                title = stringResource(S.f_tdDoseGiven),
-                                value = listOf(pretty(d.td.dose), d.td.dueDate?.displayDate().orEmpty())
-                                    .filter { it.isNotBlank() }.joinToString(" · "),
+                                title = stringResource(S.f_td_vaccination),
+                                subtitle = recordedTd.takeIf { it.isNotEmpty() }?.joinToString("  •  "),
                                 showChevron = false,
+                                trailing = when {
+                                    tdComplete -> { { Pill(stringResource(S.td_completed), colors.noRisk) } }
+                                    recordedTd.isNotEmpty() && d.td.dose != TdDose.NONE && d.td.dueDate != null -> {
+                                        {
+                                            Pill(
+                                                stringResource(S.td_next_due, pretty(d.td.dose), d.td.dueDate.displayDate()),
+                                                colors.ancDue,
+                                            )
+                                        }
+                                    }
+                                    else -> null
+                                },
                             )
                         }
                         d.ancWindows.forEach { win ->
@@ -312,6 +329,8 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
                                     v.hbGramsPerDl?.let { "Hb $it" },
                                     v.bpSystolic?.let { "BP $it/${v.bpDiastolic ?: "—"}" },
                                     v.weightKg?.let { "$it kg" },
+                                    v.tdDoseGiven.takeIf { it != TdDose.NONE }
+                                        ?.let { "${pretty(it)} ${(v.tdDate ?: v.visitDate).displayDate()}" },
                                     v.dangerSignsNotes.takeIf { it.isNotBlank() },
                                 ).joinToString(" · ").ifBlank { null }
                                 row {
