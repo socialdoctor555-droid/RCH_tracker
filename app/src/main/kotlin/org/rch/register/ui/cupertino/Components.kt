@@ -153,7 +153,12 @@ fun InsetGroupedSection(
             PinkType.caption,
             Pink.colors.textSecondary,
         )
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Pink.colors.surface)) {
+        val groupColors = Pink.colors
+        val groupShape = RoundedCornerShape(22.dp)
+        Column(
+            Modifier.fillMaxWidth().clip(groupShape).background(groupColors.surface)
+                .then(if (groupColors.isDark) Modifier.border(0.5.dp, groupColors.hairline, groupShape) else Modifier),
+        ) {
             rows.forEachIndexed { index, (inset, row) ->
                 if (index > 0) Hairline(startInset = inset)
                 row()
@@ -249,9 +254,12 @@ fun CupertinoSegmentedControl(
 ) {
     if (options.isEmpty()) return
     val colors = Pink.colors
+    val segShape = RoundedCornerShape(12.dp)
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
-            .background(colors.track).padding(3.dp),
+        modifier.fillMaxWidth().height(44.dp).clip(segShape)
+            .background(colors.track)
+            .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, segShape) else Modifier)
+            .padding(3.dp),
     ) {
         val width = maxWidth / options.size
         val offset by animateDpAsState(
@@ -337,10 +345,12 @@ fun CupertinoButton(
         ButtonKind.SOFT -> Tone(colors.accentDeep, colors.accentSoft)
         ButtonKind.DESTRUCTIVE -> colors.highRisk
     }
+    val btnShape = RoundedCornerShape(16.dp)
     Row(
         modifier.graphicsLayer { alpha = if (enabled) 1f else 0.45f }
-            .pressScaleClickable(enabled = enabled, shape = RoundedCornerShape(16.dp), onClick = onClick)
+            .pressScaleClickable(enabled = enabled, shape = btnShape, onClick = onClick)
             .background(tone.fill)
+            .then(if (colors.isDark && kind == ButtonKind.SOFT) Modifier.border(0.5.dp, colors.hairline, btnShape) else Modifier)
             .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -557,11 +567,13 @@ fun CircleIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val c = Pink.colors
     Box(
         modifier.size(44.dp).pressScaleClickable(shape = CircleShape, onClick = onClick)
-            .background(Pink.colors.surface),
+            .background(c.surface)
+            .then(if (c.isDark) Modifier.border(0.5.dp, c.hairline, CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
-    ) { PinkIcon(icon, contentDescription, tint = Pink.colors.accentDeep) }
+    ) { PinkIcon(icon, contentDescription, tint = c.accentDeep) }
 }
 
 @Composable

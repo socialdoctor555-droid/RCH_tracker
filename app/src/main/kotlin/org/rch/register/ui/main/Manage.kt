@@ -4,13 +4,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -133,6 +138,12 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
                     )
                 }
             }
+            row {
+                PalettePickerRow(
+                    selected = themeStore.palette,
+                    onSelect = { themeStore.palette = it },
+                )
+            }
         }
 
         InsetGroupedSection(header = stringResource(R.string.backup_header)) {
@@ -217,4 +228,75 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
             )
         }
     }
+}
+
+@Composable
+private fun PalettePickerRow(selected: AppPalette, onSelect: (AppPalette) -> Unit) {
+    val colors = Pink.colors
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        PinkText(
+            stringResource(R.string.palette_label),
+            style = PinkType.footnote,
+            color = colors.textSecondary,
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            AppPalette.entries.forEach { palette ->
+                val active = palette == selected
+                val label = stringResource(palette.labelRes())
+                Column(
+                    Modifier.weight(1f)
+                        .pressScaleClickable(shape = RoundedCornerShape(12.dp), onClickLabel = label) {
+                            onSelect(palette)
+                        }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        Modifier.size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (colors.isDark) colors.muted else palette.swatchSoft)
+                            .then(
+                                if (active) Modifier.border(2.dp, palette.swatch, CircleShape)
+                                else Modifier.border(0.5.dp, colors.hairline, CircleShape),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(24.dp).clip(CircleShape).background(palette.swatch),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (active) {
+                                PinkIcon(R.drawable.ic_check, null, tint = androidx.compose.ui.graphics.Color.White, size = 14.dp)
+                            }
+                        }
+                    }
+                    PinkText(
+                        label,
+                        style = PinkType.caption.copy(
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        color = if (active) colors.accentDeep else colors.textSecondary,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun AppPalette.labelRes(): Int = when (this) {
+    AppPalette.PINK -> R.string.palette_pink
+    AppPalette.BLUE -> R.string.palette_blue
+    AppPalette.TEAL -> R.string.palette_teal
+    AppPalette.GREEN -> R.string.palette_green
+    AppPalette.LAVENDER -> R.string.palette_lavender
+    AppPalette.PEACH -> R.string.palette_peach
 }

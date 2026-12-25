@@ -218,7 +218,7 @@ private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Uni
     val shape = RoundedCornerShape(22.dp)
     Column(
         modifier.pressScaleClickable(shape = shape, onClick = onClick).background(colors.surface)
-            .border(1.dp, if (active) tone.ink.copy(alpha = 0.3f) else colors.surface, shape)
+            .border(if (active) 1.dp else 0.5.dp, if (active) tone.ink.copy(alpha = 0.4f) else if (colors.isDark) colors.hairline else colors.surface, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

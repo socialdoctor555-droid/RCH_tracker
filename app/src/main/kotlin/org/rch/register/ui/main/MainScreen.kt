@@ -182,7 +182,8 @@ private fun Sidebar(
     val colors = Pink.colors
     val shape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp)
     Column(
-        modifier.fillMaxHeight().shadow(8.dp, shape).clip(shape).background(colors.surface)
+        modifier.fillMaxHeight().shadow(if (colors.isDark) 0.dp else 8.dp, shape).clip(shape).background(colors.surface)
+            .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, shape) else Modifier)
             // Taps on empty space must not reach the scrim behind.
             .pointerInput(Unit) { detectTapGestures { } }
             .statusBarsPadding().navigationBarsPadding()
@@ -214,7 +215,11 @@ private fun Sidebar(
             PinkType.caption, colors.textSecondary,
         )
         if (areas.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.canvas)) {
+            val areaShape = RoundedCornerShape(18.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(areaShape).background(colors.canvas)
+                    .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, areaShape) else Modifier),
+            ) {
                 areas.forEachIndexed { index, area ->
                     if (index > 0) Hairline(startInset = 50.dp)
                     SidebarRow(
