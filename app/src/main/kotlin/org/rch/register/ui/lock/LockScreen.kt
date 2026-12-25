@@ -46,7 +46,7 @@ fun LockScreen(activity: FragmentActivity, manager: PinManager, onUnlocked: () -
     val shake = remember { Animatable(0f) }
     val wrong = stringResource(R.string.pin_wrong)
     val mismatch = stringResource(R.string.pin_mismatch)
-    val title = stringResource(R.string.app_name)
+    val title = stringResource(R.string.app_short_name)
     val usePin = stringResource(R.string.pin_enter)
 
     fun showBiometric() {

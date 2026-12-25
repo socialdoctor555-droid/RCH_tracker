@@ -126,7 +126,7 @@ fun Dashboard(
                 ) {
                     menuButton()
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        PinkText(stringResource(R.string.app_name), style = PinkType.largeTitle, maxLines = 1)
+                        PinkText(stringResource(R.string.app_short_name), style = PinkType.largeTitle, maxLines = 1)
                         PinkText(
                             stringResource(R.string.app_full_name),
                             style = PinkType.subhead,
@@ -189,7 +189,7 @@ fun Dashboard(
 
         AnimatedVisibility(collapsed, enter = fadeIn(), exit = fadeOut()) {
             CupertinoTopBar(
-                stringResource(R.string.app_name), collapsed = true,
+                stringResource(R.string.app_short_name), collapsed = true,
                 leading = menuButton, trailing = { settingsButton() },
             )
         }

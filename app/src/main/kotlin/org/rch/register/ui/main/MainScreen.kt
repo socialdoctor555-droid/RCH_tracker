@@ -80,7 +80,7 @@ fun MainScreen(container: AppContainer) {
         route == "new" -> stringResource(R.string.add_woman)
         route == "areas" -> stringResource(R.string.areas_manage)
         route == "settings" -> stringResource(R.string.settings)
-        else -> stringResource(R.string.app_name)
+        else -> stringResource(R.string.app_short_name)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -204,7 +204,7 @@ private fun Sidebar(
                     .border(0.5.dp, colors.hairline, logoShape),
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                PinkText(stringResource(R.string.app_name), style = PinkType.title)
+                PinkText(stringResource(R.string.app_short_name), style = PinkType.title)
                 Pill(stringResource(R.string.local_offline), Tone(colors.accentDeep, colors.accentSoft))
             }
         }
