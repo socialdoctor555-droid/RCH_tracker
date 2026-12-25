@@ -92,7 +92,7 @@ class PhotoStore(private val context: Context, private val crypto: KeystoreCrypt
     }
 
     private fun file(name: String): File {
-        require(name.matches(Regex("[A-Za-z0-9-]+\.enc"))) { "Bad file name" }
+        require(name.matches(Regex("[A-Za-z0-9-]+\\.enc"))) { "Bad file name" }
         return File(directory, name)
     }
 }
