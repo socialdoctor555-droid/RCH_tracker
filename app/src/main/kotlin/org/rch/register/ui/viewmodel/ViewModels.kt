@@ -87,7 +87,9 @@ class PwDetailViewModel(private val repository: RegisterRepository, pwId: Long) 
     fun updateHbnc(visit: HbncVisitEntity) = action { repository.updateHbnc(visit) }
     fun setConsent(noted: Boolean) =
         action { repository.saveWoman(woman.copy(aadhaarConsentRecorded = noted), null) }
-    fun attachCapture(front: Boolean, temp: File) = action { repository.attachPhoto(woman, front, temp) }
+    fun attachCapture(front: Boolean, temp: File) {
+        if (busy.value) temp.delete() else action { repository.attachPhoto(woman, front, temp) }
+    }
     fun attachPicked(front: Boolean, uri: Uri) = action { repository.attachPhoto(woman, front, uri) }
     fun deletePhoto(front: Boolean) = action { repository.setPhoto(woman, front, null) }
 }

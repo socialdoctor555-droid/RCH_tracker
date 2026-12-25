@@ -130,8 +130,10 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
 }
 
 @Composable
-fun AncForm(model: PwDetailViewModel, failed: Boolean, modifier: Modifier, onDone: () -> Unit) {
-    val f = rememberForm { mapOf("visitDate" to LocalDate.now().show()) }
+fun AncForm(
+    model: PwDetailViewModel, old: AncVisitEntity?, failed: Boolean, modifier: Modifier, onDone: () -> Unit,
+) {
+    val f = rememberForm { old?.let(::fieldsOf) ?: mapOf("visitDate" to LocalDate.now().show()) }
     var invalid by remember { mutableStateOf(false) }
     FormColumn(modifier) {
         f.Date("visitDate", S.f_visitDate)
@@ -170,7 +172,8 @@ fun AncForm(model: PwDetailViewModel, failed: Boolean, modifier: Modifier, onDon
             f.bad = false
             val date = f.date("visitDate")
             val row = AncVisitEntity(
-                pwId = 0, visitNumber = 0, visitDate = date ?: LocalDate.now(), pogWeeksAtVisit = 0,
+                id = old?.id ?: 0, pwId = 0, visitNumber = old?.visitNumber ?: 0,
+                usgEncryptedPhotoPath = old?.usgEncryptedPhotoPath, visitDate = date ?: LocalDate.now(), pogWeeksAtVisit = 0,
                 weightKg = f.num("weightKg"), bpSystolic = f.int("bpSystolic"), bpDiastolic = f.int("bpDiastolic"),
                 pulseBpm = f.int("pulseBpm"), hbGramsPerDl = f.num("hbGramsPerDl"),
                 bloodSugarTestType = f.pick("bloodSugarTestType", SugarTest.NONE),

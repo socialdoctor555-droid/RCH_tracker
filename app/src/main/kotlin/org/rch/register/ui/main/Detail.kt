@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.rch.register.R
 import org.rch.register.R.string as S
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.PwStatus
@@ -39,6 +40,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
     // "", "edit", "anc", "delivery", "pnc:<id>" or "hbnc:<id>"
     var page by rememberSaveable { mutableStateOf("") }
     var statusMenu by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<PwStatus?>(null) }
     var shown by remember { mutableStateOf(false) }
     val d = detail ?: return
     val w = d.woman
@@ -48,7 +50,9 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
 
     when {
         page == "edit" -> WomanForm(container, w, modifier, close)
-        page == "anc" -> AncForm(model, failed, modifier, close)
+        page == "anc" -> AncForm(model, null, failed, modifier, close)
+        page.startsWith("anc:") -> d.visits.firstOrNull { "anc:${it.id}" == page }
+            ?.let { AncForm(model, it, failed, modifier, close) }
         page == "delivery" -> DeliveryForm(model, w, failed, modifier, close)
         page.startsWith("pnc:") -> d.pnc.firstOrNull { "pnc:${it.id}" == page }
             ?.let { PncForm(model, it, modifier, close) }
@@ -69,13 +73,31 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
             Box {
                 TextButton({ statusMenu = true }) { Text(stringResource(S.f_change_status)) }
                 DropdownMenu(statusMenu, { statusMenu = false }) {
-                    for (status in listOf(PwStatus.ABORTION, PwStatus.MIGRATED_OUT, PwStatus.CLOSED)) {
+                    val current = if (d.delivery == null) PwStatus.ACTIVE_ANC else PwStatus.DELIVERED_PNC_HBNC
+                    val ending = if (d.delivery == null)
+                        listOf(PwStatus.ABORTION, PwStatus.MIGRATED_OUT, PwStatus.CLOSED)
+                    else listOf(PwStatus.MIGRATED_OUT, PwStatus.CLOSED)
+                    for (status in (ending + current).filter { it != w.status }) {
                         DropdownMenuItem({ Text(pretty(status)) }, {
-                            model.changeStatus(status, "")
+                            pending = status
                             statusMenu = false
                         })
                     }
                 }
+            }
+            pending?.let { status ->
+                AlertDialog(
+                    onDismissRequest = { pending = null },
+                    text = { Text(stringResource(R.string.status_confirm, pretty(status))) },
+                    confirmButton = {
+                        TextButton({ model.changeStatus(status, ""); pending = null }) {
+                            Text(stringResource(R.string.confirm))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton({ pending = null }) { Text(stringResource(R.string.action_cancel)) }
+                    },
+                )
             }
             TabRow(tab) {
                 listOf(S.f_tab_profile, S.f_tab_anc, S.f_tab_after).forEachIndexed { i, label ->
@@ -109,6 +131,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
                             Text(stringResource(if (shown) S.f_hide else S.f_show))
                         }
                     }
+                    AadhaarPhotos(container, model, w)
                 }
                 1 -> {
                     d.weightGainKg?.let { Text("Weight gain %.1f kg".format(it)) }
@@ -117,7 +140,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
                     if (w.status == PwStatus.ACTIVE_ANC) {
                         Button({ page = "anc" }) { Text(stringResource(S.f_add_anc)) }
                     }
-                    for (v in d.visits) Card(Modifier.fillMaxWidth()) {
+                    for (v in d.visits) Card(Modifier.fillMaxWidth().clickable { page = "anc:${v.id}" }) {
                         Column(Modifier.padding(12.dp)) {
                             Text("#${v.visitNumber} · ${v.visitDate.show()} · ${v.pogWeeksAtVisit} weeks")
                             Line(S.f_hbGramsPerDl, v.hbGramsPerDl)

@@ -1,0 +1,13 @@
+<resources>
+    <string name="photo_front">Aadhaar card front</string>
+    <string name="photo_back">Aadhaar card back (optional)</string>
+    <string name="photo_camera">Camera</string>
+    <string name="photo_pick">Gallery</string>
+    <string name="photo_view">View</string>
+    <string name="photo_take">Take photo</string>
+    <string name="photo_close">Close</string>
+    <string name="photo_delete_confirm">Tap again to delete</string>
+    <string name="photo_error">Could not process the photo or open the camera.</string>
+    <string name="status_confirm">Change status to %1$s?</string>
+    <string name="confirm">Confirm</string>
+</resources>
