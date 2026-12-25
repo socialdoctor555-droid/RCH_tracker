@@ -38,7 +38,7 @@ fun Kpi.label(): Int = when (this) {
 }
 
 @Composable
-fun Dashboard(container: AppContainer, onKpi: (Kpi) -> Unit, onWoman: () -> Unit, modifier: Modifier) {
+fun Dashboard(container: AppContainer, onKpi: (Kpi) -> Unit, onWoman: (Long) -> Unit, modifier: Modifier) {
     val model: DashboardViewModel = viewModel(factory = ViewModels.dashboard(container))
     val query by model.query.collectAsStateWithLifecycle()
     val results by model.results.collectAsStateWithLifecycle()
@@ -69,14 +69,14 @@ fun Dashboard(container: AppContainer, onKpi: (Kpi) -> Unit, onWoman: () -> Unit
 }
 
 @Composable
-fun FilteredList(container: AppContainer, areaId: Long?, kpi: Kpi?, onWoman: () -> Unit, modifier: Modifier) {
+fun FilteredList(container: AppContainer, areaId: Long?, kpi: Kpi?, onWoman: (Long) -> Unit, modifier: Modifier) {
     val model: PwListViewModel = viewModel(key = "list-$areaId-$kpi", factory = ViewModels.list(container, areaId, kpi))
     val women by model.women.collectAsStateWithLifecycle()
     PwList(women, onWoman, modifier)
 }
 
 @Composable
-private fun PwList(women: List<PwSummary>, onWoman: () -> Unit, modifier: Modifier) {
+private fun PwList(women: List<PwSummary>, onWoman: (Long) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     if (women.isEmpty()) {
         Text(stringResource(R.string.empty_list), modifier.padding(16.dp))
@@ -93,7 +93,7 @@ private fun PwList(women: List<PwSummary>, onWoman: () -> Unit, modifier: Modifi
                 if (item.hbncDueBabies > 0) stringResource(R.string.badge_hbnc) else null,
             )
             ListItem(
-                modifier = Modifier.clickable(onClick = onWoman),
+                modifier = Modifier.clickable { onWoman(item.woman.id) },
                 headlineContent = { Text(item.woman.name) },
                 supportingContent = {
                     Column {

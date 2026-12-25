@@ -33,8 +33,7 @@ fun MainScreen(container: AppContainer) {
     val snackbar = remember { SnackbarHostState() }
     val areaModel: org.rch.register.ui.viewmodel.AreaViewModel = viewModel(factory = ViewModels.areas(container))
     val areas by areaModel.areas.collectAsStateWithLifecycle()
-    val later = stringResource(R.string.later)
-    val showLater: () -> Unit = { scope.launch { snackbar.showSnackbar(later) } }
+    val openWoman: (Long) -> Unit = { route = "pw:$it" }
     fun go(target: String) {
         route = target
         scope.launch { drawer.close() }
@@ -46,6 +45,8 @@ fun MainScreen(container: AppContainer) {
     val title = when {
         kpi != null -> stringResource(kpi.label())
         areaId != null -> areas.firstOrNull { it.id == areaId }?.name.orEmpty()
+        route == "new" -> stringResource(R.string.add_woman)
+        route.startsWith("pw:") -> stringResource(R.string.app_name)
         route == "areas" -> stringResource(R.string.areas_manage)
         route == "settings" -> stringResource(R.string.settings)
         else -> stringResource(R.string.dashboard_title)
@@ -83,7 +84,7 @@ fun MainScreen(container: AppContainer) {
                 )
             },
             floatingActionButton = {
-                if (route == "home") FloatingActionButton(showLater) {
+                if (route == "home") FloatingActionButton({ go("new") }) {
                     Icon(Icons.Filled.Add, stringResource(R.string.add_woman))
                 }
             },
@@ -91,10 +92,12 @@ fun MainScreen(container: AppContainer) {
         ) { padding ->
             val modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()
             when {
+                route == "new" -> WomanForm(container, null, modifier) { go("home") }
+                route.startsWith("pw:") -> DetailScreen(container, route.removePrefix("pw:").toLong(), modifier)
                 route == "areas" -> AreasScreen(areaModel, areas, modifier)
                 route == "settings" -> SettingsScreen(container, modifier)
-                kpi != null || areaId != null -> FilteredList(container, areaId, kpi, showLater, modifier)
-                else -> Dashboard(container, { go("kpi:${it.name}") }, showLater, modifier)
+                kpi != null || areaId != null -> FilteredList(container, areaId, kpi, openWoman, modifier)
+                else -> Dashboard(container, { go("kpi:${it.name}") }, openWoman, modifier)
             }
         }
     }
