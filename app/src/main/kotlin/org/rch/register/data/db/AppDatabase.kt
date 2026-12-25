@@ -14,7 +14,7 @@ class Converters {
 @Database(
     entities = [AreaEntity::class, PregnantWomanEntity::class, AncVisitEntity::class,
         DeliveryOutcomeEntity::class, NewbornEntity::class, PncVisitEntity::class, HbncVisitEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -29,6 +29,12 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE pregnant_women ADD COLUMN dateOfBirth INTEGER")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE pregnant_women ADD COLUMN profilePhotoPath TEXT")
             }
         }
     }

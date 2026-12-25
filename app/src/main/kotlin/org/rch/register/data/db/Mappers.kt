@@ -21,3 +21,7 @@ fun AncVisitEntity.reading() = Reading(
     visitDate, hbGramsPerDl, bpSystolic, bpDiastolic, bloodSugarTestType, bloodSugarMgDl, urineAlbumin)
 
 fun PregnantWomanEntity.edd(rules: ClinicalRules): LocalDate = rules.effectiveEdd(lmpDate, eddOverrideDate)
+
+/** Dedicated profile photo if set; otherwise defaults to Aadhaar card photo, or null (blank). */
+fun PregnantWomanEntity.displayPhotoPath(): String? =
+    profilePhotoPath ?: aadhaarFrontPhotoPath ?: aadhaarBackPhotoPath

@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R
 import org.rch.register.R.string as S
 import org.rch.register.data.db.currentAgeYears
+import org.rch.register.data.db.displayPhotoPath
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.DueState
 import org.rch.register.domain.PwStatus
@@ -64,6 +65,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
     var statusDate by remember { mutableStateOf(LocalDate.now()) }
     var statusNotes by remember { mutableStateOf("") }
     var shown by remember { mutableStateOf(false) }
+    var profileSheet by remember { mutableStateOf(false) }
 
     val d = detail ?: return
     val w = d.woman
@@ -75,9 +77,9 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
 
     when {
         page == "edit" -> WomanForm(container, w, modifier, close)
-        page == "anc" -> AncForm(model, null, failed, modifier, close)
+        page == "anc" -> AncForm(container, model, w, null, failed, modifier, close)
         page.startsWith("anc:") -> d.visits.firstOrNull { "anc:${it.id}" == page }
-            ?.let { AncForm(model, it, failed, modifier, close) }
+            ?.let { AncForm(container, model, w, it, failed, modifier, close) }
         page == "delivery" -> DeliveryForm(model, w, failed, modifier, close)
         page.startsWith("pnc:") -> d.pnc.firstOrNull { "pnc:${it.id}" == page }
             ?.let { PncForm(model, it, modifier, close) }
@@ -93,10 +95,13 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(
-                        Modifier.size(50.dp).clip(CircleShape).background(colors.accentSoft),
-                        contentAlignment = Alignment.Center,
-                    ) { PinkText(w.name.trim().take(1).uppercase(), style = PinkType.title, color = colors.accentDeep) }
+                    PatientAvatar(
+                        container = container,
+                        photoPath = w.displayPhotoPath(),
+                        size = 56.dp,
+                        showCameraBadge = true,
+                        onClick = { profileSheet = true },
+                    )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         PinkText(w.name, style = PinkType.title)
                         PinkText(
@@ -377,6 +382,14 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
             }
         }
     }
+
+    ProfilePhotoSheet(
+        visible = profileSheet,
+        onDismiss = { profileSheet = false },
+        container = container,
+        model = model,
+        woman = w,
+    )
 
     // Status picker sheet
     val current = if (d.delivery == null) PwStatus.ACTIVE_ANC else PwStatus.DELIVERED_PNC_HBNC

@@ -10,8 +10,11 @@ import org.rch.register.data.db.*
 import org.rch.register.data.photo.PhotoStore
 import org.rch.register.domain.*
 import org.rch.register.security.KeystoreCrypto
+import android.graphics.Bitmap
 import java.io.File
 import java.time.LocalDate
+
+enum class PhotoSlot { PROFILE, AADHAAR_FRONT, AADHAAR_BACK }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RegisterRepository(
@@ -105,16 +108,23 @@ class RegisterRepository(
     suspend fun deleteArea(area: AreaEntity) = db.areaDao().delete(area)
 
     /** [aadhaar]: null keeps the stored number, blank clears it. */
-    suspend fun saveWoman(woman: PregnantWomanEntity, aadhaar: String?): Long {
+    suspend fun saveWoman(
+        woman: PregnantWomanEntity,
+        aadhaar: String?,
+        replacedPhotos: List<String> = emptyList(),
+    ): Long {
         val encrypted = when {
             aadhaar == null -> woman.aadhaarEncrypted
             aadhaar.isBlank() -> null
             else -> withContext(Dispatchers.IO) { crypto.encryptText(aadhaar.trim()) }
         }
         val row = woman.copy(aadhaarEncrypted = encrypted, updatedAt = System.currentTimeMillis())
-        if (row.id == 0L) return women.insert(row)
-        women.update(row)
-        return row.id
+        val id = if (row.id == 0L) women.insert(row) else { women.update(row); row.id }
+        val kept = setOfNotNull(row.profilePhotoPath, row.aadhaarFrontPhotoPath, row.aadhaarBackPhotoPath)
+        replacedPhotos.distinct().filter { it !in kept }.forEach { oldName ->
+            withContext(Dispatchers.IO) { runCatching { photos.delete(oldName) } }
+        }
+        return id
     }
 
     suspend fun revealAadhaar(woman: PregnantWomanEntity): String? =
@@ -147,23 +157,46 @@ class RegisterRepository(
     suspend fun updateHbnc(visit: HbncVisitEntity) = followUps.updateHbnc(visit)
 
     /** [temp] is a camera capture in cacheDir; PhotoStore deletes it. */
-    suspend fun attachPhoto(woman: PregnantWomanEntity, front: Boolean, temp: File) =
-        setPhoto(woman, front, withContext(Dispatchers.IO) { photos.import(temp) })
+    suspend fun importPhoto(temp: File): String = withContext(Dispatchers.IO) { photos.import(temp) }
+    suspend fun importPhoto(uri: android.net.Uri): String = withContext(Dispatchers.IO) { photos.import(uri) }
+    suspend fun deletePhotoFile(name: String) = withContext(Dispatchers.IO) { runCatching { photos.delete(name) } }
 
-    suspend fun attachPhoto(woman: PregnantWomanEntity, front: Boolean, uri: android.net.Uri) =
-        setPhoto(woman, front, withContext(Dispatchers.IO) { photos.import(uri) })
+    suspend fun attachPhoto(woman: PregnantWomanEntity, slot: PhotoSlot, temp: File) =
+        setPhoto(woman, slot, importPhoto(temp))
 
-    /** Passing null deletes the photo. */
-    suspend fun setPhoto(woman: PregnantWomanEntity, front: Boolean, name: String?) {
-        val old = if (front) woman.aadhaarFrontPhotoPath else woman.aadhaarBackPhotoPath
-        val changed = if (front) woman.copy(aadhaarFrontPhotoPath = name) else woman.copy(aadhaarBackPhotoPath = name)
-        women.update(changed.copy(
-            aadhaarPhotoCapturedAt = if (name != null) System.currentTimeMillis()
-                else changed.aadhaarPhotoCapturedAt.takeIf {
-                    changed.aadhaarFrontPhotoPath != null || changed.aadhaarBackPhotoPath != null },
-            updatedAt = System.currentTimeMillis()))
-        old?.let { withContext(Dispatchers.IO) { photos.delete(it) } }
+    suspend fun attachPhoto(woman: PregnantWomanEntity, slot: PhotoSlot, uri: android.net.Uri) =
+        setPhoto(woman, slot, importPhoto(uri))
+
+    /** Passing null deletes the photo in [slot]. */
+    suspend fun setPhoto(woman: PregnantWomanEntity, slot: PhotoSlot, name: String?) {
+        val old = when (slot) {
+            PhotoSlot.PROFILE -> woman.profilePhotoPath
+            PhotoSlot.AADHAAR_FRONT -> woman.aadhaarFrontPhotoPath
+            PhotoSlot.AADHAAR_BACK -> woman.aadhaarBackPhotoPath
+        }
+        val changed = when (slot) {
+            PhotoSlot.PROFILE -> woman.copy(profilePhotoPath = name)
+            PhotoSlot.AADHAAR_FRONT -> woman.copy(aadhaarFrontPhotoPath = name)
+            PhotoSlot.AADHAAR_BACK -> woman.copy(aadhaarBackPhotoPath = name)
+        }
+        val aadhaarCapturedAt = if (slot == PhotoSlot.PROFILE) {
+            changed.aadhaarPhotoCapturedAt
+        } else if (name != null) {
+            System.currentTimeMillis()
+        } else {
+            changed.aadhaarPhotoCapturedAt.takeIf {
+                changed.aadhaarFrontPhotoPath != null || changed.aadhaarBackPhotoPath != null
+            }
+        }
+        val updated = changed.copy(aadhaarPhotoCapturedAt = aadhaarCapturedAt, updatedAt = System.currentTimeMillis())
+        women.update(updated)
+        val kept = setOfNotNull(updated.profilePhotoPath, updated.aadhaarFrontPhotoPath, updated.aadhaarBackPhotoPath)
+        if (old != null && old !in kept) {
+            withContext(Dispatchers.IO) { runCatching { photos.delete(old) } }
+        }
     }
 
-    suspend fun loadPhoto(name: String) = withContext(Dispatchers.IO) { photos.load(name) }
+    fun cachedThumbnail(name: String): Bitmap? = photos.cachedThumbnail(name)
+    suspend fun loadThumbnail(name: String): Bitmap? = withContext(Dispatchers.IO) { photos.loadThumbnail(name) }
+    suspend fun loadPhoto(name: String): Bitmap? = withContext(Dispatchers.IO) { photos.load(name) }
 }

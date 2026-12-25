@@ -19,6 +19,7 @@ data class PregnantWomanEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val recordUuid: String, val areaId: Long, val name: String, val husbandOrGuardianName: String,
     val ageYears: Int, val dateOfBirth: LocalDate? = null, val caste: String = "", val mobileNumber: String = "", val rchMcpId: String? = null,
+    val profilePhotoPath: String? = null,
     val aadhaarEncrypted: String? = null, val aadhaarFrontPhotoPath: String? = null,
     val aadhaarBackPhotoPath: String? = null, val aadhaarConsentRecorded: Boolean = false,
     val aadhaarPhotoCapturedAt: Long? = null,

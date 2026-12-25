@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R
 import org.rch.register.data.db.AreaEntity
+import org.rch.register.data.db.displayPhotoPath
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.repository.PwSummary
 import org.rch.register.di.AppContainer
@@ -145,7 +146,7 @@ fun Dashboard(
             }
             if (query.isNotBlank()) {
                 if (results.isEmpty()) item(key = "no-results") { EmptyNote(stringResource(R.string.search_no_match)) }
-                else womanRows(results, areaNames, onWoman)
+                else womanRows(container, results, areaNames, onWoman)
             } else {
                 item(key = "kpis") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -167,7 +168,7 @@ fun Dashboard(
                     InsetGroupedSection(Modifier.padding(top = 8.dp), header) {
                         attention.forEach { entry ->
                             row(68.dp) {
-                                WomanRow(entry.summary, displayName(entry.areaName), showCall = false) {
+                                WomanRow(container, entry.summary, displayName(entry.areaName), showCall = false) {
                                     onWoman(entry.summary.woman.id)
                                 }
                             }
@@ -254,6 +255,7 @@ private fun EmptyNote(text: String) {
 
 /** Lazy rows that still look like one inset grouped section. */
 private fun androidx.compose.foundation.lazy.LazyListScope.womanRows(
+    container: AppContainer,
     women: List<PwSummary>,
     areaNames: Map<Long, String>,
     onWoman: (Long) -> Unit,
@@ -263,7 +265,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.womanRows(
         InsetGroupedSection {
             women.forEach { item ->
                 row(68.dp) {
-                    WomanRow(item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
+                    WomanRow(container, item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
                 }
             }
         }
@@ -341,7 +343,7 @@ fun FilteredList(
                             .background(Pink.colors.surface),
                     ) {
                         if (index > 0) Hairline(startInset = 68.dp)
-                        WomanRow(item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
+                        WomanRow(container, item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
                     }
                 }
             }
@@ -351,7 +353,7 @@ fun FilteredList(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WomanRow(item: PwSummary, areaName: String, showCall: Boolean = true, onClick: () -> Unit) {
+private fun WomanRow(container: AppContainer, item: PwSummary, areaName: String, showCall: Boolean = true, onClick: () -> Unit) {
     val colors = Pink.colors
     val context = LocalContext.current
     val woman = item.woman
@@ -374,10 +376,11 @@ private fun WomanRow(item: PwSummary, areaName: String, showCall: Boolean = true
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            Modifier.size(42.dp).clip(CircleShape).background(colors.accentSoft),
-            contentAlignment = Alignment.Center,
-        ) { PinkText(woman.name.trim().take(1).uppercase(), style = PinkType.headline, color = colors.accentDeep) }
+        PatientAvatar(
+            container = container,
+            photoPath = woman.displayPhotoPath(),
+            size = 44.dp,
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             PinkText(woman.name, style = PinkType.headline)
             PinkText(

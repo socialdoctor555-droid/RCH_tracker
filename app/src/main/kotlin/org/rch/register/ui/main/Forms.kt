@@ -12,6 +12,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R.string as S
 import org.rch.register.data.db.*
 import org.rch.register.di.AppContainer
+import org.rch.register.data.repository.PhotoSlot
 import org.rch.register.domain.*
 import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.viewmodel.PwDetailViewModel
@@ -37,12 +38,36 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
     val model: PwFormViewModel = viewModel(factory = ViewModels.form(container))
     val areas by model.areas.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
+    val busy by model.busy.collectAsStateWithLifecycle()
     val today = remember { LocalDate.now() }
     val f = rememberForm {
         old?.let(::fieldsOf) ?: mapOf("registrationDate" to today.show(), "gravida" to "1")
     }
     var aadhaar by remember { mutableStateOf("") } // never written to saved state
     var invalid by remember { mutableStateOf(false) }
+    val originalPhotos = remember(old?.id) {
+        setOfNotNull(old?.profilePhotoPath, old?.aadhaarFrontPhotoPath, old?.aadhaarBackPhotoPath)
+    }
+    val replacedOriginalPhotos = remember(old?.id) { mutableStateListOf<String>() }
+
+    fun slotKey(slot: PhotoSlot) = when (slot) {
+        PhotoSlot.PROFILE -> "profilePhotoPath"
+        PhotoSlot.AADHAAR_FRONT -> "aadhaarFrontPhotoPath"
+        PhotoSlot.AADHAAR_BACK -> "aadhaarBackPhotoPath"
+    }
+
+    fun updateDraftPhoto(slot: PhotoSlot, newName: String?) {
+        val key = slotKey(slot)
+        val prev = f.optional(key)
+        if (newName == null) f.values.remove(key) else f.values[key] = newName
+        if (prev != null && prev != newName) {
+            if (prev in originalPhotos) {
+                if (prev !in replacedOriginalPhotos) replacedOriginalPhotos.add(prev)
+            } else {
+                model.deleteUnusedPhoto(prev)
+            }
+        }
+    }
 
     val previewDob = f.peekDate("dateOfBirth")
     val calculatedAge = remember(previewDob, today) {
@@ -68,6 +93,19 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
     }?.let { (eddStr, w, d) -> stringResource(S.cal_lmp_preview, eddStr, w, d) }
 
     FormColumn(modifier) {
+        DraftPhotosSection(
+            container = container,
+            profilePhotoPath = f.optional("profilePhotoPath"),
+            aadhaarFrontPath = f.optional("aadhaarFrontPhotoPath"),
+            aadhaarBackPath = f.optional("aadhaarBackPhotoPath"),
+            consentRecorded = f.flag("aadhaarConsentRecorded"),
+            busy = busy,
+            onConsentChange = { f.values["aadhaarConsentRecorded"] = it.toString() },
+            onCapture = { slot, file -> model.importCapture(file) { name -> updateDraftPhoto(slot, name) } },
+            onPick = { slot, uri -> model.importPicked(uri) { name -> updateDraftPhoto(slot, name) } },
+            onDelete = { slot -> updateDraftPhoto(slot, null) },
+        )
+
         InsetGroupedSection(header = stringResource(S.sec_identity)) {
             row { f.Choice("areaId", S.f_areaId, areas.map { it.id.toString() to displayName(it.name) }, optional = false) }
             row { f.Input("name", S.f_name) }
@@ -183,7 +221,17 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             val row = base.copy(
                 areaId = area ?: 0, name = f.text("name"), husbandOrGuardianName = f.text("husbandOrGuardianName"),
                 ageYears = age ?: 0, dateOfBirth = dob, caste = f.text("caste"), mobileNumber = f.text("mobileNumber"),
-                rchMcpId = f.optional("rchMcpId"), registrationDate = registered ?: now, lmpDate = lmp ?: now,
+                rchMcpId = f.optional("rchMcpId"),
+                profilePhotoPath = f.optional("profilePhotoPath"),
+                aadhaarFrontPhotoPath = f.optional("aadhaarFrontPhotoPath"),
+                aadhaarBackPhotoPath = f.optional("aadhaarBackPhotoPath"),
+                aadhaarConsentRecorded = f.flag("aadhaarConsentRecorded"),
+                aadhaarPhotoCapturedAt = if (f.optional("aadhaarFrontPhotoPath") != null || f.optional("aadhaarBackPhotoPath") != null) {
+                    if (f.optional("aadhaarFrontPhotoPath") != old?.aadhaarFrontPhotoPath ||
+                        f.optional("aadhaarBackPhotoPath") != old?.aadhaarBackPhotoPath
+                    ) System.currentTimeMillis() else (old?.aadhaarPhotoCapturedAt ?: System.currentTimeMillis())
+                } else null,
+                registrationDate = registered ?: now, lmpDate = lmp ?: now,
                 eddOverrideDate = edd, eddOverrideReason = f.optional("eddOverrideReason"),
                 heightCm = f.num("heightCm"), bookingWeightKg = f.num("bookingWeightKg"),
                 gravida = f.int("gravida") ?: 1, para = f.int("para") ?: 0,
@@ -211,20 +259,28 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             invalid = f.bad || area == null || row.name.isEmpty() || age == null || age !in 10..60 ||
                 lmp == null || lmp.isAfter(now) || registered == null || registered.isAfter(now)
             val secret = if (f.flag("removeAadhaar")) "" else aadhaar.ifEmpty { null }
-            if (!invalid) model.save(row, secret, onDone)
+            if (!invalid) model.save(row, secret, replacedOriginalPhotos.toList(), onDone)
         }
     }
 }
 
 @Composable
 fun AncForm(
-    model: PwDetailViewModel, old: AncVisitEntity?, failed: Boolean, modifier: Modifier, onDone: () -> Unit,
+    container: AppContainer,
+    model: PwDetailViewModel,
+    woman: PregnantWomanEntity,
+    old: AncVisitEntity?,
+    failed: Boolean,
+    modifier: Modifier,
+    onDone: () -> Unit,
 ) {
     val today = remember { LocalDate.now() }
     val f = rememberForm { old?.let(::fieldsOf) ?: mapOf("visitDate" to today.show()) }
     var invalid by remember { mutableStateOf(false) }
 
     FormColumn(modifier) {
+        AncProfilePhotoCard(container, model, woman)
+
         InsetGroupedSection(header = stringResource(S.sec_vitals)) {
             row { f.Date("visitDate", S.f_visitDate, optional = false, maxDate = today) }
             row { f.Number("weightKg", S.f_weightKg) }

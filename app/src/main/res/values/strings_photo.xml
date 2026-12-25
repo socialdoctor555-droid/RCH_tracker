@@ -1,6 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="photo_front">Aadhaar card front</string>
     <string name="photo_back">Aadhaar card back (optional)</string>
+    <string name="photo_profile">Patient photo</string>
+    <string name="photo_profile_saved">Profile photo saved</string>
+    <string name="photo_profile_aadhaar_default">Using Aadhaar card photo</string>
+    <string name="photo_profile_blank">No photo (blank)</string>
+    <string name="photo_profile_hint">Capture now, later, or during ANC visits. Defaults to Aadhaar photo if empty.</string>
+    <string name="photo_profile_remove">Remove profile photo</string>
     <string name="photo_camera">Camera</string>
     <string name="photo_pick">Gallery</string>
     <string name="photo_view">View</string>
@@ -8,6 +15,10 @@
     <string name="photo_close">Close</string>
     <string name="photo_delete_confirm">Tap again to delete</string>
     <string name="photo_error">Could not process the photo or open the camera.</string>
+    <string name="photo_zoom_in">Zoom in</string>
+    <string name="photo_zoom_out">Zoom out</string>
+    <string name="photo_zoom_reset">Reset zoom</string>
+    <string name="photo_zoom_hint">Pinch, double-tap, or use − / + to zoom</string>
     <string name="status_confirm">Change status to %1$s?</string>
     <string name="confirm">Confirm</string>
 </resources>

@@ -88,8 +88,22 @@ class PwListViewModel(repository: RegisterRepository, areaId: Long?, kpi: Kpi?) 
 
 class PwFormViewModel(private val repository: RegisterRepository) : BaseViewModel() {
     val areas = repository.areas.state(emptyList())
-    fun save(woman: PregnantWomanEntity, aadhaar: String?, onDone: () -> Unit) =
-        action(onDone) { repository.saveWoman(woman, aadhaar) }
+    fun save(
+        woman: PregnantWomanEntity,
+        aadhaar: String?,
+        replacedPhotos: List<String> = emptyList(),
+        onDone: () -> Unit,
+    ) = action(onDone) { repository.saveWoman(woman, aadhaar, replacedPhotos) }
+
+    fun importCapture(temp: File, onImported: (String) -> Unit) {
+        if (busy.value) temp.delete() else action { onImported(repository.importPhoto(temp)) }
+    }
+
+    fun importPicked(uri: Uri, onImported: (String) -> Unit) =
+        action { onImported(repository.importPhoto(uri)) }
+
+    fun deleteUnusedPhoto(name: String) =
+        action { repository.deletePhotoFile(name) }
 }
 
 class PwDetailViewModel(private val repository: RegisterRepository, pwId: Long) : BaseViewModel() {
@@ -108,11 +122,11 @@ class PwDetailViewModel(private val repository: RegisterRepository, pwId: Long) 
     fun updateHbnc(visit: HbncVisitEntity) = action { repository.updateHbnc(visit) }
     fun setConsent(noted: Boolean) =
         action { repository.saveWoman(woman.copy(aadhaarConsentRecorded = noted), null) }
-    fun attachCapture(front: Boolean, temp: File) {
-        if (busy.value) temp.delete() else action { repository.attachPhoto(woman, front, temp) }
+    fun attachCapture(slot: PhotoSlot, temp: File) {
+        if (busy.value) temp.delete() else action { repository.attachPhoto(woman, slot, temp) }
     }
-    fun attachPicked(front: Boolean, uri: Uri) = action { repository.attachPhoto(woman, front, uri) }
-    fun deletePhoto(front: Boolean) = action { repository.setPhoto(woman, front, null) }
+    fun attachPicked(slot: PhotoSlot, uri: Uri) = action { repository.attachPhoto(woman, slot, uri) }
+    fun deletePhoto(slot: PhotoSlot) = action { repository.setPhoto(woman, slot, null) }
 }
 
 class BackupViewModel(private val container: AppContainer) : BaseViewModel() {
