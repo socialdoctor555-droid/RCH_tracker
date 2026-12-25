@@ -24,6 +24,10 @@ interface PregnantWomanDao {
     @Insert suspend fun insert(woman: PregnantWomanEntity): Long
     @Update suspend fun update(woman: PregnantWomanEntity)
     @Delete suspend fun delete(woman: PregnantWomanEntity)
+    @Transaction
+    @Query("SELECT * FROM pregnant_women ORDER BY name")
+    fun observeAllWithVisits(): Flow<List<PwWithVisits>>
+
     @Query("SELECT * FROM pregnant_women WHERE id = :id") fun observe(id: Long): Flow<PregnantWomanEntity?>
 
     @Transaction
@@ -101,6 +105,15 @@ interface FollowUpDao {
         WHERE p.status = 'DELIVERED_PNC_HBNC' AND v.status = 'PENDING' AND v.scheduledDate <= :today"""
     )
     fun observePncDue(today: LocalDate): Flow<List<PregnantWomanEntity>>
+
+    /** One row (the mother's id) for each baby with an HBNC visit due or missed. */
+    @Query(
+        """SELECT d.pwId FROM newborns n JOIN hbnc_visits v ON v.newbornId = n.id
+        JOIN delivery_outcomes d ON d.id = n.deliveryId JOIN pregnant_women p ON p.id = d.pwId
+        WHERE p.status = 'DELIVERED_PNC_HBNC' AND v.status = 'PENDING' AND v.scheduledDate <= :today
+        GROUP BY n.id"""
+    )
+    fun observeHbncDueMothers(today: LocalDate): Flow<List<Long>>
 
     /** Babies with an HBNC visit due or missed. */
     @Query(

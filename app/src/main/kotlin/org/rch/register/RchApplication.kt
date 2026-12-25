@@ -4,14 +4,12 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.rch.register.data.db.DatabaseProvider
-import org.rch.register.security.KeystoreCrypto
-import org.rch.register.security.PinManager
+import org.rch.register.di.AppContainer
 
 class RchApplication : Application() {
-    val crypto by lazy { KeystoreCrypto() }
-    val pin by lazy { PinManager(this, crypto) }
-    val database by lazy { DatabaseProvider.open(this, crypto) }
+    val container by lazy { AppContainer(this) }
+    val pin get() = container.pin
+    val database get() = container.database
     var unlocked by mutableStateOf(false)
     var backgroundedAt = 0L
 }
