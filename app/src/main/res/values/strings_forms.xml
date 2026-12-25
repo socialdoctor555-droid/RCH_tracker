@@ -2,7 +2,9 @@
 <resources>
     <string name="f_name">Name</string>
     <string name="f_husbandOrGuardianName">Husband / guardian</string>
+    <string name="f_dateOfBirth">Date of birth</string>
     <string name="f_ageYears">Age (years)</string>
+    <string name="age_years_value">%1$d years</string>
     <string name="f_areaId">Area</string>
     <string name="f_caste">Caste</string>
     <string name="f_mobileNumber">Mobile number</string>
@@ -130,6 +132,7 @@
     <string name="cal_year_label">Year</string>
     <string name="cal_month_label">Month</string>
     <string name="cal_lmp_preview">EDD %1$s · POG %2$dw %3$dd</string>
+    <string name="cal_dob_age_preview">Age: %1$d years</string>
 
     <!-- Form sections & status change -->
     <string name="sec_identity">Identity &amp; contact</string>

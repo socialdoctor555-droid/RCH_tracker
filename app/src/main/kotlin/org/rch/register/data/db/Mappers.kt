@@ -2,9 +2,13 @@ package org.rch.register.data.db
 
 import org.rch.register.domain.*
 import java.time.LocalDate
+import java.time.Period
+
+fun PregnantWomanEntity.currentAgeYears(asOf: LocalDate = LocalDate.now()): Int =
+    dateOfBirth?.let { Period.between(it, asOf).years.coerceAtLeast(0) } ?: ageYears
 
 fun PregnantWomanEntity.riskProfile() = RiskProfile(
-    age = ageYears, para = para, heightCm = heightCm,
+    age = currentAgeYears(), para = para, heightCm = heightCm,
     rhNegative = bloodGroup?.trim()?.endsWith("-") == true,
     hiv = hivStatus, hbsAg = hbsAgStatus, syphilis = syphilisVdrlStatus,
     multiplePregnancy = multiplePregnancy, priorLscs = previousDeliveryMode == PreviousDelivery.LSCS,

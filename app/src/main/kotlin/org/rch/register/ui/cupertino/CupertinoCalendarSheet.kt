@@ -72,6 +72,8 @@ fun CupertinoDateFieldRow(
     optional: Boolean = false,
     minDate: LocalDate? = null,
     maxDate: LocalDate? = null,
+    defaultMonth: YearMonth? = null,
+    startInMonthYearPicker: Boolean = false,
     helperText: String? = null,
     enabled: Boolean = true,
 ) {
@@ -145,6 +147,8 @@ fun CupertinoDateFieldRow(
             optional = optional,
             minDate = minDate,
             maxDate = maxDate,
+            defaultMonth = defaultMonth,
+            startInMonthYearPicker = startInMonthYearPicker,
             onDismiss = { showPicker = false },
             onConfirm = { picked ->
                 onValueChange(picked)
@@ -168,18 +172,23 @@ fun CupertinoCalendarSheet(
     optional: Boolean = false,
     minDate: LocalDate? = null,
     maxDate: LocalDate? = null,
+    defaultMonth: YearMonth? = null,
+    startInMonthYearPicker: Boolean = false,
 ) {
     val c = Pink.colors
     val today = remember { LocalDate.now() }
     val minMonth = remember(minDate) { minDate?.let(YearMonth::from) }
     val maxMonth = remember(maxDate) { maxDate?.let(YearMonth::from) }
-    val initialMonth = remember(initialDate, minMonth, maxMonth, today) {
-        (initialDate?.let(YearMonth::from) ?: YearMonth.from(today)).coerceBetween(minMonth, maxMonth)
+    val initialMonth = remember(initialDate, defaultMonth, minMonth, maxMonth, today) {
+        (initialDate?.let(YearMonth::from) ?: defaultMonth ?: YearMonth.from(today))
+            .coerceBetween(minMonth, maxMonth)
     }
 
     var selectedDate by remember(initialDate) { mutableStateOf(initialDate) }
     var displayedMonth by remember(initialMonth) { mutableStateOf(initialMonth) }
-    var pickingMonthYear by remember { mutableStateOf(false) }
+    var pickingMonthYear by remember(initialDate, startInMonthYearPicker) {
+        mutableStateOf(initialDate == null && startInMonthYearPicker)
+    }
 
     val canGoPrev = minMonth == null || displayedMonth.minusMonths(1) >= minMonth
     val canGoNext = maxMonth == null || displayedMonth.plusMonths(1) <= maxMonth
@@ -611,16 +620,18 @@ private fun CalendarActionRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(
-                Modifier.pressScaleClickable(enabled = todayEnabled, shape = CircleShape, onClick = onToday)
-                    .background(if (todayEnabled) c.accentSoft else c.muted.copy(alpha = 0.5f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                PinkText(
-                    stringResource(R.string.cal_today),
-                    style = PinkType.footnote.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (todayEnabled) c.accentDeep else c.textTertiary,
-                )
+            if (todayEnabled) {
+                Box(
+                    Modifier.pressScaleClickable(shape = CircleShape, onClick = onToday)
+                        .background(c.accentSoft)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    PinkText(
+                        stringResource(R.string.cal_today),
+                        style = PinkType.footnote.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.accentDeep,
+                    )
+                }
             }
             if (showClear) {
                 Box(

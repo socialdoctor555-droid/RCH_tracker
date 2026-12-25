@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import org.rch.register.R
 import org.rch.register.ui.cupertino.*
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 
@@ -62,6 +63,8 @@ class Form(val values: SnapshotStateMap<String, String>) {
         optional: Boolean = false,
         minDate: LocalDate? = null,
         maxDate: LocalDate? = null,
+        defaultMonth: YearMonth? = null,
+        startInMonthYearPicker: Boolean = false,
         helperText: String? = null,
     ) {
         CupertinoDateFieldRow(
@@ -73,6 +76,8 @@ class Form(val values: SnapshotStateMap<String, String>) {
             optional = optional,
             minDate = minDate,
             maxDate = maxDate,
+            defaultMonth = defaultMonth,
+            startInMonthYearPicker = startInMonthYearPicker,
             helperText = helperText,
         )
     }

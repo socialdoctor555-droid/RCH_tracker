@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R
 import org.rch.register.R.string as S
+import org.rch.register.data.db.currentAgeYears
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.DueState
 import org.rch.register.domain.PwStatus
@@ -166,7 +167,14 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
                 0 -> {
                     InsetGroupedSection(header = stringResource(S.sec_identity)) {
                         detailLine(S.f_husbandOrGuardianName, w.husbandOrGuardianName)
-                        detailLine(S.f_ageYears, w.ageYears)
+                        detailLine(S.f_dateOfBirth, w.dateOfBirth)
+                        row {
+                            GroupedRow(
+                                title = stringResource(S.f_ageYears),
+                                value = stringResource(S.age_years_value, w.currentAgeYears()),
+                                showChevron = false,
+                            )
+                        }
                         detailLine(S.f_mobileNumber, w.mobileNumber)
                         detailLine(S.f_rchMcpId, w.rchMcpId)
                         detailLine(S.f_caste, w.caste)

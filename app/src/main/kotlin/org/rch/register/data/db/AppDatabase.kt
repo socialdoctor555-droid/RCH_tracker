@@ -1,6 +1,8 @@
 package org.rch.register.data.db
 
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import java.time.LocalDate
 
 class Converters {
@@ -12,7 +14,7 @@ class Converters {
 @Database(
     entities = [AreaEntity::class, PregnantWomanEntity::class, AncVisitEntity::class,
         DeliveryOutcomeEntity::class, NewbornEntity::class, PncVisitEntity::class, HbncVisitEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -22,4 +24,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun ancVisitDao(): AncVisitDao
     abstract fun deliveryDao(): DeliveryDao
     abstract fun followUpDao(): FollowUpDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE pregnant_women ADD COLUMN dateOfBirth INTEGER")
+            }
+        }
+    }
 }

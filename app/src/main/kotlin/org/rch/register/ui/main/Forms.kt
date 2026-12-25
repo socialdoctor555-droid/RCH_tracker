@@ -18,6 +18,8 @@ import org.rch.register.ui.viewmodel.PwDetailViewModel
 import org.rch.register.ui.viewmodel.PwFormViewModel
 import org.rch.register.ui.viewmodel.ViewModels
 import java.time.LocalDate
+import java.time.Period
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
@@ -42,6 +44,17 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
     var aadhaar by remember { mutableStateOf("") } // never written to saved state
     var invalid by remember { mutableStateOf(false) }
 
+    val previewDob = f.peekDate("dateOfBirth")
+    val calculatedAge = remember(previewDob, today) {
+        previewDob?.let { Period.between(it, today).years.coerceAtLeast(0) }
+    }
+    LaunchedEffect(calculatedAge) {
+        if (calculatedAge != null) {
+            f.values["ageYears"] = calculatedAge.toString()
+        }
+    }
+    val dobAgeHelper = calculatedAge?.let { stringResource(S.cal_dob_age_preview, it) }
+
     val previewLmp = f.peekDate("lmpDate")
     val previewEddOverride = f.peekDate("eddOverrideDate")
     val lmpHelper = remember(previewLmp, previewEddOverride, today) {
@@ -59,7 +72,21 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             row { f.Choice("areaId", S.f_areaId, areas.map { it.id.toString() to displayName(it.name) }, optional = false) }
             row { f.Input("name", S.f_name) }
             row { f.Input("husbandOrGuardianName", S.f_husbandOrGuardianName) }
-            row { f.Number("ageYears", S.f_ageYears) }
+            row {
+                f.Date(
+                    k = "dateOfBirth",
+                    label = S.f_dateOfBirth,
+                    optional = true,
+                    minDate = today.minusYears(65),
+                    maxDate = today.minusYears(10),
+                    defaultMonth = YearMonth.from(today.minusYears(22)),
+                    startInMonthYearPicker = true,
+                    helperText = dobAgeHelper,
+                )
+            }
+            if (previewDob == null) {
+                row { f.Number("ageYears", S.f_ageYears) }
+            }
             row { f.Input("caste", S.f_caste) }
             row { f.Input("mobileNumber", S.f_mobileNumber, KeyboardType.Phone) }
             row { f.Input("rchMcpId", S.f_rchMcpId) }
@@ -146,7 +173,8 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             val edd = f.date("eddOverrideDate")
             val lmp = f.date("lmpDate") ?: edd?.let(container.rules::lmpFromEdd)
             val registered = f.date("registrationDate")
-            val age = f.int("ageYears")
+            val dob = f.date("dateOfBirth")
+            val age = dob?.let { Period.between(it, now).years.coerceAtLeast(0) } ?: f.int("ageYears")
             val area = f.text("areaId").toLongOrNull()
             val base = old ?: PregnantWomanEntity(
                 recordUuid = UUID.randomUUID().toString(), areaId = 0, name = "", husbandOrGuardianName = "",
@@ -154,7 +182,7 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             )
             val row = base.copy(
                 areaId = area ?: 0, name = f.text("name"), husbandOrGuardianName = f.text("husbandOrGuardianName"),
-                ageYears = age ?: 0, caste = f.text("caste"), mobileNumber = f.text("mobileNumber"),
+                ageYears = age ?: 0, dateOfBirth = dob, caste = f.text("caste"), mobileNumber = f.text("mobileNumber"),
                 rchMcpId = f.optional("rchMcpId"), registrationDate = registered ?: now, lmpDate = lmp ?: now,
                 eddOverrideDate = edd, eddOverrideReason = f.optional("eddOverrideReason"),
                 heightCm = f.num("heightCm"), bookingWeightKg = f.num("bookingWeightKg"),
