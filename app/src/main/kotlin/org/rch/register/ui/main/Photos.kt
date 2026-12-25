@@ -1,10 +1,8 @@
 package org.rch.register.ui.main
 
 import android.Manifest
-import android.app.Activity
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
@@ -168,11 +166,6 @@ private fun PhotoViewer(
     container: AppContainer, name: String, onClose: () -> Unit,
     onCamera: () -> Unit, onPick: () -> Unit, onDelete: () -> Unit,
 ) {
-    val activity = LocalContext.current as? Activity
-    DisposableEffect(Unit) {
-        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-    }
     val bitmap by produceState<Bitmap?>(null, name) {
         value = runCatching { container.repository.loadPhoto(name) }.getOrNull()
     }

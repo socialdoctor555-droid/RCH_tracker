@@ -1,6 +1,8 @@
 package org.rch.register.security
 
 import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
@@ -12,6 +14,7 @@ fun pbkdf2(secret: CharArray, salt: ByteArray): ByteArray =
 
 class PinManager(context: Context, private val crypto: KeystoreCrypto) {
     private val prefs = context.getSharedPreferences("lock", Context.MODE_PRIVATE)
+    private val resolver = context.contentResolver
     val isSet get() = prefs.contains("hash")
     val biometricEnabled get() = prefs.getBoolean("bio", false)
 
@@ -24,8 +27,24 @@ class PinManager(context: Context, private val crypto: KeystoreCrypto) {
             .putBoolean("bio", biometric).apply()
     }
 
-    fun secondsLocked(): Long =
-        ((prefs.getLong("until", 0) - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0)
+    /** Counts time since boot, so changing the phone's clock cannot end a lockout. */
+    fun secondsLocked(): Long {
+        val wait = prefs.getLong("wait", 0)
+        if (wait <= 0) return 0
+        val now = SystemClock.elapsedRealtime()
+        val boot = Settings.Global.getInt(resolver, Settings.Global.BOOT_COUNT, 0)
+        if (prefs.getInt("boot", -1) != boot) {
+            // The phone restarted, which resets the timer: the whole wait starts again.
+            prefs.edit().putInt("boot", boot).putLong("start", now).apply()
+            return (wait + 999) / 1000
+        }
+        val left = prefs.getLong("start", 0) + wait - now
+        if (left <= 0) {
+            prefs.edit().remove("wait").apply()
+            return 0
+        }
+        return (left + 999) / 1000
+    }
 
     fun verify(pin: String): Boolean {
         if (secondsLocked() > 0) return false
@@ -34,8 +53,12 @@ class PinManager(context: Context, private val crypto: KeystoreCrypto) {
             stored.copyOfRange(16, stored.size), pbkdf2(pin.toCharArray(), stored.copyOfRange(0, 16)))
         val fails = if (ok) 0 else prefs.getInt("fails", 0) + 1
         val wait = if (fails >= 5) 30_000L * (fails - 4) else 0L
+        // commit(): the count must be saved even if the app is closed straight away.
         prefs.edit().putInt("fails", fails)
-            .putLong("until", if (wait > 0) System.currentTimeMillis() + wait else 0).apply()
+            .putLong("wait", wait)
+            .putLong("start", SystemClock.elapsedRealtime())
+            .putInt("boot", Settings.Global.getInt(resolver, Settings.Global.BOOT_COUNT, 0))
+            .commit()
         return ok
     }
 }

@@ -1,3 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Rch" parent="android:Theme.Material.Light.NoActionBar" />
+    <color name="pink_canvas">#FDF4F6</color>
+
+    <style name="Theme.Rch" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/pink_canvas</item>
+        <item name="android:colorAccent">#DF6589</item>
+    </style>
 </resources>
