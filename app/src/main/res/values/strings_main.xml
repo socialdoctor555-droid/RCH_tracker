@@ -1,0 +1,32 @@
+<resources>
+    <string name="areas_manage">Add / manage areas</string>
+    <string name="area_name">Area name</string>
+    <string name="area_add">Add area</string>
+    <string name="area_rename">Rename</string>
+    <string name="area_error">Not saved. Names must be unique, and an area with records cannot be deleted.</string>
+    <string name="menu">Menu</string>
+    <string name="back">Back</string>
+    <string name="call">Call</string>
+    <string name="settings">Backup and export</string>
+    <string name="add_woman">Add pregnant woman</string>
+    <string name="later">Patient forms arrive in Phase 6.</string>
+    <string name="empty_list">No records</string>
+    <string name="row_info">%1$s · %2$d weeks</string>
+    <string name="badge_red">High risk</string>
+    <string name="badge_green">Green</string>
+    <string name="badge_missed">ANC missed</string>
+    <string name="badge_due">ANC due</string>
+    <string name="badge_delivery">Delivery due</string>
+    <string name="badge_pnc">PNC due</string>
+    <string name="badge_hbnc">HBNC due</string>
+    <string name="backup_create">Create encrypted backup</string>
+    <string name="backup_restore">Restore backup</string>
+    <string name="csv_export">Export CSV register</string>
+    <string name="csv_warning">The CSV file is not encrypted. It holds names, mobile numbers and health details.</string>
+    <string name="password">Backup password (8+ characters)</string>
+    <string name="password_again">Re-enter password</string>
+    <string name="password_lost">A forgotten password cannot be recovered.</string>
+    <string name="restore_warning">Restore replaces ALL records on this phone.</string>
+    <string name="done">Done</string>
+    <string name="failed">Failed. Check the file and password.</string>
+</resources>

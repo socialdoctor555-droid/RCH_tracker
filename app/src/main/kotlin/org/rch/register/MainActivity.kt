@@ -5,21 +5,10 @@ import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -28,6 +17,7 @@ import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.rch.register.ui.lock.LockScreen
+import org.rch.register.ui.main.MainScreen
 
 private const val RELOCK_AFTER_MS = 60_000L
 
@@ -51,18 +41,25 @@ class MainActivity : FragmentActivity() {
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(24.dp), Alignment.Center) {
-                        if (!app.unlocked) {
+                    // Keeps the current screen and any pending file pick across a re-lock.
+                    val holder = rememberSaveableStateHolder()
+                    if (!app.unlocked) {
+                        Box(Modifier.safeDrawingPadding().imePadding().padding(24.dp), Alignment.Center) {
                             LockScreen(this@MainActivity, app.pin) { app.unlocked = true }
-                        } else {
-                            var message by remember { mutableStateOf<Int?>(null) }
-                            LaunchedEffect(Unit) {
-                                message = withContext(Dispatchers.IO) {
-                                    runCatching { app.database.openHelper.writableDatabase }
-                                        .fold({ R.string.unlocked_message }, { R.string.db_error })
-                                }
+                        }
+                    } else {
+                        var opened by remember { mutableStateOf<Boolean?>(null) }
+                        LaunchedEffect(Unit) {
+                            opened = withContext(Dispatchers.IO) {
+                                runCatching { app.database.openHelper.writableDatabase }.isSuccess
                             }
-                            message?.let { Text(stringResource(it)) }
+                        }
+                        when (opened) {
+                            true -> holder.SaveableStateProvider("main") { MainScreen(app.container) }
+                            false -> Box(Modifier.safeDrawingPadding().padding(24.dp), Alignment.Center) {
+                                Text(stringResource(R.string.db_error))
+                            }
+                            null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                         }
                     }
                 }
