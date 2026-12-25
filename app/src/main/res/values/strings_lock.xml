@@ -1,0 +1,11 @@
+<resources>
+    <string name="pin_confirm">Re-enter the PIN</string>
+    <string name="pin_mismatch">PINs do not match. Start again.</string>
+    <string name="pin_wrong">Wrong PIN</string>
+    <string name="pin_locked">Too many attempts. Try again in %1$d seconds.</string>
+    <string name="pin_continue">Continue</string>
+    <string name="biometric_enable">Allow fingerprint / face unlock</string>
+    <string name="biometric_use">Use biometrics</string>
+    <string name="unlocked_message">Unlocked. Encrypted database is ready.</string>
+    <string name="db_error">The database could not be opened. Do not uninstall the app.</string>
+</resources>
