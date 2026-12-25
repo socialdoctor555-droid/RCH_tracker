@@ -11,7 +11,7 @@ import org.rch.register.domain.PwStatus
 class CsvExporter(private val context: Context, private val database: AppDatabase, private val rules: ClinicalRules) {
     suspend fun export(target: Uri) {
         val areas = database.areaDao().observeAll().first().associate { it.id to it.name }
-        val rows = mutableListOf(listOf("Area", "Name", "Husband/Guardian", "DOB", "Age", "Mobile", "RCH/MCP ID",
+        val rows = mutableListOf(listOf("Area", "Name", "Husband/Guardian", "DOB", "Age", "Mobile", "ABHA ID",
             "Registered", "LMP", "EDD", "Status", "ANC visits", "Latest Hb", "Latest BP", "High risk"))
         for (status in PwStatus.entries) {
             for ((w, visits) in database.pregnantWomanDao().observeByStatus(status).first()) {

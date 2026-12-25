@@ -37,4 +37,16 @@
     <string name="no_visits_yet">No ANC visits recorded yet</string>
     <string name="no_delivery_yet">Delivery not recorded yet</string>
     <string name="overweight_risk_note">Overweight risk</string>
+    <string name="extras_header">Extras</string>
+    <string name="extras_total_registered">Total PW registered</string>
+    <string name="extras_total_delivered">Total delivered</string>
+    <string name="extras_month_year_summary">This month: %1$d · This year: %2$d</string>
+    <string name="extras_monthly">Monthly</string>
+    <string name="extras_yearly">Yearly</string>
+    <string name="extras_pill_total">Total: %1$d</string>
+    <string name="extras_pill_period">%1$s: %2$d</string>
+    <string name="extras_view_all_registered">View all registered</string>
+    <string name="extras_view_all_delivered">View all delivered</string>
+    <string name="extras_registered_period">Registered · %1$s</string>
+    <string name="extras_delivered_period">Delivered · %1$s</string>
 </resources>

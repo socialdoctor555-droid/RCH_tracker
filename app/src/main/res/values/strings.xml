@@ -10,7 +10,7 @@
     <string name="pin_enter">Enter PIN</string>
     <string name="pin_create">Create a 4–6 digit PIN</string>
     <string name="dashboard_title">Dashboard</string>
-    <string name="search_hint">Name, husband/guardian, mobile or RCH/MCP ID</string>
+    <string name="search_hint">Name, husband/guardian, mobile or ABHA ID</string>
     <string name="kpi_anc_due">Due for ANC</string>
     <string name="kpi_anc_missed">Missed ANC date</string>
     <string name="kpi_delivery_due">Due for delivery</string>

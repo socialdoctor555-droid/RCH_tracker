@@ -14,6 +14,7 @@ import org.rch.register.di.AppContainer
 import org.rch.register.domain.PwStatus
 import java.io.File
 import java.time.LocalDate
+import java.time.YearMonth
 
 abstract class BaseViewModel : ViewModel() {
     private val _failed = MutableStateFlow(false)
@@ -47,6 +48,22 @@ abstract class BaseViewModel : ViewModel() {
 /** Read-only row for the dashboard's "Needs attention" list. */
 data class AttentionItem(val summary: PwSummary, val areaName: String)
 
+data class MonthCount(val month: YearMonth, val count: Int)
+data class YearCount(val year: Int, val count: Int)
+
+data class DashboardExtras(
+    val totalRegistered: Int = 0,
+    val registeredThisMonth: Int = 0,
+    val registeredThisYear: Int = 0,
+    val registeredByMonth: List<MonthCount> = emptyList(),
+    val registeredByYear: List<YearCount> = emptyList(),
+    val totalDelivered: Int = 0,
+    val deliveredThisMonth: Int = 0,
+    val deliveredThisYear: Int = 0,
+    val deliveredByMonth: List<MonthCount> = emptyList(),
+    val deliveredByYear: List<YearCount> = emptyList(),
+)
+
 private fun urgency(s: PwSummary): Int {
     val active = s.woman.status == PwStatus.ACTIVE_ANC
     return (if (active && s.highRisk) 8 else 0) + (if (s.ancMissed) 4 else 0) +
@@ -61,6 +78,43 @@ class DashboardViewModel(repository: RegisterRepository) : BaseViewModel() {
     val counts = repository.summaries
         .map { list -> Kpi.entries.associateWith { kpi -> list.sumOf(kpi.count) } }
         .state(emptyMap())
+    val extras = repository.summaries
+        .map { list ->
+            val now = LocalDate.now()
+            val thisMonth = YearMonth.from(now)
+            val thisYear = now.year
+            val delivered = list.filter { it.isDelivered }
+            val deliveredDates = delivered.mapNotNull { it.deliveryDate ?: it.woman.statusChangedDate }
+            DashboardExtras(
+                totalRegistered = list.size,
+                registeredThisMonth = list.count { YearMonth.from(it.woman.registrationDate) == thisMonth },
+                registeredThisYear = list.count { it.woman.registrationDate.year == thisYear },
+                registeredByMonth = list.groupingBy { YearMonth.from(it.woman.registrationDate) }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.key }
+                    .map { MonthCount(it.key, it.value) },
+                registeredByYear = list.groupingBy { it.woman.registrationDate.year }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.key }
+                    .map { YearCount(it.key, it.value) },
+                totalDelivered = delivered.size,
+                deliveredThisMonth = deliveredDates.count { YearMonth.from(it) == thisMonth },
+                deliveredThisYear = deliveredDates.count { it.year == thisYear },
+                deliveredByMonth = deliveredDates.groupingBy { YearMonth.from(it) }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.key }
+                    .map { MonthCount(it.key, it.value) },
+                deliveredByYear = deliveredDates.groupingBy { it.year }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.key }
+                    .map { YearCount(it.key, it.value) },
+            )
+        }
+        .state(DashboardExtras())
     val attention = combine(repository.summaries, repository.areas) { list, areas ->
         val names = areas.associate { it.id to it.name }
         list.filter { urgency(it) > 0 }
@@ -79,11 +133,47 @@ class AreaViewModel(private val repository: RegisterRepository) : BaseViewModel(
     fun delete(area: AreaEntity) = action { repository.deleteArea(area) }
 }
 
-/** Pass an area id or a KPI. */
-class PwListViewModel(repository: RegisterRepository, areaId: Long?, kpi: Kpi?) : BaseViewModel() {
+/** Pass an area id, a KPI, or an extras filter ("reg:all", "reg:month:YYYY-MM", "reg:year:YYYY", "del:all", "del:month:YYYY-MM", "del:year:YYYY"). */
+class PwListViewModel(
+    repository: RegisterRepository,
+    areaId: Long?,
+    kpi: Kpi?,
+    extraFilter: String? = null,
+) : BaseViewModel() {
     val women = repository.summaries.map { list ->
-        list.filter { (areaId == null || it.woman.areaId == areaId) && (kpi == null || kpi.count(it) > 0) }
+        list.filter { item ->
+            (areaId == null || item.woman.areaId == areaId) &&
+                (kpi == null || kpi.count(item) > 0) &&
+                matchesExtra(item, extraFilter)
+        }
     }.state(emptyList())
+
+    private fun matchesExtra(item: PwSummary, filter: String?): Boolean {
+        if (filter == null) return true
+        return when {
+            filter == "reg:all" -> true
+            filter.startsWith("reg:month:") -> {
+                val ym = runCatching { YearMonth.parse(filter.removePrefix("reg:month:")) }.getOrNull()
+                ym != null && YearMonth.from(item.woman.registrationDate) == ym
+            }
+            filter.startsWith("reg:year:") -> {
+                val yr = filter.removePrefix("reg:year:").toIntOrNull()
+                yr != null && item.woman.registrationDate.year == yr
+            }
+            filter == "del:all" -> item.isDelivered
+            filter.startsWith("del:month:") -> {
+                val ym = runCatching { YearMonth.parse(filter.removePrefix("del:month:")) }.getOrNull()
+                val d = item.deliveryDate ?: item.woman.statusChangedDate
+                item.isDelivered && ym != null && d != null && YearMonth.from(d) == ym
+            }
+            filter.startsWith("del:year:") -> {
+                val yr = filter.removePrefix("del:year:").toIntOrNull()
+                val d = item.deliveryDate ?: item.woman.statusChangedDate
+                item.isDelivered && yr != null && d != null && d.year == yr
+            }
+            else -> true
+        }
+    }
 }
 
 class PwFormViewModel(private val repository: RegisterRepository) : BaseViewModel() {
@@ -147,7 +237,7 @@ class BackupViewModel(private val container: AppContainer) : BaseViewModel() {
 object ViewModels {
     fun dashboard(c: AppContainer) = factory { DashboardViewModel(c.repository) }
     fun areas(c: AppContainer) = factory { AreaViewModel(c.repository) }
-    fun list(c: AppContainer, areaId: Long?, kpi: Kpi?) = factory { PwListViewModel(c.repository, areaId, kpi) }
+    fun list(c: AppContainer, areaId: Long?, kpi: Kpi?, extraFilter: String? = null) = factory { PwListViewModel(c.repository, areaId, kpi, extraFilter) }
     fun form(c: AppContainer) = factory { PwFormViewModel(c.repository) }
     fun detail(c: AppContainer, pwId: Long) = factory { PwDetailViewModel(c.repository, pwId) }
     fun backup(c: AppContainer) = factory { BackupViewModel(c) }

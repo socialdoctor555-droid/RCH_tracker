@@ -8,7 +8,7 @@
     <string name="f_areaId">Area</string>
     <string name="f_caste">Caste</string>
     <string name="f_mobileNumber">Mobile number</string>
-    <string name="f_rchMcpId">RCH / MCP ID</string>
+    <string name="f_rchMcpId">ABHA ID</string>
     <string name="f_registrationDate">Registration date</string>
     <string name="f_lmpDate">LMP</string>
     <string name="f_eddOverrideDate">Scan EDD (if different)</string>

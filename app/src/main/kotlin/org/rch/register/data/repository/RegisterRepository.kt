@@ -30,15 +30,26 @@ class RegisterRepository(
     }.distinctUntilChanged()
 
     val summaries: Flow<List<PwSummary>> = today.flatMapLatest { date ->
-        combine(women.observeAllWithVisits(), followUps.observePncDue(date), followUps.observeHbncDueMothers(date)) {
-                all, pnc, hbnc ->
+        combine(
+            women.observeAllWithVisits(),
+            followUps.observePncDue(date),
+            followUps.observeHbncDueMothers(date),
+            db.deliveryDao().observeAllOutcomes(),
+        ) { all, pnc, hbnc, deliveries ->
             val pncIds = pnc.map { it.id }.toSet()
             val babies = hbnc.groupingBy { it }.eachCount()
-            all.map { summarise(it, date, it.woman.id in pncIds, babies[it.woman.id] ?: 0) }
+            val deliveryDates = deliveries.associate { it.pwId to it.deliveryDate }
+            all.map { summarise(it, date, it.woman.id in pncIds, babies[it.woman.id] ?: 0, deliveryDates[it.woman.id]) }
         }
     }.flowOn(Dispatchers.Default)
 
-    private fun summarise(record: PwWithVisits, date: LocalDate, pncDue: Boolean, hbncDue: Int): PwSummary {
+    private fun summarise(
+        record: PwWithVisits,
+        date: LocalDate,
+        pncDue: Boolean,
+        hbncDue: Int,
+        deliveryDate: LocalDate?,
+    ): PwSummary {
         val w = record.woman
         val lmp = rules.effectiveLmp(w.lmpDate, w.eddOverrideDate)
         val active = w.status == PwStatus.ACTIVE_ANC
@@ -53,6 +64,7 @@ class RegisterRepository(
             deliveryDue = active && rules.isDeliveryDue(w.edd(rules), date),
             highRisk = rules.risk(w.riskProfile(), record.visits.map { it.reading() }).isHighRisk,
             pncDue = pncDue, hbncDueBabies = hbncDue,
+            deliveryDate = deliveryDate,
         )
     }
 

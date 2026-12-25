@@ -41,6 +41,9 @@ import org.rch.register.di.AppContainer
 import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.viewmodel.AreaViewModel
 import org.rch.register.ui.viewmodel.ViewModels
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private val DRAWER_WIDTH = 300.dp
@@ -74,9 +77,11 @@ fun MainScreen(container: AppContainer) {
 
     val kpi = if (route.startsWith("kpi:")) Kpi.valueOf(route.removePrefix("kpi:")) else null
     val areaId = if (route.startsWith("area:")) route.removePrefix("area:").toLong() else null
+    val extraFilter = if (route.startsWith("extra:")) route.removePrefix("extra:") else null
     val title = when {
         kpi != null -> stringResource(kpi.label())
         areaId != null -> displayName(areas.firstOrNull { it.id == areaId }?.name.orEmpty())
+        extraFilter != null -> extraFilterTitle(extraFilter)
         route == "new" -> stringResource(R.string.add_woman)
         route == "areas" -> stringResource(R.string.areas_manage)
         route == "settings" -> stringResource(R.string.settings)
@@ -112,7 +117,7 @@ fun MainScreen(container: AppContainer) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val content = Modifier.fillMaxWidth().weight(1f)
                 // Screens without their own header get a compact one.
-                if (route != "home" && kpi == null && areaId == null) CupertinoTopBar(
+                if (route != "home" && kpi == null && areaId == null && extraFilter == null) CupertinoTopBar(
                     title, collapsed = true,
                     leading = { CircleIconButton(R.drawable.ic_back, stringResource(R.string.back), { go("home") }) },
                     trailing = {
@@ -125,10 +130,11 @@ fun MainScreen(container: AppContainer) {
                     route.startsWith("pw:") -> DetailScreen(container, route.removePrefix("pw:").toLong(), legacy)
                     route == "areas" -> AreasScreen(areaModel, areas, legacy)
                     route == "settings" -> SettingsScreen(container, legacy)
-                    kpi != null || areaId != null -> FilteredList(
+                    kpi != null || areaId != null || extraFilter != null -> FilteredList(
                         container, areas, areaId, kpi, title,
                         onBack = { go("home") }, onSettings = { go("settings") },
                         onWoman = openWoman, modifier = content,
+                        extraFilter = extraFilter,
                     )
                     else -> Dashboard(
                         container, areas,
@@ -138,6 +144,7 @@ fun MainScreen(container: AppContainer) {
                         onRegister = { go("new") },
                         onKpi = { go("kpi:${it.name}") },
                         onArea = { go("area:$it") },
+                        onExtra = { go("extra:$it") },
                         onWoman = openWoman,
                         modifier = content,
                     )
@@ -264,5 +271,29 @@ private fun SidebarRow(
             Modifier.clip(CircleShape).background(colors.muted).padding(horizontal = 8.dp, vertical = 2.dp),
             PinkType.caption.copy(fontFeatureSettings = "tnum"), colors.textSecondary,
         )
+    }
+}
+
+@Composable
+private fun extraFilterTitle(filter: String): String {
+    val fmt = remember { DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()) }
+    return when {
+        filter == "reg:all" -> stringResource(R.string.extras_total_registered)
+        filter.startsWith("reg:month:") -> {
+            val label = runCatching { YearMonth.parse(filter.removePrefix("reg:month:")).format(fmt) }
+                .getOrDefault(filter.removePrefix("reg:month:"))
+            stringResource(R.string.extras_registered_period, label)
+        }
+        filter.startsWith("reg:year:") ->
+            stringResource(R.string.extras_registered_period, filter.removePrefix("reg:year:"))
+        filter == "del:all" -> stringResource(R.string.extras_total_delivered)
+        filter.startsWith("del:month:") -> {
+            val label = runCatching { YearMonth.parse(filter.removePrefix("del:month:")).format(fmt) }
+                .getOrDefault(filter.removePrefix("del:month:"))
+            stringResource(R.string.extras_delivered_period, label)
+        }
+        filter.startsWith("del:year:") ->
+            stringResource(R.string.extras_delivered_period, filter.removePrefix("del:year:"))
+        else -> stringResource(R.string.extras_header)
     }
 }

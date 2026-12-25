@@ -39,7 +39,12 @@ import org.rch.register.ui.viewmodel.DashboardViewModel
 import org.rch.register.ui.viewmodel.PwListViewModel
 import org.rch.register.ui.viewmodel.ViewModels
 import java.time.LocalDate
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.rch.register.ui.viewmodel.DashboardExtras
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 fun Kpi.label(): Int = when (this) {
     Kpi.ANC_DUE -> R.string.kpi_anc_due
@@ -84,6 +89,7 @@ fun Dashboard(
     onRegister: () -> Unit,
     onKpi: (Kpi) -> Unit,
     onArea: (Long) -> Unit,
+    onExtra: (String) -> Unit,
     onWoman: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -91,7 +97,9 @@ fun Dashboard(
     val query by model.query.collectAsStateWithLifecycle()
     val results by model.results.collectAsStateWithLifecycle()
     val counts by model.counts.collectAsStateWithLifecycle()
+    val extras by model.extras.collectAsStateWithLifecycle()
     val attention by model.attention.collectAsStateWithLifecycle()
+    var extrasSheet by rememberSaveable { mutableStateOf<String?>(null) }
     val areaNames = remember(areas) { areas.associate { it.id to displayName(it.name) } }
     val state = rememberLazyListState()
     val collapsed by remember {
@@ -170,6 +178,13 @@ fun Dashboard(
                         }
                     }
                 }
+                item(key = "extras") {
+                    ExtrasSection(
+                        extras = extras,
+                        onOpenRegistered = { extrasSheet = "reg" },
+                        onOpenDelivered = { extrasSheet = "del" },
+                    )
+                }
                 if (attention.isNotEmpty()) item(key = "attention") {
                     val header = stringResource(R.string.needs_attention)
                     InsetGroupedSection(Modifier.padding(top = 8.dp), header) {
@@ -207,6 +222,151 @@ fun Dashboard(
             PinkIcon(R.drawable.ic_plus, null, tint = Pink.colors.onAccent, size = 20.dp)
             PinkText(stringResource(R.string.register_pw), style = PinkType.headline, color = Pink.colors.onAccent)
         }
+    }
+
+    extrasSheet?.let { kind ->
+        ExtrasBreakdownSheet(
+            kind = kind,
+            extras = extras,
+            onDismiss = { extrasSheet = null },
+            onSelectFilter = { filter ->
+                extrasSheet = null
+                onExtra(filter)
+            },
+        )
+    }
+}
+
+@Composable
+private fun ExtrasSection(
+    extras: DashboardExtras,
+    onOpenRegistered: () -> Unit,
+    onOpenDelivered: () -> Unit,
+) {
+    val c = Pink.colors
+    InsetGroupedSection(Modifier.padding(top = 6.dp), stringResource(R.string.extras_header)) {
+        row(58.dp) {
+            GroupedRow(
+                title = stringResource(R.string.extras_total_registered),
+                subtitle = stringResource(
+                    R.string.extras_month_year_summary,
+                    extras.registeredThisMonth,
+                    extras.registeredThisYear,
+                ),
+                icon = R.drawable.ic_mother,
+                iconTone = c.deliveryDue,
+                trailing = { Pill("${extras.totalRegistered}", c.deliveryDue) },
+                onClick = onOpenRegistered,
+            )
+        }
+        row(58.dp) {
+            GroupedRow(
+                title = stringResource(R.string.extras_total_delivered),
+                subtitle = stringResource(
+                    R.string.extras_month_year_summary,
+                    extras.deliveredThisMonth,
+                    extras.deliveredThisYear,
+                ),
+                icon = R.drawable.ic_hospital,
+                iconTone = c.noRisk,
+                trailing = { Pill("${extras.totalDelivered}", c.noRisk) },
+                onClick = onOpenDelivered,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExtrasBreakdownSheet(
+    kind: String,
+    extras: DashboardExtras,
+    onDismiss: () -> Unit,
+    onSelectFilter: (String) -> Unit,
+) {
+    val isReg = kind == "reg"
+    val c = Pink.colors
+    val tone = if (isReg) c.deliveryDue else c.noRisk
+    var periodTab by rememberSaveable(kind) { mutableStateOf(0) }
+    val monthFmt = remember { DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()) }
+    val now = remember { LocalDate.now() }
+    val currentMonthLabel = remember(now) { YearMonth.from(now).format(monthFmt) }
+
+    val total = if (isReg) extras.totalRegistered else extras.totalDelivered
+    val thisMonthCount = if (isReg) extras.registeredThisMonth else extras.deliveredThisMonth
+    val thisYearCount = if (isReg) extras.registeredThisYear else extras.deliveredThisYear
+    val monthly = if (isReg) extras.registeredByMonth else extras.deliveredByMonth
+    val yearly = if (isReg) extras.registeredByYear else extras.deliveredByYear
+
+    CupertinoSheet(
+        visible = true,
+        onDismiss = onDismiss,
+        title = stringResource(if (isReg) R.string.extras_total_registered else R.string.extras_total_delivered),
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Pill(stringResource(R.string.extras_pill_total, total), tone)
+            Pill(stringResource(R.string.extras_pill_period, currentMonthLabel, thisMonthCount), c.ancDue)
+            Pill(stringResource(R.string.extras_pill_period, "${now.year}", thisYearCount), c.pnc)
+        }
+
+        CupertinoSegmentedControl(
+            options = listOf(
+                stringResource(R.string.extras_monthly),
+                stringResource(R.string.extras_yearly),
+            ),
+            selected = periodTab,
+            onSelect = { periodTab = it },
+        )
+
+        Column(
+            Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (periodTab == 0) {
+                if (monthly.isEmpty()) {
+                    EmptyNote(stringResource(R.string.empty_list))
+                } else {
+                    InsetGroupedSection {
+                        monthly.forEach { entry ->
+                            row {
+                                GroupedRow(
+                                    title = entry.month.format(monthFmt),
+                                    trailing = { Pill("${entry.count}", tone) },
+                                    onClick = { onSelectFilter("$kind:month:${entry.month}") },
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (yearly.isEmpty()) {
+                    EmptyNote(stringResource(R.string.empty_list))
+                } else {
+                    InsetGroupedSection {
+                        yearly.forEach { entry ->
+                            row {
+                                GroupedRow(
+                                    title = "${entry.year}",
+                                    trailing = { Pill("${entry.count}", tone) },
+                                    onClick = { onSelectFilter("$kind:year:${entry.year}") },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        CupertinoButton(
+            text = stringResource(if (isReg) R.string.extras_view_all_registered else R.string.extras_view_all_delivered),
+            onClick = { onSelectFilter("$kind:all") },
+            modifier = Modifier.fillMaxWidth(),
+            kind = ButtonKind.SOFT,
+            enabled = total > 0,
+        )
     }
 }
 
@@ -303,8 +463,12 @@ fun FilteredList(
     onSettings: () -> Unit,
     onWoman: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    extraFilter: String? = null,
 ) {
-    val model: PwListViewModel = viewModel(key = "list-$areaId-$kpi", factory = ViewModels.list(container, areaId, kpi))
+    val model: PwListViewModel = viewModel(
+        key = "list-$areaId-$kpi-$extraFilter",
+        factory = ViewModels.list(container, areaId, kpi, extraFilter),
+    )
     val women by model.women.collectAsStateWithLifecycle()
     var query by rememberSaveable(areaId, kpi) { mutableStateOf("") }
     var filter by rememberSaveable(areaId, kpi) { mutableStateOf(0) }

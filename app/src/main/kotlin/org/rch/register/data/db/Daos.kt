@@ -61,6 +61,8 @@ interface AncVisitDao {
 abstract class DeliveryDao {
     @Query("SELECT * FROM delivery_outcomes WHERE pwId = :pwId")
     abstract fun observeOutcome(pwId: Long): Flow<DeliveryOutcomeEntity?>
+    @Query("SELECT * FROM delivery_outcomes")
+    abstract fun observeAllOutcomes(): Flow<List<DeliveryOutcomeEntity>>
     @Query("SELECT * FROM newborns WHERE deliveryId = :deliveryId ORDER BY babyIndex")
     abstract fun observeNewborns(deliveryId: Long): Flow<List<NewbornEntity>>
     @Insert protected abstract suspend fun insertOutcome(outcome: DeliveryOutcomeEntity): Long

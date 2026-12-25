@@ -8,7 +8,10 @@ data class PwSummary(
     val woman: PregnantWomanEntity, val weeks: Int, val edd: LocalDate,
     val ancDue: Boolean, val ancMissed: Boolean, val deliveryDue: Boolean,
     val highRisk: Boolean, val pncDue: Boolean, val hbncDueBabies: Int,
-)
+    val deliveryDate: LocalDate? = null,
+) {
+    val isDelivered: Boolean get() = deliveryDate != null || woman.status == PwStatus.DELIVERED_PNC_HBNC
+}
 
 enum class Kpi(val count: (PwSummary) -> Int) {
     ANC_DUE({ if (it.ancDue) 1 else 0 }),
