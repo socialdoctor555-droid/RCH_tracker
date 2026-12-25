@@ -40,6 +40,11 @@ android {
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
+// Room's KSP processor reads/writes shared schema JSONs; prevent Debug and Release KSP from racing.
+tasks.matching { it.name == "kspReleaseKotlin" }.configureEach {
+    mustRunAfter(tasks.matching { it.name == "kspDebugKotlin" })
+}
+
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
