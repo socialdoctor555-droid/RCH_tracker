@@ -193,10 +193,12 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
                         detailLine(S.f_malariaStatus, w.malariaStatus)
                         detailLine(S.f_syphilisVdrlStatus, w.syphilisVdrlStatus)
                         d.bmi?.let { bmi ->
-                            val suffix = if (bmi >= container.rules.config.bmiRiskNote) {
-                                " (${stringResource(R.string.overweight_risk_note)})"
-                            } else ""
-                            row { GroupedRow(title = "BMI", value = "%.1f%s".format(bmi, suffix), showChevron = false) }
+                            row {
+                                val suffix = if (bmi >= container.rules.config.bmiRiskNote) {
+                                    " (${stringResource(R.string.overweight_risk_note)})"
+                                } else ""
+                                GroupedRow(title = "BMI", value = "%.1f%s".format(bmi, suffix), showChevron = false)
+                            }
                         }
                         d.recommendedGain?.let { g ->
                             row {
@@ -348,11 +350,11 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
                         InsetGroupedSection(header = "${record.baby.label} · ${pretty(record.baby.outcomeType)}") {
                             record.visits.forEach { v ->
                                 val state = container.rules.followUpState(v.status, v.scheduledDate, LocalDate.now())
-                                val sub = listOfNotNull(
-                                    v.actualVisitDate?.displayDate() ?: v.scheduledDate.displayDate(),
-                                    if (v.jointAnmCho) stringResource(S.f_joint) else null,
-                                ).joinToString(" · ")
                                 row {
+                                    val sub = listOfNotNull(
+                                        v.actualVisitDate?.displayDate() ?: v.scheduledDate.displayDate(),
+                                        if (v.jointAnmCho) stringResource(S.f_joint) else null,
+                                    ).joinToString(" · ")
                                     GroupedRow(
                                         title = "HBNC Day ${v.dayNumber}",
                                         subtitle = sub,
