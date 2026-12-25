@@ -138,7 +138,7 @@ fun Dashboard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Pill(stringResource(R.string.offline_encrypted), Pink.colors.ancDue)
+                            Pill(stringResource(R.string.offline_encrypted), Tone(Pink.colors.accentDeep, Pink.colors.accentSoft))
                             PinkText(date, style = PinkType.footnote, color = Pink.colors.textSecondary, maxLines = 1)
                         }
                     }
@@ -223,7 +223,12 @@ private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Uni
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(kpi.icon(), if (active) tone else Tone(colors.textTertiary, colors.field), size = 36.dp)
+            IconBadge(
+                kpi.icon(),
+                tone,
+                modifier = if (colors.isDark) Modifier.border(0.75.dp, tone.ink.copy(alpha = 0.3f), RoundedCornerShape(12.dp)) else Modifier,
+                size = 38.dp,
+            )
             Spacer(Modifier.weight(1f))
             PinkIcon(R.drawable.ic_chevron_right, null, tint = colors.textTertiary, size = 16.dp)
         }
@@ -243,10 +248,18 @@ private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Uni
 
 @Composable
 private fun AreaShortcuts(areas: List<AreaEntity>, onArea: (Long) -> Unit) {
+    val c = Pink.colors
+    val areaTones = listOf(c.ancDue, c.deliveryDue, c.hbnc, c.pnc, c.ancMissed, c.noRisk)
     InsetGroupedSection(Modifier.padding(top = 8.dp), stringResource(R.string.areas_header)) {
-        areas.forEach { area ->
+        areas.forEachIndexed { index, area ->
+            val iconTone = areaTones[index % areaTones.size]
             row(58.dp) {
-                GroupedRow(displayName(area.name), icon = R.drawable.ic_location, onClick = { onArea(area.id) })
+                GroupedRow(
+                    displayName(area.name),
+                    icon = R.drawable.ic_location,
+                    iconTone = iconTone,
+                    onClick = { onArea(area.id) },
+                )
             }
         }
     }

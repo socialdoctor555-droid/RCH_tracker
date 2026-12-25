@@ -43,7 +43,9 @@ data class PinkColors(
     val hbnc: Tone,
 )
 
-/** 6 minimal light colour palettes; dark mode stays true pitch black with the chosen accent. */
+enum class SurfaceTone { LIGHT, GREY_BLACK, PITCH_BLACK }
+
+/** 6 minimal light colour palettes; dark modes stay neutral Grey Black or pure Pitch Black with the chosen accent. */
 enum class AppPalette(
     val swatch: Color,
     val swatchSoft: Color,
@@ -185,9 +187,11 @@ enum class AppPalette(
         darkOnAccent = Color(0xFF240E02),
     );
 
-    fun colors(dark: Boolean): PinkColors = if (dark) {
-        // Pure OLED Pitch Black dark mode: zero Material You / brownish surface tint.
-        PinkColors(
+    fun colors(dark: Boolean): PinkColors =
+        colors(if (dark) SurfaceTone.PITCH_BLACK else SurfaceTone.LIGHT)
+
+    fun colors(surfaceTone: SurfaceTone): PinkColors = when (surfaceTone) {
+        SurfaceTone.PITCH_BLACK -> PinkColors(
             isDark = true,
             canvas = Color(0xFF000000),
             surface = Color(0xFF0C0C0E),
@@ -205,16 +209,41 @@ enum class AppPalette(
             textPrimary = Color(0xFFFFFFFF),
             textSecondary = Color(0xFFA1A1AA),
             textTertiary = Color(0xFF71717A),
-            ancDue = Tone(darkAccentInk, Color(0xFF18181D)),
-            ancMissed = Tone(Color(0xFFFBBF6B), Color(0xFF1D160B)),
-            deliveryDue = Tone(Color(0xFF93B4FF), Color(0xFF0E1626)),
-            highRisk = Tone(Color(0xFFF87171), Color(0xFF220E10)),
-            noRisk = Tone(Color(0xFF6EDC95), Color(0xFF0B1F13)),
-            pnc = Tone(Color(0xFFCFA5FA), Color(0xFF191026)),
-            hbnc = Tone(Color(0xFF5ED6C8), Color(0xFF0B1E1D)),
+            ancDue = Tone(Color(0xFFFF7AA2), Color(0xFF2E111D)),
+            ancMissed = Tone(Color(0xFFFBBF24), Color(0xFF2B1E08)),
+            deliveryDue = Tone(Color(0xFF60A5FA), Color(0xFF0F203B)),
+            highRisk = Tone(Color(0xFFF87171), Color(0xFF2E1014)),
+            noRisk = Tone(Color(0xFF4ADE80), Color(0xFF0B2515)),
+            pnc = Tone(Color(0xFFC084FC), Color(0xFF23123B)),
+            hbnc = Tone(Color(0xFF2DD4BF), Color(0xFF0B2825)),
         )
-    } else {
-        PinkColors(
+        SurfaceTone.GREY_BLACK -> PinkColors(
+            isDark = true,
+            canvas = Color(0xFF141416),
+            surface = Color(0xFF1F1F23),
+            muted = Color(0xFF2A2A30),
+            track = Color(0xFF28282E),
+            field = Color(0xFF26262C),
+            hairline = Color(0xFF35353D),
+            pressed = Color(0xFF34343C),
+            accent = darkAccent,
+            accentDeep = darkAccentInk,
+            accentSoft = Color(0xFF292931),
+            onAccent = darkOnAccent,
+            switchOff = Color(0xFF404048),
+            scrim = Color(0xB3000000),
+            textPrimary = Color(0xFFF5F5F7),
+            textSecondary = Color(0xFFA8A8B3),
+            textTertiary = Color(0xFF7C7C88),
+            ancDue = Tone(Color(0xFFFF7AA2), Color(0xFF3A1A26)),
+            ancMissed = Tone(Color(0xFFFBBF24), Color(0xFF382810)),
+            deliveryDue = Tone(Color(0xFF60A5FA), Color(0xFF192B4A)),
+            highRisk = Tone(Color(0xFFF87171), Color(0xFF3C1A1F)),
+            noRisk = Tone(Color(0xFF4ADE80), Color(0xFF143320)),
+            pnc = Tone(Color(0xFFC084FC), Color(0xFF2E1E48)),
+            hbnc = Tone(Color(0xFF2DD4BF), Color(0xFF143633)),
+        )
+        SurfaceTone.LIGHT -> PinkColors(
             isDark = false,
             canvas = lightCanvas,
             surface = Color(0xFFFFFFFF),
@@ -232,19 +261,19 @@ enum class AppPalette(
             textPrimary = lightTextPrimary,
             textSecondary = lightTextSecondary,
             textTertiary = lightTextTertiary,
-            ancDue = Tone(lightAccentDeep, lightAccentSoft),
-            ancMissed = Tone(Color(0xFFB45309), Color(0xFFFEF0DB)),
-            deliveryDue = Tone(Color(0xFF1D4ED8), Color(0xFFE6F0FE)),
-            highRisk = Tone(Color(0xFFDC2626), Color(0xFFFDE7E7)),
+            ancDue = Tone(Color(0xFFE11D48), Color(0xFFFFE4E9)),
+            ancMissed = Tone(Color(0xFFD97706), Color(0xFFFEF0DB)),
+            deliveryDue = Tone(Color(0xFF2563EB), Color(0xFFE4EEFE)),
+            highRisk = Tone(Color(0xFFDC2626), Color(0xFFFDE6E6)),
             noRisk = Tone(Color(0xFF15803D), Color(0xFFE5F7EC)),
-            pnc = Tone(Color(0xFF7E22CE), Color(0xFFF3E8FE)),
-            hbnc = Tone(Color(0xFF0F766E), Color(0xFFE0F7F4)),
+            pnc = Tone(Color(0xFF7C3AED), Color(0xFFEFE6FE)),
+            hbnc = Tone(Color(0xFF0D9488), Color(0xFFDFF7F3)),
         )
     }
 }
 
-val LightPink: PinkColors = AppPalette.PINK.colors(dark = false)
-val DarkPink: PinkColors = AppPalette.PINK.colors(dark = true)
+val LightPink: PinkColors = AppPalette.PINK.colors(SurfaceTone.LIGHT)
+val DarkPink: PinkColors = AppPalette.PINK.colors(SurfaceTone.PITCH_BLACK)
 
 /** Only the bundled system sans serif: the app is offline. "tnum" keeps digits the same width. */
 object PinkType {
@@ -263,7 +292,7 @@ object PinkType {
     val caption = style(12, 15, FontWeight.Medium)
 }
 
-enum class ThemeMode { LIGHT, DARK, SYSTEM }
+enum class ThemeMode { LIGHT, GREY_BLACK, DARK, SYSTEM }
 
 /** Saved on this device. Defaults to Light mode with the Pink palette unless changed. */
 class ThemeStore(context: Context) {
@@ -301,13 +330,19 @@ object Pink {
 @Composable
 fun isPinkDark(mode: ThemeMode): Boolean = when (mode) {
     ThemeMode.LIGHT -> false
-    ThemeMode.DARK -> true
+    ThemeMode.GREY_BLACK, ThemeMode.DARK -> true
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
 }
 
 @Composable
 fun PinkTheme(store: ThemeStore, content: @Composable () -> Unit) {
-    val colors = store.palette.colors(dark = isPinkDark(store.mode))
+    val surfaceTone = when (store.mode) {
+        ThemeMode.LIGHT -> SurfaceTone.LIGHT
+        ThemeMode.GREY_BLACK -> SurfaceTone.GREY_BLACK
+        ThemeMode.DARK -> SurfaceTone.PITCH_BLACK
+        ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) SurfaceTone.GREY_BLACK else SurfaceTone.LIGHT
+    }
+    val colors = store.palette.colors(surfaceTone)
     CompositionLocalProvider(
         LocalPinkColors provides colors,
         LocalThemeStore provides store,

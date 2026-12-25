@@ -205,7 +205,7 @@ private fun Sidebar(
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PinkText(stringResource(R.string.app_name), style = PinkType.title)
-                Pill(stringResource(R.string.local_offline), colors.ancDue)
+                Pill(stringResource(R.string.local_offline), Tone(colors.accentDeep, colors.accentSoft))
             }
         }
         SidebarRow(stringResource(R.string.dashboard_title), route == "home") { onGo("home") }

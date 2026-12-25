@@ -20,6 +20,7 @@
     <string name="search_no_match">No matching records</string>
     <string name="theme_header">Appearance</string>
     <string name="theme_light">Light</string>
+    <string name="theme_grey_black">Grey Black</string>
     <string name="theme_dark">Pitch Black</string>
     <string name="theme_system">System</string>
     <string name="palette_label">Colour palette</string>

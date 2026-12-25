@@ -130,6 +130,7 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
                     CupertinoSegmentedControl(
                         options = listOf(
                             stringResource(R.string.theme_light),
+                            stringResource(R.string.theme_grey_black),
                             stringResource(R.string.theme_dark),
                             stringResource(R.string.theme_system),
                         ),
