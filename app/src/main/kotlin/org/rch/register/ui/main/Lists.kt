@@ -125,9 +125,16 @@ fun Dashboard(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     menuButton()
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         PinkText(stringResource(R.string.app_name), style = PinkType.largeTitle, maxLines = 1)
+                        PinkText(
+                            stringResource(R.string.app_full_name),
+                            style = PinkType.subhead,
+                            color = Pink.colors.accentDeep,
+                            maxLines = 2,
+                        )
                         Row(
+                            Modifier.padding(top = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

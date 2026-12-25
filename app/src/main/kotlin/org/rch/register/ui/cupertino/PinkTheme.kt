@@ -155,3 +155,8 @@ fun PinkTheme(store: ThemeStore, content: @Composable () -> Unit) {
         content = content,
     )
 }
+
+/** Dark red highlight for missing or invalid form fields when Save is pressed. */
+val PinkColors.fieldError: Tone
+    get() = if (isDark) Tone(Color(0xFFFCA5A5), Color(0xFF4A171A))
+    else Tone(Color(0xFF991B1B), Color(0xFFFEE2E2))

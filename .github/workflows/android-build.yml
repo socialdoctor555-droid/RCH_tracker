@@ -27,10 +27,16 @@ jobs:
           gradle-version: '9.6.0'
       - name: Accept SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - name: Decode signing key
+      - name: Cache debug signing keystore for in-place updates
+        if: env.KEYSTORE_B64 == ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+      - name: Decode release signing key
         if: env.KEYSTORE_B64 != ''
         run: |
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
       - name: Test and build
         run: |
@@ -44,6 +50,6 @@ jobs:
           if echo "$PERMS" | grep -E 'android.permission.(INTERNET|ACCESS_NETWORK_STATE)'; then exit 1; fi
       - uses: actions/upload-artifact@v5
         with:
-          name: rch-register-apk
+          name: janani-apk
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error

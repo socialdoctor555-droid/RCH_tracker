@@ -1,18 +1,25 @@
 package org.rch.register.ui.main
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import org.rch.register.R.string as S
 import org.rch.register.data.db.*
-import org.rch.register.di.AppContainer
 import org.rch.register.data.repository.PhotoSlot
+import org.rch.register.di.AppContainer
 import org.rch.register.domain.*
 import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.viewmodel.PwDetailViewModel
@@ -25,10 +32,31 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 @Composable
-private fun SaveButton(invalid: Boolean, failed: Boolean, label: Int = S.action_save, onClick: () -> Unit) {
+private fun SaveButton(
+    invalidFields: List<String>,
+    failed: Boolean,
+    label: Int = S.action_save,
+    onClick: () -> Unit,
+) {
+    val errTone = Pink.colors.fieldError
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (invalid) PinkText(stringResource(S.f_check_fields), style = PinkType.footnote, color = Pink.colors.highRisk.ink)
-        if (failed) PinkText(stringResource(S.f_save_failed), style = PinkType.footnote, color = Pink.colors.highRisk.ink)
+        if (invalidFields.isNotEmpty()) {
+            val shape = RoundedCornerShape(14.dp)
+            Box(
+                Modifier.fillMaxWidth()
+                    .clip(shape)
+                    .background(errTone.fill)
+                    .border(1.dp, errTone.ink, shape)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                PinkText(
+                    stringResource(S.f_check_fields, invalidFields.joinToString(", ")),
+                    style = PinkType.footnote.copy(fontWeight = FontWeight.SemiBold),
+                    color = errTone.ink,
+                )
+            }
+        }
+        if (failed) PinkText(stringResource(S.f_save_failed), style = PinkType.footnote, color = errTone.ink)
         CupertinoButton(stringResource(label), onClick, Modifier.fillMaxWidth(), ButtonKind.PRIMARY)
     }
 }
@@ -40,15 +68,22 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
     val failed by model.failed.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val today = remember { LocalDate.now() }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
     val f = rememberForm {
         old?.let(::fieldsOf) ?: mapOf("registrationDate" to today.show(), "gravida" to "1")
     }
     var aadhaar by remember { mutableStateOf("") } // never written to saved state
-    var invalid by remember { mutableStateOf(false) }
     val originalPhotos = remember(old?.id) {
         setOfNotNull(old?.profilePhotoPath, old?.aadhaarFrontPhotoPath, old?.aadhaarBackPhotoPath)
     }
     val replacedOriginalPhotos = remember(old?.id) { mutableStateListOf<String>() }
+
+    val errRequired = stringResource(S.f_err_required)
+    val errBadNum = stringResource(S.f_err_invalid_number)
+    val errBadDate = stringResource(S.f_err_invalid_date)
+    val errFuture = stringResource(S.f_err_future_date)
+    val errAgeRange = stringResource(S.f_err_age_range)
 
     fun slotKey(slot: PhotoSlot) = when (slot) {
         PhotoSlot.PROFILE -> "profilePhotoPath"
@@ -76,12 +111,17 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
     LaunchedEffect(calculatedAge) {
         if (calculatedAge != null) {
             f.values["ageYears"] = calculatedAge.toString()
+            f.clearError("ageYears")
+            f.clearError("dateOfBirth")
         }
     }
     val dobAgeHelper = calculatedAge?.let { stringResource(S.cal_dob_age_preview, it) }
 
     val previewLmp = f.peekDate("lmpDate")
     val previewEddOverride = f.peekDate("eddOverrideDate")
+    LaunchedEffect(previewEddOverride) {
+        if (previewEddOverride != null) f.clearError("lmpDate")
+    }
     val lmpHelper = remember(previewLmp, previewEddOverride, today) {
         val anchor = previewLmp ?: previewEddOverride?.let(container.rules::lmpFromEdd)
         if (anchor == null) null else {
@@ -92,7 +132,7 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         }
     }?.let { (eddStr, w, d) -> stringResource(S.cal_lmp_preview, eddStr, w, d) }
 
-    FormColumn(modifier) {
+    FormColumn(modifier, scrollState) {
         DraftPhotosSection(
             container = container,
             profilePhotoPath = f.optional("profilePhotoPath"),
@@ -205,11 +245,12 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             row { f.Date("pmsmaDate", S.f_pmsmaDate, optional = true, maxDate = today) }
         }
 
-        SaveButton(invalid, failed) {
-            f.bad = false
+        SaveButton(f.errorFieldNames(), failed) {
+            f.beginValidation()
             val now = LocalDate.now()
             val edd = f.date("eddOverrideDate")
-            val lmp = f.date("lmpDate") ?: edd?.let(container.rules::lmpFromEdd)
+            val lmpDirect = f.date("lmpDate")
+            val lmp = lmpDirect ?: edd?.let(container.rules::lmpFromEdd)
             val registered = f.date("registrationDate")
             val dob = f.date("dateOfBirth")
             val age = dob?.let { Period.between(it, now).years.coerceAtLeast(0) } ?: f.int("ageYears")
@@ -256,10 +297,32 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
                 manualHighRiskNotes = f.text("manualHighRiskNotes"),
                 pmsmaCompleted = f.flag("pmsmaCompleted"), pmsmaDate = f.date("pmsmaDate"),
             )
-            invalid = f.bad || area == null || row.name.isEmpty() || age == null || age !in 10..60 ||
-                lmp == null || lmp.isAfter(now) || registered == null || registered.isAfter(now)
+
+            if (area == null) f.markError("areaId", errRequired)
+            if (row.name.isEmpty()) f.markError("name", errRequired)
+            if (dob != null) {
+                if (age == null || age !in 10..60) f.markError("dateOfBirth", errAgeRange)
+            } else {
+                if (age == null) f.markError("ageYears", if ("ageYears" in f.badKeys) errBadNum else errRequired)
+                else if (age !in 10..60) f.markError("ageYears", errAgeRange)
+            }
+            if (registered == null) f.markError("registrationDate", errRequired)
+            else if (registered.isAfter(now)) f.markError("registrationDate", errFuture)
+            if (lmp == null) f.markError("lmpDate", errRequired)
+            else if (lmp.isAfter(now)) {
+                f.markError(if (lmpDirect != null) "lmpDate" else "eddOverrideDate", errFuture)
+            }
+            val dateKeys = setOf("dateOfBirth", "registrationDate", "lmpDate", "eddOverrideDate", "lastDeliveryDate", "pmsmaDate")
+            f.badKeys.forEach { key ->
+                f.markError(key, if (key in dateKeys) errBadDate else errBadNum)
+            }
+
             val secret = if (f.flag("removeAadhaar")) "" else aadhaar.ifEmpty { null }
-            if (!invalid) model.save(row, secret, replacedOriginalPhotos.toList(), onDone)
+            if (f.errors.isEmpty()) {
+                model.save(row, secret, replacedOriginalPhotos.toList(), onDone)
+            } else {
+                scope.launch { scrollState.animateScrollTo(0) }
+            }
         }
     }
 }
@@ -275,10 +338,16 @@ fun AncForm(
     onDone: () -> Unit,
 ) {
     val today = remember { LocalDate.now() }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
     val f = rememberForm { old?.let(::fieldsOf) ?: mapOf("visitDate" to today.show()) }
-    var invalid by remember { mutableStateOf(false) }
 
-    FormColumn(modifier) {
+    val errRequired = stringResource(S.f_err_required)
+    val errBadNum = stringResource(S.f_err_invalid_number)
+    val errBadDate = stringResource(S.f_err_invalid_date)
+    val errFuture = stringResource(S.f_err_future_date)
+
+    FormColumn(modifier, scrollState) {
         AncProfilePhotoCard(container, model, woman)
 
         InsetGroupedSection(header = stringResource(S.sec_vitals)) {
@@ -328,12 +397,13 @@ fun AncForm(
             row { f.Input("remarks", S.f_remarks) }
         }
 
-        SaveButton(invalid, failed) {
-            f.bad = false
+        SaveButton(f.errorFieldNames(), failed) {
+            f.beginValidation()
+            val now = LocalDate.now()
             val date = f.date("visitDate")
             val row = AncVisitEntity(
                 id = old?.id ?: 0, pwId = 0, visitNumber = old?.visitNumber ?: 0,
-                usgEncryptedPhotoPath = old?.usgEncryptedPhotoPath, visitDate = date ?: LocalDate.now(), pogWeeksAtVisit = 0,
+                usgEncryptedPhotoPath = old?.usgEncryptedPhotoPath, visitDate = date ?: now, pogWeeksAtVisit = 0,
                 weightKg = f.num("weightKg"), bpSystolic = f.int("bpSystolic"), bpDiastolic = f.int("bpDiastolic"),
                 pulseBpm = f.int("pulseBpm"), hbGramsPerDl = f.num("hbGramsPerDl"),
                 bloodSugarTestType = f.pick("bloodSugarTestType", SugarTest.NONE),
@@ -356,8 +426,14 @@ fun AncForm(
                 referredToFacility = f.optional("referredToFacility"),
                 nextVisitDueDate = f.date("nextVisitDueDate"), remarks = f.text("remarks"),
             )
-            invalid = f.bad || date == null || date.isAfter(LocalDate.now())
-            if (!invalid) model.saveVisit(row, onDone)
+            if (date == null) f.markError("visitDate", errRequired)
+            else if (date.isAfter(now)) f.markError("visitDate", errFuture)
+            val dateKeys = setOf("visitDate", "usgDate", "nextVisitDueDate")
+            f.badKeys.forEach { key ->
+                f.markError(key, if (key in dateKeys) errBadDate else errBadNum)
+            }
+            if (f.errors.isEmpty()) model.saveVisit(row, onDone)
+            else scope.launch { scrollState.animateScrollTo(0) }
         }
     }
 }
@@ -367,11 +443,18 @@ fun DeliveryForm(
     model: PwDetailViewModel, woman: PregnantWomanEntity, failed: Boolean, modifier: Modifier, onDone: () -> Unit,
 ) {
     val today = remember { LocalDate.now() }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
     val f = rememberForm { mapOf("deliveryDate" to today.show(), "babyCount" to "1") }
-    var invalid by remember { mutableStateOf(false) }
     val count = f.text("babyCount").toIntOrNull() ?: 1
 
-    FormColumn(modifier) {
+    val errRequired = stringResource(S.f_err_required)
+    val errBadNum = stringResource(S.f_err_invalid_number)
+    val errBadDate = stringResource(S.f_err_invalid_date)
+    val errFuture = stringResource(S.f_err_future_date)
+    val errBeforeLmp = stringResource(S.f_err_before_lmp)
+
+    FormColumn(modifier, scrollState) {
         InsetGroupedSection(header = stringResource(S.sec_delivery)) {
             row { f.Date("deliveryDate", S.f_deliveryDate, optional = false, minDate = woman.lmpDate, maxDate = today) }
             row { f.Choice("deliveryPlace", S.f_deliveryPlace, options<DeliveryPlace>(), optional = false) }
@@ -397,8 +480,9 @@ fun DeliveryForm(
             }
         }
 
-        SaveButton(invalid, failed) {
-            f.bad = false
+        SaveButton(f.errorFieldNames(), failed) {
+            f.beginValidation()
+            val now = LocalDate.now()
             val date = f.date("deliveryDate")
             val babies = (1..count).map { i ->
                 NewbornEntity(
@@ -409,11 +493,18 @@ fun DeliveryForm(
                 )
             }
             val hb = f.num("pncHbGramsPerDl")
-            // Place, mode and each outcome must be chosen, because they decide the visit schedule.
-            invalid = f.bad || date == null || date.isAfter(LocalDate.now()) || date.isBefore(woman.lmpDate) ||
-                f.text("deliveryPlace").isEmpty() || f.text("deliveryMode").isEmpty() ||
-                (1..count).any { f.text("outcomeType$it").isEmpty() }
-            if (!invalid && date != null) model.recordDelivery(
+            if (date == null) f.markError("deliveryDate", errRequired)
+            else if (date.isAfter(now)) f.markError("deliveryDate", errFuture)
+            else if (date.isBefore(woman.lmpDate)) f.markError("deliveryDate", errBeforeLmp)
+            if (f.text("deliveryPlace").isEmpty()) f.markError("deliveryPlace", errRequired)
+            if (f.text("deliveryMode").isEmpty()) f.markError("deliveryMode", errRequired)
+            for (i in 1..count) {
+                if (f.text("outcomeType$i").isEmpty()) f.markError("outcomeType$i", errRequired)
+            }
+            f.badKeys.forEach { key ->
+                f.markError(key, if (key == "deliveryDate") errBadDate else errBadNum)
+            }
+            if (f.errors.isEmpty() && date != null) model.recordDelivery(
                 DeliveryOutcomeEntity(
                     pwId = woman.id, deliveryDate = date,
                     deliveryPlace = f.pick("deliveryPlace", DeliveryPlace.HOME),
@@ -423,7 +514,7 @@ fun DeliveryForm(
                     motherComplicationsNotes = f.text("motherComplicationsNotes"),
                 ),
                 babies, onDone,
-            )
+            ) else scope.launch { scrollState.animateScrollTo(0) }
         }
     }
 }
@@ -431,13 +522,21 @@ fun DeliveryForm(
 @Composable
 fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, onDone: () -> Unit) {
     val today = remember { LocalDate.now() }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
     val f = rememberForm { mapOf("actualVisitDate" to today.show()) + fieldsOf(old) }
-    var invalid by remember { mutableStateOf(false) }
+
+    val errRequired = stringResource(S.f_err_required)
+    val errBadNum = stringResource(S.f_err_invalid_number)
+    val errBadDate = stringResource(S.f_err_invalid_date)
+    val errFuture = stringResource(S.f_err_future_date)
 
     fun save(status: FollowUpStatus) {
-        f.bad = false
+        f.beginValidation()
+        val now = LocalDate.now()
+        val visitDate = f.date("actualVisitDate")
         val row = old.copy(
-            status = status, actualVisitDate = f.date("actualVisitDate"),
+            status = status, actualVisitDate = visitDate,
             bpSystolic = f.int("bpSystolic"), bpDiastolic = f.int("bpDiastolic"), pulseBpm = f.int("pulseBpm"),
             temperatureC = f.num("temperatureC"), lochiaNormal = f.maybe("lochiaNormal"),
             breastfeedingOk = f.maybe("breastfeedingOk"), csectionWoundOk = f.maybe("csectionWoundOk"),
@@ -445,11 +544,18 @@ fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, o
             familyPlanningCounselled = f.flag("familyPlanningCounselled"),
             dangerSigns = f.text("dangerSigns"), referralNotes = f.text("referralNotes"),
         )
-        invalid = f.bad
-        if (!invalid) { model.updatePnc(row); onDone() }
+        if (status == FollowUpStatus.DONE) {
+            if (visitDate == null) f.markError("actualVisitDate", errRequired)
+            else if (visitDate.isAfter(now)) f.markError("actualVisitDate", errFuture)
+        }
+        f.badKeys.forEach { key ->
+            f.markError(key, if (key == "actualVisitDate") errBadDate else errBadNum)
+        }
+        if (f.errors.isEmpty()) { model.updatePnc(row); onDone() }
+        else scope.launch { scrollState.animateScrollTo(0) }
     }
 
-    FormColumn(modifier) {
+    FormColumn(modifier, scrollState) {
         InsetGroupedSection(header = stringResource(S.sec_pnc_check)) {
             row { f.Date("actualVisitDate", S.f_actualVisitDate, optional = false, maxDate = today) }
             row { f.Number("bpSystolic", S.f_bpSystolic) }
@@ -464,7 +570,7 @@ fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, o
             row { f.Input("dangerSigns", S.f_dangerSignsNotes) }
             row { f.Input("referralNotes", S.f_referralNotes) }
         }
-        SaveButton(invalid, false, S.f_mark_done) { save(FollowUpStatus.DONE) }
+        SaveButton(f.errorFieldNames(), false, S.f_mark_done) { save(FollowUpStatus.DONE) }
         CupertinoButton(stringResource(S.f_mark_skip), { save(FollowUpStatus.SKIPPED) }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
     }
 }
@@ -472,13 +578,21 @@ fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, o
 @Composable
 fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier, onDone: () -> Unit) {
     val today = remember { LocalDate.now() }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
     val f = rememberForm { mapOf("actualVisitDate" to today.show()) + fieldsOf(old) }
-    var invalid by remember { mutableStateOf(false) }
+
+    val errRequired = stringResource(S.f_err_required)
+    val errBadNum = stringResource(S.f_err_invalid_number)
+    val errBadDate = stringResource(S.f_err_invalid_date)
+    val errFuture = stringResource(S.f_err_future_date)
 
     fun save(status: FollowUpStatus) {
-        f.bad = false
+        f.beginValidation()
+        val now = LocalDate.now()
+        val visitDate = f.date("actualVisitDate")
         val row = old.copy(
-            status = status, actualVisitDate = f.date("actualVisitDate"),
+            status = status, actualVisitDate = visitDate,
             babyWeightKg = f.num("babyWeightKg"), temperatureC = f.num("temperatureC"),
             cordStatus = f.text("cordStatus"), feedingStatus = f.text("feedingStatus"),
             lethargy = f.flag("lethargy"), poorSucking = f.flag("poorSucking"),
@@ -486,11 +600,18 @@ fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier,
             feverOrHypothermia = f.flag("feverOrHypothermia"),
             skinPustulesOrSepsis = f.flag("skinPustulesOrSepsis"), referralNotes = f.text("referralNotes"),
         )
-        invalid = f.bad
-        if (!invalid) { model.updateHbnc(row); onDone() }
+        if (status == FollowUpStatus.DONE) {
+            if (visitDate == null) f.markError("actualVisitDate", errRequired)
+            else if (visitDate.isAfter(now)) f.markError("actualVisitDate", errFuture)
+        }
+        f.badKeys.forEach { key ->
+            f.markError(key, if (key == "actualVisitDate") errBadDate else errBadNum)
+        }
+        if (f.errors.isEmpty()) { model.updateHbnc(row); onDone() }
+        else scope.launch { scrollState.animateScrollTo(0) }
     }
 
-    FormColumn(modifier) {
+    FormColumn(modifier, scrollState) {
         InsetGroupedSection(header = stringResource(S.sec_hbnc_check)) {
             row { f.Date("actualVisitDate", S.f_actualVisitDate, optional = false, maxDate = today) }
             row { f.Number("babyWeightKg", S.f_babyWeightKg) }
@@ -507,7 +628,7 @@ fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier,
             row { f.Check("feverOrHypothermia", S.f_feverOrHypothermia) }
             row { f.Check("skinPustulesOrSepsis", S.f_skinPustulesOrSepsis) }
         }
-        SaveButton(invalid, false, S.f_mark_done) { save(FollowUpStatus.DONE) }
+        SaveButton(f.errorFieldNames(), false, S.f_mark_done) { save(FollowUpStatus.DONE) }
         CupertinoButton(stringResource(S.f_mark_skip), { save(FollowUpStatus.SKIPPED) }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
     }
 }

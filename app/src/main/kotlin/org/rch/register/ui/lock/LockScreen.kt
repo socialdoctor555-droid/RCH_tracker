@@ -96,6 +96,12 @@ fun LockScreen(activity: FragmentActivity, manager: PinManager, onUnlocked: () -
         ) {
             IconBadge(R.drawable.ic_emblem, Tone(Pink.colors.onAccent, Pink.colors.accent), size = 68.dp)
             PinkText(title, style = PinkType.largeTitle)
+            PinkText(
+                stringResource(R.string.app_full_name),
+                style = PinkType.footnote,
+                color = Pink.colors.accentDeep,
+                textAlign = TextAlign.Center,
+            )
             PinkText(prompt, color = Pink.colors.textSecondary, textAlign = TextAlign.Center)
             Dots(pin.length, Modifier.graphicsLayer { translationX = shake.value * density })
             // Fixed height so the keypad does not jump when a message appears.

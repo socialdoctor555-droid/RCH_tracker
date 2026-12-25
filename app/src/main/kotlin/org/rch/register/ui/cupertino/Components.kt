@@ -368,13 +368,19 @@ fun CupertinoTextField(
     val colors = Pink.colors
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    val errTone = colors.fieldError
+    val hasError = error != null
     val ring by animateColorAsState(
         when {
-            error != null -> colors.highRisk.ink
+            hasError -> errTone.ink
             focused -> colors.accent
             else -> Color.Transparent
         },
         label = "focusRing",
+    )
+    val rowFill by animateColorAsState(
+        if (hasError) errTone.fill else Color.Transparent,
+        label = "errorFill",
     )
     val align = if (inline) TextAlign.End else TextAlign.Start
     BasicTextField(
@@ -383,44 +389,64 @@ fun CupertinoTextField(
         modifier = modifier.fillMaxWidth(),
         enabled = enabled,
         singleLine = singleLine,
-        textStyle = PinkType.body.copy(color = colors.textPrimary, textAlign = align, fontFeatureSettings = "tnum"),
+        textStyle = PinkType.body.copy(
+            color = if (hasError) errTone.ink else colors.textPrimary,
+            textAlign = align,
+            fontFeatureSettings = "tnum",
+        ),
         keyboardOptions = keyboardOptions,
         visualTransformation = visualTransformation,
         interactionSource = source,
-        cursorBrush = SolidColor(colors.accent),
+        cursorBrush = SolidColor(if (hasError) errTone.ink else colors.accent),
         decorationBox = { field ->
             val input: @Composable (Modifier) -> Unit = { boxModifier ->
                 Box(boxModifier, contentAlignment = if (inline) Alignment.CenterEnd else Alignment.CenterStart) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
-                        PinkText(placeholder, color = colors.textTertiary, maxLines = 1)
+                        PinkText(
+                            placeholder,
+                            color = if (hasError) errTone.ink.copy(alpha = 0.7f) else colors.textTertiary,
+                            maxLines = 1,
+                        )
                     }
                     field()
                 }
             }
             Column {
                 if (inline) {
+                    val shape = RoundedCornerShape(12.dp)
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
-                            .border(1.5.dp, ring, RoundedCornerShape(12.dp))
+                            .clip(shape).background(rowFill)
+                            .border(1.5.dp, ring, shape)
                             .heightIn(min = 44.dp).padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        PinkText(label, Modifier.widthIn(max = 180.dp))
+                        PinkText(
+                            label,
+                            Modifier.widthIn(max = 180.dp),
+                            color = if (hasError) errTone.ink else colors.textPrimary,
+                        )
                         input(Modifier.weight(1f))
                     }
                 } else {
-                    PinkText(label, Modifier.padding(start = 4.dp, bottom = 4.dp), PinkType.footnote, colors.textSecondary)
+                    PinkText(
+                        label,
+                        Modifier.padding(start = 4.dp, bottom = 4.dp),
+                        PinkType.footnote,
+                        if (hasError) errTone.ink else colors.textSecondary,
+                    )
                     Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.field)
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(if (hasError) errTone.fill else colors.field)
                             .border(1.5.dp, ring, RoundedCornerShape(14.dp))
                             .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) { input(Modifier.fillMaxWidth()) }
                 }
                 if (error != null) PinkText(
-                    error, Modifier.padding(start = 16.dp, top = 2.dp, bottom = 4.dp),
-                    PinkType.footnote, colors.highRisk.ink,
+                    error, Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+                    PinkType.footnote, errTone.ink,
                 )
             }
         },

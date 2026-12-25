@@ -116,7 +116,13 @@
     <string name="f_show">Show</string>
     <string name="f_hide">Hide</string>
     <string name="f_remove_aadhaar">Remove stored Aadhaar number</string>
-    <string name="f_check_fields">Please check required fields and selected dates</string>
+    <string name="f_check_fields">Please check highlighted fields: %1$s</string>
+    <string name="f_err_required">Required</string>
+    <string name="f_err_invalid_number">Enter a valid number</string>
+    <string name="f_err_invalid_date">Select a valid date</string>
+    <string name="f_err_future_date">Date cannot be in the future</string>
+    <string name="f_err_before_lmp">Cannot be before LMP</string>
+    <string name="f_err_age_range">Age must be between 10 and 60 years</string>
     <string name="f_save_failed">Could not save</string>
     <string name="f_joint">Joint ANM / CHO visit</string>
 

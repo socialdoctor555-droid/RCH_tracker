@@ -75,68 +75,101 @@ fun CupertinoDateFieldRow(
     defaultMonth: YearMonth? = null,
     startInMonthYearPicker: Boolean = false,
     helperText: String? = null,
+    error: String? = null,
     enabled: Boolean = true,
 ) {
     val c = Pink.colors
+    val errTone = c.fieldError
+    val hasError = error != null
     var showPicker by remember { mutableStateOf(false) }
     val formatted = remember(value) { value?.displayDate() }
     val openLabel = stringResource(R.string.cal_open_picker)
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .pressScaleClickable(
-                enabled = enabled,
-                role = Role.Button,
-                pressedScale = 0.985f,
-                onClickLabel = openLabel,
-                onClick = { showPicker = true },
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    Column(modifier = modifier.fillMaxWidth()) {
+        val highlightShape = RoundedCornerShape(12.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (hasError) {
+                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            .clip(highlightShape)
+                            .background(errTone.fill)
+                            .border(1.5.dp, errTone.ink, highlightShape)
+                    } else Modifier,
+                )
+                .pressScaleClickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    pressedScale = 0.985f,
+                    onClickLabel = openLabel,
+                    onClick = { showPicker = true },
+                )
+                .padding(horizontal = if (hasError) 8.dp else 16.dp, vertical = if (hasError) 9.dp else 12.dp),
         ) {
-            PinkText(
-                text = label,
-                modifier = Modifier.weight(1f).padding(end = 12.dp),
-                style = PinkType.body,
-                color = if (enabled) c.textPrimary else c.textTertiary,
-                maxLines = 2,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                PinkText(
+                    text = label,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    style = PinkType.body,
+                    color = when {
+                        !enabled -> c.textTertiary
+                        hasError -> errTone.ink
+                        else -> c.textPrimary
+                    },
+                    maxLines = 2,
+                )
 
-            val pillBg = if (formatted != null) c.accentSoft else c.field
-            val pillInk = when {
-                !enabled -> c.textTertiary
-                formatted != null -> c.accentDeep
-                else -> c.textTertiary
+                val pillBg = when {
+                    hasError -> c.surface
+                    formatted != null -> c.accentSoft
+                    else -> c.field
+                }
+                val pillInk = when {
+                    !enabled -> c.textTertiary
+                    hasError -> errTone.ink
+                    formatted != null -> c.accentDeep
+                    else -> c.textTertiary
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(pillBg)
+                        .then(if (hasError) Modifier.border(1.dp, errTone.ink.copy(alpha = 0.7f), RoundedCornerShape(12.dp)) else Modifier)
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PinkIcon(R.drawable.ic_calendar, null, tint = pillInk, size = 15.dp)
+                    PinkText(
+                        text = formatted ?: placeholder,
+                        style = PinkType.stat.copy(
+                            fontWeight = if (formatted != null || hasError) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        color = pillInk,
+                        maxLines = 1,
+                    )
+                }
             }
 
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(pillBg)
-                    .padding(horizontal = 11.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PinkIcon(R.drawable.ic_calendar, null, tint = pillInk, size = 15.dp)
-                PinkText(
-                    text = formatted ?: placeholder,
-                    style = PinkType.stat.copy(
-                        fontWeight = if (formatted != null) FontWeight.SemiBold else FontWeight.Normal,
-                    ),
-                    color = pillInk,
-                    maxLines = 1,
-                )
+            if (!helperText.isNullOrBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Pill(helperText, Tone(c.accentDeep, c.accentSoft))
             }
         }
 
-        if (!helperText.isNullOrBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Pill(helperText, Tone(c.accentDeep, c.accentSoft))
+        if (error != null) {
+            PinkText(
+                text = error,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+                style = PinkType.footnote,
+                color = errTone.ink,
+            )
         }
     }
 

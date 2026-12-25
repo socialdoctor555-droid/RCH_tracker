@@ -141,7 +141,7 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         CupertinoButton(
                             stringResource(R.string.backup_create),
-                            { reset(); create.launch("rch-${LocalDate.now()}.rchbak") },
+                            { reset(); create.launch("janani-${LocalDate.now()}.rchbak") },
                             Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = !busy,
                         )
                         CupertinoButton(
@@ -160,7 +160,7 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         CupertinoButton(
                             stringResource(R.string.csv_export),
-                            { reset(); csv.launch("rch-register-${LocalDate.now()}.csv") },
+                            { reset(); csv.launch("janani-register-${LocalDate.now()}.csv") },
                             Modifier.fillMaxWidth(), ButtonKind.SOFT, enabled = !busy,
                         )
                         PinkText(stringResource(R.string.csv_warning), style = PinkType.footnote, color = colors.textSecondary)
