@@ -1,8 +1,11 @@
 package org.rch.register.data.repository
 
+import android.graphics.Bitmap
 import androidx.room.withTransaction
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.withContext
@@ -10,38 +13,77 @@ import org.rch.register.data.db.*
 import org.rch.register.data.photo.PhotoStore
 import org.rch.register.domain.*
 import org.rch.register.security.KeystoreCrypto
-import android.graphics.Bitmap
 import java.io.File
+import java.time.Duration
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 enum class PhotoSlot { PROFILE, AADHAAR_FRONT, AADHAAR_BACK }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RegisterRepository(
-    private val db: AppDatabase, val rules: ClinicalRules,
-    private val crypto: KeystoreCrypto, private val photos: PhotoStore,
+    private val db: AppDatabase,
+    val rules: ClinicalRules,
+    private val crypto: KeystoreCrypto,
+    private val photos: PhotoStore,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val women = db.pregnantWomanDao()
     private val followUps = db.followUpDao()
+    private val dateRefresh = MutableStateFlow(0L)
 
-    /** Re-checks the date every minute so counts roll over at midnight. */
-    private val today: Flow<LocalDate> = flow {
-        while (true) { emit(LocalDate.now()); delay(60_000) }
-    }.distinctUntilChanged()
-
-    val summaries: Flow<List<PwSummary>> = today.flatMapLatest { date ->
-        combine(
-            women.observeAllWithVisits(),
-            followUps.observePncDue(date),
-            followUps.observeHbncDueMothers(date),
-            db.deliveryDao().observeAllOutcomes(),
-        ) { all, pnc, hbnc, deliveries ->
-            val pncIds = pnc.map { it.id }.toSet()
-            val babies = hbnc.groupingBy { it }.eachCount()
-            val deliveryDates = deliveries.associate { it.pwId to it.deliveryDate }
-            all.map { summarise(it, date, it.woman.id in pncIds, babies[it.woman.id] ?: 0, deliveryDates[it.woman.id]) }
+    /**
+     * Sleeps once until exact local midnight while active, and stops completely 5 seconds after
+     * UI unsubscribes (zero background wakeups). Call [refreshToday] on resume to reflect clock changes.
+     */
+    val today: StateFlow<LocalDate> = dateRefresh
+        .flatMapLatest {
+            flow {
+                while (true) {
+                    emit(LocalDate.now())
+                    delay(millisUntilNextMidnight() + 50L)
+                }
+            }
         }
-    }.flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), LocalDate.now())
+
+    fun refreshToday() {
+        dateRefresh.value = System.currentTimeMillis()
+    }
+
+    private fun millisUntilNextMidnight(): Long {
+        val zone = ZoneId.systemDefault()
+        val now = ZonedDateTime.now(zone)
+        val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(zone)
+        return Duration.between(now, nextMidnight).toMillis().coerceIn(1_000L, 86_400_000L)
+    }
+
+    /** Single shared hot StateFlow across Dashboard, Drawer, Lists, and Search. */
+    val summaries: StateFlow<List<PwSummary>> = today
+        .flatMapLatest { date ->
+            combine(
+                women.observeAllWithVisits().distinctUntilChanged(),
+                followUps.observePncDueIds(date).distinctUntilChanged(),
+                followUps.observeHbncDueMothers(date).distinctUntilChanged(),
+                db.deliveryDao().observeDeliveryDates().distinctUntilChanged(),
+            ) { all, pncIdsList, hbnc, deliveries ->
+                val pncIds = HashSet<Long>(pncIdsList.size * 2).apply { addAll(pncIdsList) }
+                val babies = HashMap<Long, Int>(hbnc.size * 2).apply {
+                    for (id in hbnc) put(id, (get(id) ?: 0) + 1)
+                }
+                val deliveryDates = HashMap<Long, LocalDate>(deliveries.size * 2).apply {
+                    for (row in deliveries) put(row.pwId, row.deliveryDate)
+                }
+                all.map { record ->
+                    val id = record.woman.id
+                    summarise(record, date, id in pncIds, babies[id] ?: 0, deliveryDates[id])
+                }
+            }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private fun summarise(
         record: PwWithVisits,
@@ -51,18 +93,22 @@ class RegisterRepository(
         deliveryDate: LocalDate?,
     ): PwSummary {
         val w = record.woman
-        val lmp = rules.effectiveLmp(w.lmpDate, w.eddOverrideDate)
+        val edd = w.edd(rules)
+        val lmp = rules.lmpFromEdd(edd)
         val active = w.status == PwStatus.ACTIVE_ANC
-        val states = rules.ancStates(lmp, w.registrationDate, record.visits.map { it.visitDate }, date)
+        val visits = record.visits
+        val visitDates = if (visits.isEmpty()) emptyList() else visits.map { it.visitDate }
+        val readings = if (visits.isEmpty()) emptyList() else visits.map { it.reading() }
+        val states = rules.ancStates(lmp, w.registrationDate, visitDates, date)
         // Only the latest closed window counts as missed, and not once the current one is done.
         val lastClosed = states.lastOrNull { it.end.isBefore(date) }
         val current = states.firstOrNull { !date.isBefore(it.start) && !date.isAfter(it.end) }
-        val riskResult = rules.risk(w.riskProfile(), record.visits.map { it.reading() })
+        val riskResult = rules.risk(w.riskProfile(), readings)
         return PwSummary(
-            woman = w, weeks = rules.gestationalWeeks(lmp, date), edd = w.edd(rules),
+            woman = w, weeks = rules.gestationalWeeks(lmp, date), edd = edd,
             ancDue = active && states.any { it.state == DueState.DUE },
             ancMissed = active && lastClosed?.state == DueState.MISSED && current?.state != DueState.COMPLETED,
-            deliveryDue = active && rules.isDeliveryDue(w.edd(rules), date),
+            deliveryDue = active && rules.isDeliveryDue(edd, date),
             highRisk = riskResult.isHighRisk,
             pncDue = pncDue, hbncDueBabies = hbncDue,
             deliveryDate = deliveryDate,
@@ -70,36 +116,58 @@ class RegisterRepository(
         )
     }
 
-    fun search(query: String): Flow<List<PwSummary>> =
-        if (query.isBlank()) flowOf(emptyList())
-        else combine(women.search(query.trim()), summaries) { found, all ->
-            val ids = found.map { it.id }.toSet()
-            all.filter { it.woman.id in ids }
-        }
+    /** Filters the already-hot [summaries] in RAM on Dispatchers.Default (zero SQLCipher I/O per keystroke). */
+    fun search(query: String): Flow<List<PwSummary>> {
+        val q = query.trim()
+        if (q.isEmpty()) return flowOf(emptyList())
+        return summaries
+            .map { all ->
+                val matches = ArrayList<PwSummary>(minOf(all.size, 32))
+                for (item in all) {
+                    val w = item.woman
+                    if (w.name.contains(q, ignoreCase = true) ||
+                        w.husbandOrGuardianName.contains(q, ignoreCase = true) ||
+                        w.mobileNumber.contains(q) ||
+                        (w.rchMcpId?.contains(q, ignoreCase = true) == true)
+                    ) {
+                        matches.add(item)
+                        if (matches.size >= 100) break
+                    }
+                }
+                matches
+            }
+            .flowOn(Dispatchers.Default)
+    }
 
     private fun delivery(pwId: Long): Flow<DeliveryRecord?> =
-        db.deliveryDao().observeOutcome(pwId).flatMapLatest { outcome ->
+        db.deliveryDao().observeOutcome(pwId).distinctUntilChanged().flatMapLatest { outcome ->
             if (outcome == null) flowOf(null)
-            else db.deliveryDao().observeNewborns(outcome.id).flatMapLatest { babies ->
+            else db.deliveryDao().observeNewborns(outcome.id).distinctUntilChanged().flatMapLatest { babies ->
                 if (babies.isEmpty()) flowOf(DeliveryRecord(outcome, emptyList()))
                 else combine(babies.map { baby ->
-                    followUps.observeHbnc(baby.id).map { BabyRecord(baby, it) }
+                    followUps.observeHbnc(baby.id).distinctUntilChanged().map { BabyRecord(baby, it) }
                 }) { DeliveryRecord(outcome, it.toList()) }
             }
         }
 
     fun detail(pwId: Long): Flow<PwDetail?> = today.flatMapLatest { date ->
-        combine(women.observe(pwId), db.ancVisitDao().observeFor(pwId), delivery(pwId), followUps.observePnc(pwId)) {
-                w, visits, delivery, pnc ->
+        combine(
+            women.observe(pwId).distinctUntilChanged(),
+            db.ancVisitDao().observeFor(pwId).distinctUntilChanged(),
+            delivery(pwId).distinctUntilChanged(),
+            followUps.observePnc(pwId).distinctUntilChanged(),
+        ) { w, visits, delivery, pnc ->
             if (w == null) return@combine null
-            val lmp = rules.effectiveLmp(w.lmpDate, w.eddOverrideDate)
+            val edd = w.edd(rules)
+            val lmp = rules.lmpFromEdd(edd)
             val bmi = if (w.bookingWeightKg != null && w.heightCm != null)
                 rules.bmi(w.bookingWeightKg, w.heightCm) else null
             val latestWeight = visits.lastOrNull { it.weightKg != null }?.weightKg
-            val given = visits.filter { it.tdDoseGiven != TdDose.NONE }.associate { it.tdDoseGiven to (it.tdDate ?: it.visitDate) }
+            val given = visits.filter { it.tdDoseGiven != TdDose.NONE }
+                .associate { it.tdDoseGiven to (it.tdDate ?: it.visitDate) }
             PwDetail(
                 woman = w, visits = visits, delivery = delivery, pnc = pnc,
-                weeks = rules.gestationalWeeks(lmp, delivery?.outcome?.deliveryDate ?: date), edd = w.edd(rules),
+                weeks = rules.gestationalWeeks(lmp, delivery?.outcome?.deliveryDate ?: date), edd = edd,
                 ancWindows = rules.ancStates(lmp, w.registrationDate, visits.map { it.visitDate }, date),
                 risk = rules.risk(w.riskProfile(), visits.map { it.reading() }),
                 td = rules.tdAdvice(w.priorTwoTdWithinThreeYears, given, date),
@@ -108,9 +176,12 @@ class RegisterRepository(
                     latestWeight - w.bookingWeightKg else null,
             )
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
-    val areas: Flow<List<AreaEntity>> = db.areaDao().observeAll()
+    val areas: StateFlow<List<AreaEntity>> = db.areaDao()
+        .observeAll()
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     suspend fun saveArea(area: AreaEntity) {
         require(area.name.isNotBlank())

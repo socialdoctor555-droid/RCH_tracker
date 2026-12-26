@@ -91,7 +91,9 @@ class ClinicalRules(val config: ClinicalRuleConfig = ClinicalRuleConfig()) {
     fun windowFor(weeks: Int): Int = config.ancWindows.indexOfLast { weeks >= it.first }.coerceAtLeast(0) + 1
 
     fun ancStates(lmp: LocalDate, registration: LocalDate, visits: List<LocalDate>, asOf: LocalDate): List<AncWindowState> {
-        val done = visits.map { windowFor(gestationalWeeks(lmp, it)) }.toSet()
+        val done = if (visits.isEmpty()) emptySet() else HashSet<Int>(visits.size * 2).apply {
+            for (v in visits) add(windowFor(gestationalWeeks(lmp, v)))
+        }
         return config.ancWindows.mapIndexed { i, weeks ->
             val start = lmp.plusWeeks(weeks.first.toLong())
             val end = lmp.plusWeeks(weeks.last.toLong()).plusDays(6)
@@ -135,7 +137,7 @@ class ClinicalRules(val config: ClinicalRuleConfig = ClinicalRuleConfig()) {
         val c = config
         val flags = linkedSetOf<RiskFlag>()
         val reasons = mutableListOf<String>()
-        val sorted = readings.sortedByDescending { it.date }
+        val sorted = if (readings.size <= 1) readings else readings.sortedByDescending { it.date }
 
         fun add(condition: Boolean, flag: RiskFlag, reason: String) {
             if (condition) {
@@ -144,8 +146,32 @@ class ClinicalRules(val config: ClinicalRuleConfig = ClinicalRuleConfig()) {
             }
         }
 
+        // Single pass over sorted readings to capture latest matching clinical findings & alerts.
+        var lowHbReading: Reading? = null
+        var highBpReading: Reading? = null
+        var lowBpReading: Reading? = null
+        var highSugarReading: Reading? = null
+        var lowSugarReading: Reading? = null
+        var albuminReading: Reading? = null
+        var pulseReading: Reading? = null
+        var latestWeight: Double? = null
+        var latestHb: Double? = null
+        var latestBpReading: Reading? = null
+
+        for (r in sorted) {
+            if (lowHbReading == null && r.hb != null && r.hb < c.anaemiaHb) lowHbReading = r
+            if (highBpReading == null && isBp(r, c.highSystolic, c.highDiastolic)) highBpReading = r
+            if (lowBpReading == null && isLowBp(r)) lowBpReading = r
+            if (highSugarReading == null && isHighSugar(r)) highSugarReading = r
+            if (lowSugarReading == null && isLowSugar(r)) lowSugarReading = r
+            if (albuminReading == null && r.albumin >= UrineLevel.PLUS_1) albuminReading = r
+            if (pulseReading == null && isAbnormalPulse(r)) pulseReading = r
+            if (latestWeight == null && r.weightKg != null && r.weightKg > 0.0) latestWeight = r.weightKg
+            if (latestHb == null && r.hb != null) latestHb = r.hb
+            if (latestBpReading == null && (r.systolic != null || r.diastolic != null)) latestBpReading = r
+        }
+
         // 1. Clinical vitals & labs from ANC readings (highest clinical urgency first)
-        val lowHbReading = sorted.firstOrNull { it.hb != null && it.hb < c.anaemiaHb }
         if (lowHbReading != null) {
             val hb = lowHbReading.hb!!
             flags.add(RiskFlag.ANAEMIA)
@@ -158,7 +184,6 @@ class ClinicalRules(val config: ClinicalRuleConfig = ClinicalRuleConfig()) {
             )
         }
 
-        val highBpReading = sorted.firstOrNull { isBp(it, c.highSystolic, c.highDiastolic) }
         if (highBpReading != null) {
             flags.add(RiskFlag.BLOOD_PRESSURE)
             val bpLabel = "${highBpReading.systolic ?: "—"}/${highBpReading.diastolic ?: "—"}"
@@ -166,33 +191,28 @@ class ClinicalRules(val config: ClinicalRuleConfig = ClinicalRuleConfig()) {
             reasons.add(if (severe) "Severe high BP ($bpLabel)" else "High BP ($bpLabel)")
         }
 
-        val lowBpReading = sorted.firstOrNull { isLowBp(it) }
         if (lowBpReading != null) {
             flags.add(RiskFlag.LOW_BP)
             val bpLabel = "${lowBpReading.systolic ?: "—"}/${lowBpReading.diastolic ?: "—"}"
             reasons.add("Low BP ($bpLabel)")
         }
 
-        val highSugarReading = sorted.firstOrNull { isHighSugar(it) }
         if (highSugarReading != null) {
             flags.add(RiskFlag.BLOOD_SUGAR)
             reasons.add("High blood sugar (${highSugarReading.sugar} mg/dL)")
         }
 
-        val lowSugarReading = sorted.firstOrNull { isLowSugar(it) }
         if (lowSugarReading != null) {
             flags.add(RiskFlag.LOW_BLOOD_SUGAR)
             reasons.add("Low blood sugar (${lowSugarReading.sugar} mg/dL)")
         }
 
-        val albuminReading = sorted.firstOrNull { it.albumin >= UrineLevel.PLUS_1 }
         if (albuminReading != null) {
             flags.add(RiskFlag.URINE_ALBUMIN)
             val level = albuminReading.albumin.name.replace("PLUS_", "+")
             reasons.add("Urine albumin ($level)")
         }
 
-        val pulseReading = sorted.firstOrNull { isAbnormalPulse(it) }
         if (pulseReading != null) {
             val pulse = pulseReading.pulseBpm!!
             flags.add(RiskFlag.ABNORMAL_PULSE)
@@ -200,11 +220,14 @@ class ClinicalRules(val config: ClinicalRuleConfig = ClinicalRuleConfig()) {
         }
 
         // 2. Weight & BMI (underweight < 40 kg or BMI < 18.5; obesity BMI >= 30.0)
-        val latestWeight = sorted.firstNotNullOfOrNull { it.weightKg?.takeIf { w -> w > 0 } }
         val baseWeight = p.bookingWeightKg?.takeIf { it > 0 }
         val weightForBmi = baseWeight ?: latestWeight
         val computedBmi = if (weightForBmi != null && p.heightCm != null) bmi(weightForBmi, p.heightCm) else null
-        val lowWeightVal = listOfNotNull(latestWeight, baseWeight).firstOrNull { it < c.minWeightKg }
+        val lowWeightVal = when {
+            latestWeight != null && latestWeight < c.minWeightKg -> latestWeight
+            baseWeight != null && baseWeight < c.minWeightKg -> baseWeight
+            else -> null
+        }
         val isUnderweightBmi = computedBmi != null && computedBmi < c.minBmi
         if (lowWeightVal != null || isUnderweightBmi) {
             flags.add(RiskFlag.UNDERWEIGHT)
@@ -264,11 +287,11 @@ class ClinicalRules(val config: ClinicalRuleConfig = ClinicalRuleConfig()) {
 
         // 4. Urgent latest-reading alerts
         val alerts = mutableSetOf<Alert>()
-        sorted.firstNotNullOfOrNull { it.hb }?.let {
+        latestHb?.let {
             if (it < c.severeHb) alerts.add(Alert.URGENT_SEVERE_ANAEMIA)
             else if (it < c.ivIronHb) alerts.add(Alert.IV_IRON_REVIEW)
         }
-        sorted.firstOrNull { it.systolic != null || it.diastolic != null }?.let {
+        latestBpReading?.let {
             if (isBp(it, c.urgentSystolic, c.urgentDiastolic)) alerts.add(Alert.URGENT_BP)
         }
         return RiskResult(flags, alerts, reasons)

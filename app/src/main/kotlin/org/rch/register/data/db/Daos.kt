@@ -11,6 +11,11 @@ data class PwWithVisits(
     @Relation(parentColumn = "id", entityColumn = "pwId") val visits: List<AncVisitEntity>,
 )
 
+data class DeliveryDateRow(
+    val pwId: Long,
+    val deliveryDate: LocalDate,
+)
+
 @Dao
 interface AreaDao {
     @Query("SELECT * FROM areas ORDER BY name") fun observeAll(): Flow<List<AreaEntity>>
@@ -63,6 +68,8 @@ abstract class DeliveryDao {
     abstract fun observeOutcome(pwId: Long): Flow<DeliveryOutcomeEntity?>
     @Query("SELECT * FROM delivery_outcomes")
     abstract fun observeAllOutcomes(): Flow<List<DeliveryOutcomeEntity>>
+    @Query("SELECT pwId, deliveryDate FROM delivery_outcomes")
+    abstract fun observeDeliveryDates(): Flow<List<DeliveryDateRow>>
     @Query("SELECT * FROM newborns WHERE deliveryId = :deliveryId ORDER BY babyIndex")
     abstract fun observeNewborns(deliveryId: Long): Flow<List<NewbornEntity>>
     @Insert protected abstract suspend fun insertOutcome(outcome: DeliveryOutcomeEntity): Long
@@ -108,20 +115,27 @@ interface FollowUpDao {
     )
     fun observePncDue(today: LocalDate): Flow<List<PregnantWomanEntity>>
 
+    /** Lightweight projection: only mother IDs with a PNC visit due or missed. */
+    @Query(
+        """SELECT DISTINCT v.pwId FROM pnc_visits v JOIN pregnant_women p ON p.id = v.pwId
+        WHERE v.status = 'PENDING' AND v.scheduledDate <= :today AND p.status = 'DELIVERED_PNC_HBNC'"""
+    )
+    fun observePncDueIds(today: LocalDate): Flow<List<Long>>
+
     /** One row (the mother's id) for each baby with an HBNC visit due or missed. */
     @Query(
-        """SELECT d.pwId FROM newborns n JOIN hbnc_visits v ON v.newbornId = n.id
+        """SELECT d.pwId FROM hbnc_visits v JOIN newborns n ON n.id = v.newbornId
         JOIN delivery_outcomes d ON d.id = n.deliveryId JOIN pregnant_women p ON p.id = d.pwId
-        WHERE p.status = 'DELIVERED_PNC_HBNC' AND v.status = 'PENDING' AND v.scheduledDate <= :today
+        WHERE v.status = 'PENDING' AND v.scheduledDate <= :today AND p.status = 'DELIVERED_PNC_HBNC'
         GROUP BY n.id"""
     )
     fun observeHbncDueMothers(today: LocalDate): Flow<List<Long>>
 
     /** Babies with an HBNC visit due or missed. */
     @Query(
-        """SELECT DISTINCT n.* FROM newborns n JOIN hbnc_visits v ON v.newbornId = n.id
+        """SELECT DISTINCT n.* FROM hbnc_visits v JOIN newborns n ON n.id = v.newbornId
         JOIN delivery_outcomes d ON d.id = n.deliveryId JOIN pregnant_women p ON p.id = d.pwId
-        WHERE p.status = 'DELIVERED_PNC_HBNC' AND v.status = 'PENDING' AND v.scheduledDate <= :today"""
+        WHERE v.status = 'PENDING' AND v.scheduledDate <= :today AND p.status = 'DELIVERED_PNC_HBNC'"""
     )
     fun observeHbncDue(today: LocalDate): Flow<List<NewbornEntity>>
 }

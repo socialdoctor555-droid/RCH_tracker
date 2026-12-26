@@ -1,6 +1,10 @@
 package org.rch.register.di
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.backup.BackupManager
 import org.rch.register.data.backup.CsvExporter
@@ -15,18 +19,20 @@ import org.rch.register.security.PinManager
 /** Everything database-backed is lazy, so it is created only when first used after unlock. */
 class AppContainer(context: Context) {
     private val app = context.applicationContext
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val crypto by lazy { KeystoreCrypto() }
     val pin by lazy { PinManager(app, crypto) }
     val rules = ClinicalRules()
     val photos by lazy { PhotoStore(app, crypto) }
     private val databaseLazy: Lazy<AppDatabase> = lazy { DatabaseProvider.open(app, crypto) }
     val database: AppDatabase get() = databaseLazy.value
-    val repository by lazy { RegisterRepository(database, rules, crypto, photos) }
+    val repository by lazy { RegisterRepository(database, rules, crypto, photos, repoScope) }
     val backup by lazy { BackupManager(app, database, crypto, photos) }
     val autoBackup by lazy { AutoBackupManager(app, backup, crypto) }
     val csv by lazy { CsvExporter(app, database, rules) }
 
     fun closeDatabaseIfOpen() {
+        repoScope.cancel()
         if (databaseLazy.isInitialized()) {
             runCatching { databaseLazy.value.close() }
         }

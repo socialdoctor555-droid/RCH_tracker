@@ -47,7 +47,10 @@ data class PregnantWomanEntity(
 @Entity(
     tableName = "anc_visits",
     foreignKeys = [ForeignKey(PregnantWomanEntity::class, ["id"], ["pwId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("pwId", "visitNumber", unique = true)],
+    indices = [
+        Index("pwId", "visitNumber", unique = true),
+        Index(value = ["pwId", "visitDate"], name = "index_anc_visits_pwId_visitDate"),
+    ],
 )
 data class AncVisitEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -97,7 +100,10 @@ data class NewbornEntity(
 @Entity(
     tableName = "pnc_visits",
     foreignKeys = [ForeignKey(PregnantWomanEntity::class, ["id"], ["pwId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("pwId", "dayNumber", unique = true)],
+    indices = [
+        Index("pwId", "dayNumber", unique = true),
+        Index(value = ["status", "scheduledDate"], name = "index_pnc_visits_status_scheduledDate"),
+    ],
 )
 data class PncVisitEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -112,7 +118,10 @@ data class PncVisitEntity(
 @Entity(
     tableName = "hbnc_visits",
     foreignKeys = [ForeignKey(NewbornEntity::class, ["id"], ["newbornId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("newbornId", "dayNumber", unique = true)],
+    indices = [
+        Index("newbornId", "dayNumber", unique = true),
+        Index(value = ["status", "scheduledDate"], name = "index_hbnc_visits_status_scheduledDate"),
+    ],
 )
 data class HbncVisitEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
