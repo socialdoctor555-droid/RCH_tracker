@@ -50,35 +50,39 @@ class PhotoStore(private val context: Context, private val crypto: KeystoreCrypt
             check(maxDim > 0) { "Not an image" }
             var sample = 1
             while (maxDim / (sample * 2) >= 1280) sample *= 2
-            source = checkNotNull(
+            val decoded = checkNotNull(
                 BitmapFactory.decodeFile(
                     temp.path,
                     BitmapFactory.Options().apply { inSampleSize = sample },
                 ),
             ) { "Not an image" }
+            source = decoded
             val exif = ExifInterface(temp)
-            val scale = minOf(1f, 1280f / maxOf(source.width, source.height))
+            val scale = minOf(1f, 1280f / maxOf(decoded.width, decoded.height))
             val matrix = Matrix().apply {
                 postScale(scale, scale)
                 if (exif.isFlipped) postScale(-1f, 1f)
                 postRotate(exif.rotationDegrees.toFloat())
             }
-            fixed = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
-            if (fixed !== source) {
-                source.recycle()
+            val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            fixed = rotated
+            if (rotated !== decoded) {
+                decoded.recycle()
                 source = null
             }
             val jpegBytes = ByteArrayOutputStream(64 * 1024).also {
-                fixed.compress(Bitmap.CompressFormat.JPEG, 78, it)
+                rotated.compress(Bitmap.CompressFormat.JPEG, 78, it)
             }.toByteArray()
-            fixed.recycle()
+            rotated.recycle()
             fixed = null
             val name = "${UUID.randomUUID()}.enc"
             write(name, jpegBytes)
             return name
         } finally {
-            if (fixed != null && !fixed.isRecycled) fixed.recycle()
-            if (source != null && !source.isRecycled) source.recycle()
+            val f = fixed
+            if (f != null && !f.isRecycled) f.recycle()
+            val s = source
+            if (s != null && !s.isRecycled) s.recycle()
             temp.delete()
         }
     }

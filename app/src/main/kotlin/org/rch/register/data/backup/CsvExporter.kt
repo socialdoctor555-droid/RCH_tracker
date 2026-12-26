@@ -18,10 +18,10 @@ class CsvExporter(private val context: Context, private val database: AppDatabas
         val areas = database.areaDao().observeAll().first().associate { it.id to it.name }
         val rawOut = checkNotNull(context.contentResolver.openOutputStream(target, "wt"))
         BufferedWriter(OutputStreamWriter(BufferedOutputStream(rawOut, 16_384), Charsets.UTF_8)).use { writer ->
-            writer.write('\uFEFF'.code)
+            writer.write("\uFEFF")
             fun writeRow(cols: List<String>) {
                 for (i in cols.indices) {
-                    if (i > 0) writer.write(',')
+                    if (i > 0) writer.write(",")
                     writer.write(cell(cols[i]))
                 }
                 writer.write("\r\n")
