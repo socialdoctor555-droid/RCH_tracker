@@ -5,6 +5,10 @@ plugins {
 }
 
 val keystorePath: String? = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val releaseTagName: String? = System.getenv("GITHUB_REF_TYPE")
+    ?.takeIf { it == "tag" }
+    ?.let { System.getenv("GITHUB_REF_NAME")?.removePrefix("v") }
+    ?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "org.rch.register"
@@ -15,7 +19,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+        versionName = releaseTagName ?: "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
     }
     signingConfigs {
         if (keystorePath != null) create("release") {

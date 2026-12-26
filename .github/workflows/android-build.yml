@@ -2,11 +2,12 @@ name: Android build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -27,17 +28,16 @@ jobs:
           gradle-version: '9.6.0'
       - name: Accept SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - name: Cache debug signing keystore for in-place updates
-        if: env.KEYSTORE_B64 == ''
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
-      - name: Decode release signing key
+      - name: Decode signing key
         if: env.KEYSTORE_B64 != ''
         run: |
-          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Require signing key for release tags
+        if: startsWith(github.ref, 'refs/tags/v') && env.KEYSTORE_PATH == ''
+        run: |
+          echo "Signing secrets (KEYSTORE_B64, etc.) are required for tag releases."
+          exit 1
       - name: Test and build
         run: |
           if [ -n "$KEYSTORE_PATH" ]; then TASK=assembleRelease; else TASK=assembleDebug; fi
@@ -53,3 +53,23 @@ jobs:
           name: janani-apk
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
+      - name: Attach signed APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+          test -n "$APK"
+          RELEASE_APK="$RUNNER_TEMP/ANMs-Janani-${TAG}.apk"
+          cp "$APK" "$RELEASE_APK"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RELEASE_APK" --clobber
+          else
+            ARGS=(--title "ANM's Janani ${TAG}" --generate-notes)
+            if [[ "$TAG" == *-* ]]; then
+              ARGS+=(--prerelease)
+            fi
+            gh release create "$TAG" "$RELEASE_APK" "${ARGS[@]}"
+          fi
