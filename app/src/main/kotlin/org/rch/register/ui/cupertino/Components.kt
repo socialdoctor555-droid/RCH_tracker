@@ -2,15 +2,12 @@ package org.rch.register.ui.cupertino
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -542,8 +539,7 @@ fun CupertinoTextField(
     )
 }
 
-/** Bottom sheet for pickers and confirmations. It inherits the window's screenshot protection. */
-@OptIn(ExperimentalAnimationApi::class)
+/** Bottom sheet for pickers and confirmations. Dismisses immediately with zero exit-spring lag. */
 @Composable
 fun CupertinoSheet(
     visible: Boolean,
@@ -551,46 +547,45 @@ fun CupertinoSheet(
     title: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val state = remember { MutableTransitionState(false) }
-    state.targetState = visible
-    if (!state.currentState && !state.targetState) return
-    val transition = rememberTransition(state, label = "sheet")
+    if (!visible) return
     val colors = Pink.colors
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val enterProgress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enterProgress.animateTo(1f, tween(durationMillis = 140, easing = FastOutSlowInEasing))
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Box(Modifier.fillMaxSize()) {
-            transition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut()) {
-                Box(
-                    Modifier.fillMaxSize().background(colors.scrim)
-                        .pointerInput(Unit) { detectTapGestures { onDismiss() } },
-                )
-            }
-            transition.AnimatedVisibility(
-                visible = { it },
-                modifier = Modifier.align(Alignment.BottomCenter),
-                enter = slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { it },
-                exit = slideOutVertically { it },
+        Box(
+            Modifier.fillMaxSize()
+                .background(colors.scrim.copy(alpha = colors.scrim.alpha * enterProgress.value))
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        ) {
+            Column(
+                Modifier.align(Alignment.BottomCenter)
+                    .graphicsLayer {
+                        translationY = (1f - enterProgress.value) * 96.dp.toPx()
+                        alpha = enterProgress.value
+                    }
+                    .statusBarsPadding().widthIn(max = 640.dp).fillMaxWidth()
+                    .clip(sheetShape)
+                    .background(colors.surface)
+                    .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, sheetShape) else Modifier)
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .navigationBarsPadding().imePadding()
+                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(
-                    Modifier.statusBarsPadding().widthIn(max = 640.dp).fillMaxWidth()
-                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                        .background(colors.surface)
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .navigationBarsPadding().imePadding()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally)
-                            .size(width = 36.dp, height = 5.dp).clip(CircleShape).background(colors.switchOff),
-                    )
-                    if (title != null) PinkText(
-                        title, Modifier.fillMaxWidth(), PinkType.title, textAlign = TextAlign.Center,
-                    )
-                    content()
-                }
+                Box(
+                    Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally)
+                        .size(width = 36.dp, height = 5.dp).clip(CircleShape).background(colors.switchOff),
+                )
+                if (title != null) PinkText(
+                    title, Modifier.fillMaxWidth(), PinkType.title, textAlign = TextAlign.Center,
+                )
+                content()
             }
         }
     }

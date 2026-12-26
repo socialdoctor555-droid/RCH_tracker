@@ -190,36 +190,38 @@ class Form(val values: SnapshotStateMap<String, String>) {
             )
         }
 
-        CupertinoSheet(visible = open, onDismiss = { open = false }, title = title) {
-            Column(
-                Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                InsetGroupedSection {
-                    if (optional) {
-                        row {
-                            val isSelected = text(k).isEmpty()
-                            GroupedRow(
-                                title = stringResource(R.string.f_clear_choice),
-                                showChevron = false,
-                                trailing = if (isSelected) {
-                                    { PinkIcon(R.drawable.ic_check, null, tint = Pink.colors.accentDeep, size = 18.dp) }
-                                } else null,
-                                onClick = { values[k] = ""; errors.remove(k); open = false },
-                            )
+        if (open) {
+            CupertinoSheet(visible = true, onDismiss = { open = false }, title = title) {
+                Column(
+                    Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    InsetGroupedSection {
+                        if (optional) {
+                            row {
+                                val isSelected = text(k).isEmpty()
+                                GroupedRow(
+                                    title = stringResource(R.string.f_clear_choice),
+                                    showChevron = false,
+                                    trailing = if (isSelected) {
+                                        { PinkIcon(R.drawable.ic_check, null, tint = Pink.colors.accentDeep, size = 18.dp) }
+                                    } else null,
+                                    onClick = { values[k] = ""; errors.remove(k); open = false },
+                                )
+                            }
                         }
-                    }
-                    items.forEach { (value, shown) ->
-                        row {
-                            val isSelected = text(k) == value
-                            GroupedRow(
-                                title = shown,
-                                showChevron = false,
-                                trailing = if (isSelected) {
-                                    { PinkIcon(R.drawable.ic_check, null, tint = Pink.colors.accentDeep, size = 18.dp) }
-                                } else null,
-                                onClick = { values[k] = value; errors.remove(k); open = false },
-                            )
+                        items.forEach { (value, shown) ->
+                            row {
+                                val isSelected = text(k) == value
+                                GroupedRow(
+                                    title = shown,
+                                    showChevron = false,
+                                    trailing = if (isSelected) {
+                                        { PinkIcon(R.drawable.ic_check, null, tint = Pink.colors.accentDeep, size = 18.dp) }
+                                    } else null,
+                                    onClick = { values[k] = value; errors.remove(k); open = false },
+                                )
+                            }
                         }
                     }
                 }
