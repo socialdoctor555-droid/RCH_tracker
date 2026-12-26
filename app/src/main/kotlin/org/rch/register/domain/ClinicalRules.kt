@@ -2,6 +2,7 @@ package org.rch.register.domain
 
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 /** All cutoffs in one place. VERIFY every default against the state NHM manual and ICMR STW before field use. */
 data class ClinicalRuleConfig(
@@ -12,10 +13,17 @@ data class ClinicalRuleConfig(
     val deliveryDueWithinDays: Long = 14,
     val minAge: Int = 19, val maxAge: Int = 35, val maxPara: Int = 4,
     val minHeightCm: Double = 145.0,
+    val minWeightKg: Double = 40.0,
+    val minBmi: Double = 18.5,
+    val obeseBmi: Double = 30.0,
     val anaemiaHb: Double = 11.0, val ivIronHb: Double = 9.0, val severeHb: Double = 7.0,
     val highSystolic: Int = 140, val highDiastolic: Int = 90,
     val urgentSystolic: Int = 160, val urgentDiastolic: Int = 110,
+    val lowSystolic: Int = 90, val lowDiastolic: Int = 60,
     val glucoseLoadCutoff: Int = 140, val rbsCutoff: Int = 140, val fbsCutoff: Int = 92,
+    val lowSugarCutoff: Int = 70,
+    val minPulseBpm: Int = 60, val maxPulseBpm: Int = 100,
+    val minAbortionsRisk: Int = 3,
     val bmiRiskNote: Double = 23.0,
     val td2GapDays: Long = 28,
     val pncDays: List<Int> = listOf(1, 3, 7, 14, 28, 42),
@@ -32,8 +40,10 @@ data class AncWindowState(val window: Int, val start: LocalDate, val end: LocalD
 data class ScheduledVisit(val dayNumber: Int, val date: LocalDate, val joint: Boolean = false)
 
 enum class RiskFlag {
-    AGE, PARA, HEIGHT, RH_NEGATIVE, HIV, HBSAG, SYPHILIS, MULTIPLE, PRIOR_LSCS, PRIOR_STILLBIRTH,
-    PRIOR_PRE_ECLAMPSIA, CHRONIC, ANAEMIA, BLOOD_PRESSURE, BLOOD_SUGAR, URINE_ALBUMIN, MANUAL
+    AGE, PARA, HEIGHT, UNDERWEIGHT, OBESITY, RH_NEGATIVE, HIV, HBSAG, SYPHILIS, MALARIA,
+    MULTIPLE, PRIOR_LSCS, PRIOR_STILLBIRTH, PRIOR_PRE_ECLAMPSIA, RECURRENT_ABORTIONS,
+    CHRONIC, ANAEMIA, BLOOD_PRESSURE, LOW_BP, BLOOD_SUGAR, LOW_BLOOD_SUGAR,
+    URINE_ALBUMIN, ABNORMAL_PULSE, MANUAL
 }
 enum class Alert { IV_IRON_REVIEW, URGENT_SEVERE_ANAEMIA, URGENT_BP }
 
@@ -42,13 +52,28 @@ data class RiskProfile(
     val hiv: TestResult, val hbsAg: TestResult, val syphilis: TestResult,
     val multiplePregnancy: Boolean, val priorLscs: Boolean, val priorStillbirth: Boolean,
     val priorPreEclampsia: Boolean, val chronicCondition: Boolean, val manualOverride: Boolean,
+    val bookingWeightKg: Double? = null,
+    val malaria: TestResult = TestResult.NOT_DONE,
+    val abortions: Int = 0,
+    val diabetes: Boolean = false,
+    val hypertension: Boolean = false,
+    val tuberculosis: Boolean = false,
+    val thyroid: Boolean = false,
+    val cardiac: Boolean = false,
+    val manualNotes: String = "",
 )
 data class Reading(
     val date: LocalDate, val hb: Double?, val systolic: Int?, val diastolic: Int?,
     val sugarTest: SugarTest, val sugar: Int?, val albumin: UrineLevel,
+    val weightKg: Double? = null,
+    val pulseBpm: Int? = null,
 )
 /** High risk if any flag, from any visit. Alerts use only the latest recorded value. */
-data class RiskResult(val flags: Set<RiskFlag>, val alerts: Set<Alert>) {
+data class RiskResult(
+    val flags: Set<RiskFlag>,
+    val alerts: Set<Alert>,
+    val reasons: List<String> = emptyList(),
+) {
     val isHighRisk get() = flags.isNotEmpty()
 }
 data class TdAdvice(val dose: TdDose, val dueDate: LocalDate?)
@@ -83,37 +108,162 @@ class ClinicalRules(val config: ClinicalRuleConfig = ClinicalRuleConfig()) {
 
     fun isDeliveryDue(edd: LocalDate, asOf: LocalDate) = ChronoUnit.DAYS.between(asOf, edd) <= config.deliveryDueWithinDays
 
+    private fun fmt1(v: Double): String = String.format(Locale.US, "%.1f", v).removeSuffix(".0")
+
+    private fun isLowBp(r: Reading): Boolean =
+        (r.systolic != null && r.systolic > 0 && r.systolic < config.lowSystolic) ||
+            (r.diastolic != null && r.diastolic > 0 && r.diastolic < config.lowDiastolic)
+
+    private fun isHighSugar(r: Reading): Boolean {
+        val cutoff = when (r.sugarTest) {
+            SugarTest.DIPSI_2HR, SugarTest.OGTT -> config.glucoseLoadCutoff
+            SugarTest.RBS -> config.rbsCutoff
+            SugarTest.FBS -> config.fbsCutoff
+            SugarTest.NONE -> null
+        }
+        return cutoff != null && r.sugar != null && r.sugar >= cutoff
+    }
+
+    private fun isLowSugar(r: Reading): Boolean =
+        r.sugar != null && r.sugar > 0 && r.sugar < config.lowSugarCutoff
+
+    private fun isAbnormalPulse(r: Reading): Boolean =
+        r.pulseBpm != null && r.pulseBpm > 0 &&
+            (r.pulseBpm < config.minPulseBpm || r.pulseBpm > config.maxPulseBpm)
+
     fun risk(p: RiskProfile, readings: List<Reading>): RiskResult {
         val c = config
-        val flags = mutableSetOf<RiskFlag>()
-        fun flag(condition: Boolean, f: RiskFlag) { if (condition) flags.add(f) }
-        flag(p.age < c.minAge || p.age > c.maxAge, RiskFlag.AGE)
-        flag(p.para > c.maxPara, RiskFlag.PARA)
-        flag(p.heightCm != null && p.heightCm < c.minHeightCm, RiskFlag.HEIGHT)
-        flag(p.rhNegative, RiskFlag.RH_NEGATIVE)
-        flag(p.hiv == TestResult.POSITIVE, RiskFlag.HIV)
-        flag(p.hbsAg == TestResult.POSITIVE, RiskFlag.HBSAG)
-        flag(p.syphilis == TestResult.POSITIVE, RiskFlag.SYPHILIS)
-        flag(p.multiplePregnancy, RiskFlag.MULTIPLE)
-        flag(p.priorLscs, RiskFlag.PRIOR_LSCS)
-        flag(p.priorStillbirth, RiskFlag.PRIOR_STILLBIRTH)
-        flag(p.priorPreEclampsia, RiskFlag.PRIOR_PRE_ECLAMPSIA)
-        flag(p.chronicCondition, RiskFlag.CHRONIC)
-        flag(p.manualOverride, RiskFlag.MANUAL)
-        for (r in readings) {
-            flag(r.hb != null && r.hb < c.anaemiaHb, RiskFlag.ANAEMIA)
-            flag(isBp(r, c.highSystolic, c.highDiastolic), RiskFlag.BLOOD_PRESSURE)
-            val cutoff = when (r.sugarTest) {
-                SugarTest.DIPSI_2HR, SugarTest.OGTT -> c.glucoseLoadCutoff
-                SugarTest.RBS -> c.rbsCutoff
-                SugarTest.FBS -> c.fbsCutoff
-                SugarTest.NONE -> null
-            }
-            flag(cutoff != null && r.sugar != null && r.sugar >= cutoff, RiskFlag.BLOOD_SUGAR)
-            flag(r.albumin >= UrineLevel.PLUS_1, RiskFlag.URINE_ALBUMIN)
-        }
-        val alerts = mutableSetOf<Alert>()
+        val flags = linkedSetOf<RiskFlag>()
+        val reasons = mutableListOf<String>()
         val sorted = readings.sortedByDescending { it.date }
+
+        fun add(condition: Boolean, flag: RiskFlag, reason: String) {
+            if (condition) {
+                flags.add(flag)
+                reasons.add(reason)
+            }
+        }
+
+        // 1. Clinical vitals & labs from ANC readings (highest clinical urgency first)
+        val lowHbReading = sorted.firstOrNull { it.hb != null && it.hb < c.anaemiaHb }
+        if (lowHbReading != null) {
+            val hb = lowHbReading.hb!!
+            flags.add(RiskFlag.ANAEMIA)
+            reasons.add(
+                when {
+                    hb < c.severeHb -> "Severe low hemoglobin (${fmt1(hb)} g/dL)"
+                    hb < c.ivIronHb -> "Moderate low hemoglobin (${fmt1(hb)} g/dL)"
+                    else -> "Low hemoglobin (${fmt1(hb)} g/dL)"
+                },
+            )
+        }
+
+        val highBpReading = sorted.firstOrNull { isBp(it, c.highSystolic, c.highDiastolic) }
+        if (highBpReading != null) {
+            flags.add(RiskFlag.BLOOD_PRESSURE)
+            val bpLabel = "${highBpReading.systolic ?: "—"}/${highBpReading.diastolic ?: "—"}"
+            val severe = isBp(highBpReading, c.urgentSystolic, c.urgentDiastolic)
+            reasons.add(if (severe) "Severe high BP ($bpLabel)" else "High BP ($bpLabel)")
+        }
+
+        val lowBpReading = sorted.firstOrNull { isLowBp(it) }
+        if (lowBpReading != null) {
+            flags.add(RiskFlag.LOW_BP)
+            val bpLabel = "${lowBpReading.systolic ?: "—"}/${lowBpReading.diastolic ?: "—"}"
+            reasons.add("Low BP ($bpLabel)")
+        }
+
+        val highSugarReading = sorted.firstOrNull { isHighSugar(it) }
+        if (highSugarReading != null) {
+            flags.add(RiskFlag.BLOOD_SUGAR)
+            reasons.add("High blood sugar (${highSugarReading.sugar} mg/dL)")
+        }
+
+        val lowSugarReading = sorted.firstOrNull { isLowSugar(it) }
+        if (lowSugarReading != null) {
+            flags.add(RiskFlag.LOW_BLOOD_SUGAR)
+            reasons.add("Low blood sugar (${lowSugarReading.sugar} mg/dL)")
+        }
+
+        val albuminReading = sorted.firstOrNull { it.albumin >= UrineLevel.PLUS_1 }
+        if (albuminReading != null) {
+            flags.add(RiskFlag.URINE_ALBUMIN)
+            val level = albuminReading.albumin.name.replace("PLUS_", "+")
+            reasons.add("Urine albumin ($level)")
+        }
+
+        val pulseReading = sorted.firstOrNull { isAbnormalPulse(it) }
+        if (pulseReading != null) {
+            val pulse = pulseReading.pulseBpm!!
+            flags.add(RiskFlag.ABNORMAL_PULSE)
+            reasons.add(if (pulse > c.maxPulseBpm) "High pulse ($pulse bpm)" else "Low pulse ($pulse bpm)")
+        }
+
+        // 2. Weight & BMI (underweight < 40 kg or BMI < 18.5; obesity BMI >= 30.0)
+        val latestWeight = sorted.firstNotNullOfOrNull { it.weightKg?.takeIf { w -> w > 0 } }
+        val baseWeight = p.bookingWeightKg?.takeIf { it > 0 }
+        val weightForBmi = baseWeight ?: latestWeight
+        val computedBmi = if (weightForBmi != null && p.heightCm != null) bmi(weightForBmi, p.heightCm) else null
+        val lowWeightVal = listOfNotNull(latestWeight, baseWeight).firstOrNull { it < c.minWeightKg }
+        val isUnderweightBmi = computedBmi != null && computedBmi < c.minBmi
+        if (lowWeightVal != null || isUnderweightBmi) {
+            flags.add(RiskFlag.UNDERWEIGHT)
+            reasons.add(
+                when {
+                    lowWeightVal != null && isUnderweightBmi ->
+                        "Underweight (${fmt1(lowWeightVal)} kg, BMI ${fmt1(computedBmi!!)})"
+                    lowWeightVal != null -> "Underweight (${fmt1(lowWeightVal)} kg)"
+                    else -> "Underweight (BMI ${fmt1(computedBmi!!)})"
+                },
+            )
+        } else if (computedBmi != null && computedBmi >= c.obeseBmi) {
+            flags.add(RiskFlag.OBESITY)
+            reasons.add("Obesity (BMI ${fmt1(computedBmi)})")
+        }
+
+        // 3. Maternal baseline & obstetric risk factors (MoHFW / PMSMA criteria)
+        if (p.age < c.minAge) {
+            flags.add(RiskFlag.AGE)
+            reasons.add("Teenage / young age (${p.age}y)")
+        } else if (p.age > c.maxAge) {
+            flags.add(RiskFlag.AGE)
+            reasons.add("Age > ${c.maxAge} (${p.age}y)")
+        }
+        add(p.heightCm != null && p.heightCm > 0 && p.heightCm < c.minHeightCm,
+            RiskFlag.HEIGHT, "Short stature (${fmt1(p.heightCm ?: 0.0)} cm)")
+        add(p.para > c.maxPara, RiskFlag.PARA, "Grand multipara (P${p.para})")
+        add(p.abortions >= c.minAbortionsRisk, RiskFlag.RECURRENT_ABORTIONS, "Recurrent abortions (A${p.abortions})")
+        add(p.rhNegative, RiskFlag.RH_NEGATIVE, "Rh negative")
+        add(p.hiv == TestResult.POSITIVE, RiskFlag.HIV, "HIV positive")
+        add(p.hbsAg == TestResult.POSITIVE, RiskFlag.HBSAG, "HBsAg positive")
+        add(p.syphilis == TestResult.POSITIVE, RiskFlag.SYPHILIS, "Syphilis positive")
+        add(p.malaria == TestResult.POSITIVE, RiskFlag.MALARIA, "Malaria positive")
+        add(p.multiplePregnancy, RiskFlag.MULTIPLE, "Multiple pregnancy")
+        add(p.priorLscs, RiskFlag.PRIOR_LSCS, "Previous C-section")
+        add(p.priorStillbirth, RiskFlag.PRIOR_STILLBIRTH, "Previous stillbirth")
+        add(p.priorPreEclampsia, RiskFlag.PRIOR_PRE_ECLAMPSIA, "Previous pre-eclampsia")
+
+        if (p.chronicCondition || p.diabetes || p.hypertension || p.tuberculosis || p.thyroid || p.cardiac) {
+            flags.add(RiskFlag.CHRONIC)
+            val specific = buildList {
+                if (p.diabetes) add("Diabetes")
+                if (p.hypertension) add("Chronic hypertension")
+                if (p.tuberculosis) add("TB")
+                if (p.thyroid) add("Thyroid")
+                if (p.cardiac) add("Cardiac disease")
+            }
+            if (specific.isNotEmpty()) reasons.addAll(specific)
+            else reasons.add("Chronic illness")
+        }
+
+        if (p.manualOverride) {
+            flags.add(RiskFlag.MANUAL)
+            val note = p.manualNotes.trim()
+            reasons.add(if (note.isNotEmpty()) "Manual: $note" else "Manual high risk")
+        }
+
+        // 4. Urgent latest-reading alerts
+        val alerts = mutableSetOf<Alert>()
         sorted.firstNotNullOfOrNull { it.hb }?.let {
             if (it < c.severeHb) alerts.add(Alert.URGENT_SEVERE_ANAEMIA)
             else if (it < c.ivIronHb) alerts.add(Alert.IV_IRON_REVIEW)
@@ -121,7 +271,7 @@ class ClinicalRules(val config: ClinicalRuleConfig = ClinicalRuleConfig()) {
         sorted.firstOrNull { it.systolic != null || it.diastolic != null }?.let {
             if (isBp(it, c.urgentSystolic, c.urgentDiastolic)) alerts.add(Alert.URGENT_BP)
         }
-        return RiskResult(flags, alerts)
+        return RiskResult(flags, alerts, reasons)
     }
 
     private fun isBp(r: Reading, sys: Int, dia: Int) = (r.systolic ?: 0) >= sys || (r.diastolic ?: 0) >= dia

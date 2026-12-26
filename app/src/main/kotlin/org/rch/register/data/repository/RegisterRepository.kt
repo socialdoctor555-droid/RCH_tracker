@@ -57,14 +57,16 @@ class RegisterRepository(
         // Only the latest closed window counts as missed, and not once the current one is done.
         val lastClosed = states.lastOrNull { it.end.isBefore(date) }
         val current = states.firstOrNull { !date.isBefore(it.start) && !date.isAfter(it.end) }
+        val riskResult = rules.risk(w.riskProfile(), record.visits.map { it.reading() })
         return PwSummary(
             woman = w, weeks = rules.gestationalWeeks(lmp, date), edd = w.edd(rules),
             ancDue = active && states.any { it.state == DueState.DUE },
             ancMissed = active && lastClosed?.state == DueState.MISSED && current?.state != DueState.COMPLETED,
             deliveryDue = active && rules.isDeliveryDue(w.edd(rules), date),
-            highRisk = rules.risk(w.riskProfile(), record.visits.map { it.reading() }).isHighRisk,
+            highRisk = riskResult.isHighRisk,
             pncDue = pncDue, hbncDueBabies = hbncDue,
             deliveryDate = deliveryDate,
+            riskReasons = riskResult.reasons,
         )
     }
 

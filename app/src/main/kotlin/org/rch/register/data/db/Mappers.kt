@@ -15,10 +15,21 @@ fun PregnantWomanEntity.riskProfile() = RiskProfile(
     priorStillbirth = previousStillbirth, priorPreEclampsia = previousPreEclampsia,
     chronicCondition = diabetes || hypertension || tuberculosis || thyroid || cardiac,
     manualOverride = manualHighRiskOverride,
+    bookingWeightKg = bookingWeightKg,
+    malaria = malariaStatus,
+    abortions = abortions,
+    diabetes = diabetes,
+    hypertension = hypertension,
+    tuberculosis = tuberculosis,
+    thyroid = thyroid,
+    cardiac = cardiac,
+    manualNotes = manualHighRiskNotes,
 )
 
 fun AncVisitEntity.reading() = Reading(
-    visitDate, hbGramsPerDl, bpSystolic, bpDiastolic, bloodSugarTestType, bloodSugarMgDl, urineAlbumin)
+    visitDate, hbGramsPerDl, bpSystolic, bpDiastolic, bloodSugarTestType, bloodSugarMgDl, urineAlbumin,
+    weightKg = weightKg, pulseBpm = pulseBpm,
+)
 
 fun PregnantWomanEntity.edd(rules: ClinicalRules): LocalDate = rules.effectiveEdd(lmpDate, eddOverrideDate)
 

@@ -29,7 +29,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import org.rch.register.R
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -232,7 +231,6 @@ fun CupertinoCalendarSheet(
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
-            securePolicy = SecureFlagPolicy.SecureOn,
         ),
     ) {
         BoxWithConstraints(

@@ -55,7 +55,7 @@ private fun GroupScope.detailLine(label: Int, value: Any?) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
+fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack: () -> Unit) {
     val model: PwDetailViewModel = viewModel(key = "pw-$pwId", factory = ViewModels.detail(container, pwId))
     val detail by model.detail.collectAsStateWithLifecycle()
     val aadhaar by model.aadhaar.collectAsStateWithLifecycle()
@@ -78,16 +78,22 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
     LaunchedEffect(w.aadhaarEncrypted) { model.hide(); model.reveal() }
 
     when {
-        page == "edit" -> WomanForm(container, w, modifier, close)
-        page == "anc" -> AncForm(container, model, w, d.visits, null, failed, modifier, close)
+        page == "edit" -> WomanForm(container, w, modifier, onBack = close, onDone = close)
+        page == "anc" -> AncForm(container, model, w, d.visits, null, failed, modifier, onBack = close, onDone = close)
         page.startsWith("anc:") -> d.visits.firstOrNull { "anc:${it.id}" == page }
-            ?.let { AncForm(container, model, w, d.visits, it, failed, modifier, close) }
-        page == "delivery" -> DeliveryForm(model, w, failed, modifier, close)
+            ?.let { AncForm(container, model, w, d.visits, it, failed, modifier, onBack = close, onDone = close) }
+        page == "delivery" -> DeliveryForm(model, w, failed, modifier, onBack = close, onDone = close)
         page.startsWith("pnc:") -> d.pnc.firstOrNull { "pnc:${it.id}" == page }
-            ?.let { PncForm(model, it, modifier, close) }
+            ?.let { PncForm(model, it, modifier, onBack = close, onDone = close) }
         page.startsWith("hbnc:") -> d.delivery?.babies?.flatMap { it.visits }
-            ?.firstOrNull { "hbnc:${it.id}" == page }?.let { HbncForm(model, it, modifier, close) }
-        else -> FormColumn(modifier) {
+            ?.firstOrNull { "hbnc:${it.id}" == page }?.let { HbncForm(model, it, modifier, onBack = close, onDone = close) }
+        else -> Column(modifier.fillMaxSize()) {
+            CupertinoTopBar(
+                title = w.name,
+                collapsed = true,
+                leading = { CircleIconButton(R.drawable.ic_back, stringResource(R.string.back), onBack) },
+            )
+            FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding()) {
             // Header card
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.surface)
@@ -138,6 +144,39 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
                     )
                     Pill(pretty(w.status), Tone(colors.accentDeep, colors.accentSoft))
                     d.risk.alerts.forEach { alert -> Pill(pretty(alert), colors.highRisk) }
+                }
+
+                if (d.risk.isHighRisk && d.risk.reasons.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.highRisk.fill)
+                            .border(0.5.dp, colors.highRisk.ink.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        PinkText(
+                            stringResource(S.f_risk_reasons),
+                            style = PinkType.caption,
+                            color = colors.highRisk.ink.copy(alpha = 0.85f),
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            d.risk.reasons.forEach { reason ->
+                                PinkText(
+                                    reason,
+                                    Modifier.clip(CircleShape)
+                                        .background(colors.surface.copy(alpha = if (colors.isDark) 0.55f else 0.85f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    PinkType.caption.copy(fontFeatureSettings = "tnum"),
+                                    colors.highRisk.ink,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -226,11 +265,11 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
                                 )
                             }
                         }
-                        if (d.risk.flags.isNotEmpty()) {
+                        if (d.risk.reasons.isNotEmpty()) {
                             row {
                                 GroupedRow(
-                                    title = stringResource(S.badge_red),
-                                    subtitle = d.risk.flags.joinToString(" · ") { pretty(it) },
+                                    title = stringResource(S.f_risk_reasons),
+                                    subtitle = d.risk.reasons.joinToString(" · "),
                                     showChevron = false,
                                 )
                             }
@@ -401,6 +440,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier) {
                         }
                     }
                 }
+            }
             }
         }
     }

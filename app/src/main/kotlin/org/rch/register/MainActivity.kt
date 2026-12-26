@@ -3,7 +3,6 @@ package org.rch.register
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -41,8 +40,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Patient data must not appear in screenshots, screen recordings or the recent apps preview.
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val themeStore = ThemeStore(applicationContext)
         setContent {
             PinkTheme(themeStore) {
@@ -57,7 +54,7 @@ class MainActivity : FragmentActivity() {
                     val holder = rememberSaveableStateHolder()
                     if (!app.unlocked) {
                         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(24.dp), Alignment.Center) {
-                            LockScreen(this@MainActivity, app.pin) { app.unlocked = true; app.unlockSession++ }
+                            LockScreen(this@MainActivity, app.pin) { app.unlocked = true }
                         }
                     } else {
                         var opened by remember { mutableStateOf<Boolean?>(null) }
@@ -67,7 +64,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                         when (opened) {
-                            true -> holder.SaveableStateProvider("main") { MainScreen(app.container, app.unlockSession) }
+                            true -> holder.SaveableStateProvider("main") { MainScreen(app.container) }
                             false -> Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Alignment.Center) {
                                 PinkText(stringResource(R.string.db_error), textAlign = TextAlign.Center)
                             }

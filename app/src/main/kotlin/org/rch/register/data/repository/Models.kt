@@ -9,6 +9,7 @@ data class PwSummary(
     val ancDue: Boolean, val ancMissed: Boolean, val deliveryDue: Boolean,
     val highRisk: Boolean, val pncDue: Boolean, val hbncDueBabies: Int,
     val deliveryDate: LocalDate? = null,
+    val riskReasons: List<String> = emptyList(),
 ) {
     val isDelivered: Boolean get() = deliveryDate != null || woman.status == PwStatus.DELIVERED_PNC_HBNC
 }

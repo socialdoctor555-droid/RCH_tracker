@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -16,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import org.rch.register.R
 import org.rch.register.R.string as S
 import org.rch.register.data.db.*
 import org.rch.register.data.repository.PhotoSlot
@@ -30,6 +33,39 @@ import java.time.Period
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+
+@Composable
+private fun FormTopBar(
+    title: String,
+    onBack: () -> Unit,
+    saveLabel: Int = S.action_save,
+    onSave: () -> Unit,
+) {
+    val colors = Pink.colors
+    CupertinoTopBar(
+        title = title,
+        collapsed = true,
+        leading = { CircleIconButton(R.drawable.ic_back, stringResource(R.string.back), onBack) },
+        trailing = {
+            Row(
+                Modifier.height(38.dp)
+                    .pressScaleClickable(shape = CircleShape, onClick = onSave)
+                    .background(colors.accent)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                PinkIcon(R.drawable.ic_check, null, tint = colors.onAccent, size = 16.dp)
+                PinkText(
+                    stringResource(saveLabel),
+                    style = PinkType.footnote.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onAccent,
+                    maxLines = 1,
+                )
+            }
+        },
+    )
+}
 
 @Composable
 private fun SaveButton(
@@ -62,7 +98,7 @@ private fun SaveButton(
 }
 
 @Composable
-fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modifier, onDone: () -> Unit) {
+fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit) {
     val model: PwFormViewModel = viewModel(factory = ViewModels.form(container))
     val areas by model.areas.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
@@ -132,7 +168,93 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         }
     }?.let { (eddStr, w, d) -> stringResource(S.cal_lmp_preview, eddStr, w, d) }
 
-    FormColumn(modifier, scrollState) {
+    fun submit() {
+        f.beginValidation()
+        val now = LocalDate.now()
+        val edd = f.date("eddOverrideDate")
+        val lmpDirect = f.date("lmpDate")
+        val lmp = lmpDirect ?: edd?.let(container.rules::lmpFromEdd)
+        val registered = f.date("registrationDate")
+        val dob = f.date("dateOfBirth")
+        val age = dob?.let { Period.between(it, now).years.coerceAtLeast(0) } ?: f.int("ageYears")
+        val area = f.text("areaId").toLongOrNull()
+        val base = old ?: PregnantWomanEntity(
+            recordUuid = UUID.randomUUID().toString(), areaId = 0, name = "", husbandOrGuardianName = "",
+            ageYears = 0, registrationDate = now, lmpDate = now, updatedAt = 0,
+        )
+        val row = base.copy(
+            areaId = area ?: 0, name = f.text("name"), husbandOrGuardianName = f.text("husbandOrGuardianName"),
+            ageYears = age ?: 0, dateOfBirth = dob, caste = f.text("caste"), mobileNumber = f.text("mobileNumber"),
+            rchMcpId = f.optional("rchMcpId"),
+            profilePhotoPath = f.optional("profilePhotoPath"),
+            aadhaarFrontPhotoPath = f.optional("aadhaarFrontPhotoPath"),
+            aadhaarBackPhotoPath = f.optional("aadhaarBackPhotoPath"),
+            aadhaarConsentRecorded = f.flag("aadhaarConsentRecorded"),
+            aadhaarPhotoCapturedAt = if (f.optional("aadhaarFrontPhotoPath") != null || f.optional("aadhaarBackPhotoPath") != null) {
+                if (f.optional("aadhaarFrontPhotoPath") != old?.aadhaarFrontPhotoPath ||
+                    f.optional("aadhaarBackPhotoPath") != old?.aadhaarBackPhotoPath
+                ) System.currentTimeMillis() else (old?.aadhaarPhotoCapturedAt ?: System.currentTimeMillis())
+            } else null,
+            registrationDate = registered ?: now, lmpDate = lmp ?: now,
+            eddOverrideDate = edd, eddOverrideReason = f.optional("eddOverrideReason"),
+            heightCm = f.num("heightCm"), bookingWeightKg = f.num("bookingWeightKg"),
+            gravida = f.int("gravida") ?: 1, para = f.int("para") ?: 0,
+            livingChildren = f.int("livingChildren") ?: 0, abortions = f.int("abortions") ?: 0,
+            lastDeliveryDate = f.date("lastDeliveryDate"),
+            priorTwoTdWithinThreeYears = f.flag("priorTwoTdWithinThreeYears"),
+            previousDeliveryMode = f.pick("previousDeliveryMode", PreviousDelivery.NONE),
+            previousStillbirth = f.flag("previousStillbirth"),
+            previousPreEclampsia = f.flag("previousPreEclampsia"),
+            previousComplicationsNotes = f.text("previousComplicationsNotes"),
+            bloodGroup = f.optional("bloodGroup"),
+            hbsAgStatus = f.pick("hbsAgStatus", TestResult.NOT_DONE),
+            malariaStatus = f.pick("malariaStatus", TestResult.NOT_DONE),
+            hivStatus = f.pick("hivStatus", TestResult.NOT_DONE),
+            syphilisVdrlStatus = f.pick("syphilisVdrlStatus", TestResult.NOT_DONE),
+            tshNotes = f.optional("tshNotes"), diabetes = f.flag("diabetes"),
+            hypertension = f.flag("hypertension"), tuberculosis = f.flag("tuberculosis"),
+            thyroid = f.flag("thyroid"), cardiac = f.flag("cardiac"),
+            multiplePregnancy = f.flag("multiplePregnancy"),
+            medicalHistoryNotes = f.text("medicalHistoryNotes"),
+            manualHighRiskOverride = f.flag("manualHighRiskOverride"),
+            manualHighRiskNotes = f.text("manualHighRiskNotes"),
+            pmsmaCompleted = f.flag("pmsmaCompleted"), pmsmaDate = f.date("pmsmaDate"),
+        )
+
+        if (area == null) f.markError("areaId", errRequired)
+        if (row.name.isEmpty()) f.markError("name", errRequired)
+        if (dob != null) {
+            if (age == null || age !in 10..60) f.markError("dateOfBirth", errAgeRange)
+        } else {
+            if (age == null) f.markError("ageYears", if ("ageYears" in f.badKeys) errBadNum else errRequired)
+            else if (age !in 10..60) f.markError("ageYears", errAgeRange)
+        }
+        if (registered == null) f.markError("registrationDate", errRequired)
+        else if (registered.isAfter(now)) f.markError("registrationDate", errFuture)
+        if (lmp == null) f.markError("lmpDate", errRequired)
+        else if (lmp.isAfter(now)) {
+            f.markError(if (lmpDirect != null) "lmpDate" else "eddOverrideDate", errFuture)
+        }
+        val dateKeys = setOf("dateOfBirth", "registrationDate", "lmpDate", "eddOverrideDate", "lastDeliveryDate", "pmsmaDate")
+        f.badKeys.forEach { key ->
+            f.markError(key, if (key in dateKeys) errBadDate else errBadNum)
+        }
+
+        val secret = if (f.flag("removeAadhaar")) "" else aadhaar.ifEmpty { null }
+        if (f.errors.isEmpty()) {
+            model.save(row, secret, replacedOriginalPhotos.toList(), onDone)
+        } else {
+            scope.launch { scrollState.animateScrollTo(0) }
+        }
+    }
+
+    Column(modifier.fillMaxSize()) {
+        FormTopBar(
+            title = stringResource(if (old == null) S.add_woman else S.f_edit_woman),
+            onBack = onBack,
+            onSave = ::submit,
+        )
+        FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding(), scrollState) {
         DraftPhotosSection(
             container = container,
             profilePhotoPath = f.optional("profilePhotoPath"),
@@ -245,84 +367,7 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             row { f.Date("pmsmaDate", S.f_pmsmaDate, optional = true, maxDate = today) }
         }
 
-        SaveButton(f.errorFieldNames(), failed) {
-            f.beginValidation()
-            val now = LocalDate.now()
-            val edd = f.date("eddOverrideDate")
-            val lmpDirect = f.date("lmpDate")
-            val lmp = lmpDirect ?: edd?.let(container.rules::lmpFromEdd)
-            val registered = f.date("registrationDate")
-            val dob = f.date("dateOfBirth")
-            val age = dob?.let { Period.between(it, now).years.coerceAtLeast(0) } ?: f.int("ageYears")
-            val area = f.text("areaId").toLongOrNull()
-            val base = old ?: PregnantWomanEntity(
-                recordUuid = UUID.randomUUID().toString(), areaId = 0, name = "", husbandOrGuardianName = "",
-                ageYears = 0, registrationDate = now, lmpDate = now, updatedAt = 0,
-            )
-            val row = base.copy(
-                areaId = area ?: 0, name = f.text("name"), husbandOrGuardianName = f.text("husbandOrGuardianName"),
-                ageYears = age ?: 0, dateOfBirth = dob, caste = f.text("caste"), mobileNumber = f.text("mobileNumber"),
-                rchMcpId = f.optional("rchMcpId"),
-                profilePhotoPath = f.optional("profilePhotoPath"),
-                aadhaarFrontPhotoPath = f.optional("aadhaarFrontPhotoPath"),
-                aadhaarBackPhotoPath = f.optional("aadhaarBackPhotoPath"),
-                aadhaarConsentRecorded = f.flag("aadhaarConsentRecorded"),
-                aadhaarPhotoCapturedAt = if (f.optional("aadhaarFrontPhotoPath") != null || f.optional("aadhaarBackPhotoPath") != null) {
-                    if (f.optional("aadhaarFrontPhotoPath") != old?.aadhaarFrontPhotoPath ||
-                        f.optional("aadhaarBackPhotoPath") != old?.aadhaarBackPhotoPath
-                    ) System.currentTimeMillis() else (old?.aadhaarPhotoCapturedAt ?: System.currentTimeMillis())
-                } else null,
-                registrationDate = registered ?: now, lmpDate = lmp ?: now,
-                eddOverrideDate = edd, eddOverrideReason = f.optional("eddOverrideReason"),
-                heightCm = f.num("heightCm"), bookingWeightKg = f.num("bookingWeightKg"),
-                gravida = f.int("gravida") ?: 1, para = f.int("para") ?: 0,
-                livingChildren = f.int("livingChildren") ?: 0, abortions = f.int("abortions") ?: 0,
-                lastDeliveryDate = f.date("lastDeliveryDate"),
-                priorTwoTdWithinThreeYears = f.flag("priorTwoTdWithinThreeYears"),
-                previousDeliveryMode = f.pick("previousDeliveryMode", PreviousDelivery.NONE),
-                previousStillbirth = f.flag("previousStillbirth"),
-                previousPreEclampsia = f.flag("previousPreEclampsia"),
-                previousComplicationsNotes = f.text("previousComplicationsNotes"),
-                bloodGroup = f.optional("bloodGroup"),
-                hbsAgStatus = f.pick("hbsAgStatus", TestResult.NOT_DONE),
-                malariaStatus = f.pick("malariaStatus", TestResult.NOT_DONE),
-                hivStatus = f.pick("hivStatus", TestResult.NOT_DONE),
-                syphilisVdrlStatus = f.pick("syphilisVdrlStatus", TestResult.NOT_DONE),
-                tshNotes = f.optional("tshNotes"), diabetes = f.flag("diabetes"),
-                hypertension = f.flag("hypertension"), tuberculosis = f.flag("tuberculosis"),
-                thyroid = f.flag("thyroid"), cardiac = f.flag("cardiac"),
-                multiplePregnancy = f.flag("multiplePregnancy"),
-                medicalHistoryNotes = f.text("medicalHistoryNotes"),
-                manualHighRiskOverride = f.flag("manualHighRiskOverride"),
-                manualHighRiskNotes = f.text("manualHighRiskNotes"),
-                pmsmaCompleted = f.flag("pmsmaCompleted"), pmsmaDate = f.date("pmsmaDate"),
-            )
-
-            if (area == null) f.markError("areaId", errRequired)
-            if (row.name.isEmpty()) f.markError("name", errRequired)
-            if (dob != null) {
-                if (age == null || age !in 10..60) f.markError("dateOfBirth", errAgeRange)
-            } else {
-                if (age == null) f.markError("ageYears", if ("ageYears" in f.badKeys) errBadNum else errRequired)
-                else if (age !in 10..60) f.markError("ageYears", errAgeRange)
-            }
-            if (registered == null) f.markError("registrationDate", errRequired)
-            else if (registered.isAfter(now)) f.markError("registrationDate", errFuture)
-            if (lmp == null) f.markError("lmpDate", errRequired)
-            else if (lmp.isAfter(now)) {
-                f.markError(if (lmpDirect != null) "lmpDate" else "eddOverrideDate", errFuture)
-            }
-            val dateKeys = setOf("dateOfBirth", "registrationDate", "lmpDate", "eddOverrideDate", "lastDeliveryDate", "pmsmaDate")
-            f.badKeys.forEach { key ->
-                f.markError(key, if (key in dateKeys) errBadDate else errBadNum)
-            }
-
-            val secret = if (f.flag("removeAadhaar")) "" else aadhaar.ifEmpty { null }
-            if (f.errors.isEmpty()) {
-                model.save(row, secret, replacedOriginalPhotos.toList(), onDone)
-            } else {
-                scope.launch { scrollState.animateScrollTo(0) }
-            }
+        SaveButton(f.errorFieldNames(), failed, onClick = ::submit)
         }
     }
 }
@@ -336,6 +381,7 @@ fun AncForm(
     old: AncVisitEntity?,
     failed: Boolean,
     modifier: Modifier,
+    onBack: () -> Unit,
     onDone: () -> Unit,
 ) {
     val today = remember { LocalDate.now() }
@@ -385,7 +431,63 @@ fun AncForm(
     val errBadDate = stringResource(S.f_err_invalid_date)
     val errFuture = stringResource(S.f_err_future_date)
 
-    FormColumn(modifier, scrollState) {
+    fun submit() {
+        f.beginValidation()
+        val now = LocalDate.now()
+        val date = f.date("visitDate")
+        val tdDose = if (showTdFields) f.pick("tdDoseGiven", TdDose.NONE) else (old?.tdDoseGiven ?: TdDose.NONE)
+        val tdDateVal = if (showTdFields) f.date("tdDate") else old?.tdDate
+        val row = AncVisitEntity(
+            id = old?.id ?: 0, pwId = 0, visitNumber = old?.visitNumber ?: 0,
+            usgEncryptedPhotoPath = old?.usgEncryptedPhotoPath, visitDate = date ?: now, pogWeeksAtVisit = 0,
+            weightKg = f.num("weightKg"), bpSystolic = f.int("bpSystolic"), bpDiastolic = f.int("bpDiastolic"),
+            pulseBpm = f.int("pulseBpm"), hbGramsPerDl = f.num("hbGramsPerDl"),
+            bloodSugarTestType = f.pick("bloodSugarTestType", SugarTest.NONE),
+            bloodSugarMgDl = f.int("bloodSugarMgDl"),
+            urineAlbumin = f.pick("urineAlbumin", UrineLevel.NOT_DONE),
+            urineSugar = f.pick("urineSugar", UrineLevel.NOT_DONE),
+            pallorPresent = f.flag("pallorPresent"), jaundicePresent = f.flag("jaundicePresent"),
+            pedalEdemaPresent = f.flag("pedalEdemaPresent"), fundalHeightCm = f.num("fundalHeightCm"),
+            abdominalGirthCm = f.num("abdominalGirthCm"), fhsPresent = f.maybe("fhsPresent"),
+            fhsRateBpm = f.int("fhsRateBpm"), fetalPresentation = f.optional("fetalPresentation"),
+            fetalMovementsNormal = f.maybe("fetalMovementsNormal"),
+            tdDoseGiven = tdDose,
+            tdDate = if (tdDose != TdDose.NONE) tdDateVal else null,
+            ifaTabletsDispensed = f.int("ifaTabletsDispensed") ?: 0,
+            calciumTabletsDispensed = f.int("calciumTabletsDispensed") ?: 0,
+            albendazole400mgGiven = f.flag("albendazole400mgGiven"),
+            counselledBirthPreparedness = f.flag("counselledBirthPreparedness"),
+            usgDone = f.flag("usgDone"), usgDate = f.date("usgDate"),
+            usgType = UsgType.entries.firstOrNull { it.name == f.text("usgType") },
+            usgSummary = f.text("usgSummary"), dangerSignsNotes = f.text("dangerSignsNotes"),
+            referredToFacility = f.optional("referredToFacility"),
+            nextVisitDueDate = f.date("nextVisitDueDate"), remarks = f.text("remarks"),
+        )
+        if (date == null) f.markError("visitDate", errRequired)
+        else if (date.isAfter(now)) f.markError("visitDate", errFuture)
+        if (showTdFields) {
+            if (tdDose != TdDose.NONE) {
+                if (tdDateVal == null) f.markError("tdDate", errRequired)
+                else if (tdDateVal.isAfter(now)) f.markError("tdDate", errFuture)
+            } else if (tdDateVal != null) {
+                f.markError("tdDoseGiven", errRequired)
+            }
+        }
+        val dateKeys = setOf("visitDate", "tdDate", "usgDate", "nextVisitDueDate")
+        f.badKeys.forEach { key ->
+            f.markError(key, if (key in dateKeys) errBadDate else errBadNum)
+        }
+        if (f.errors.isEmpty()) model.saveVisit(row, onDone)
+        else scope.launch { scrollState.animateScrollTo(0) }
+    }
+
+    Column(modifier.fillMaxSize()) {
+        FormTopBar(
+            title = stringResource(if (old == null) S.f_add_anc else S.f_edit_anc),
+            onBack = onBack,
+            onSave = ::submit,
+        )
+        FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding(), scrollState) {
         AncProfilePhotoCard(container, model, woman)
 
         InsetGroupedSection(header = stringResource(S.sec_vitals)) {
@@ -438,61 +540,14 @@ fun AncForm(
             row { f.Input("remarks", S.f_remarks) }
         }
 
-        SaveButton(f.errorFieldNames(), failed) {
-            f.beginValidation()
-            val now = LocalDate.now()
-            val date = f.date("visitDate")
-            val tdDose = if (showTdFields) f.pick("tdDoseGiven", TdDose.NONE) else (old?.tdDoseGiven ?: TdDose.NONE)
-            val tdDateVal = if (showTdFields) f.date("tdDate") else old?.tdDate
-            val row = AncVisitEntity(
-                id = old?.id ?: 0, pwId = 0, visitNumber = old?.visitNumber ?: 0,
-                usgEncryptedPhotoPath = old?.usgEncryptedPhotoPath, visitDate = date ?: now, pogWeeksAtVisit = 0,
-                weightKg = f.num("weightKg"), bpSystolic = f.int("bpSystolic"), bpDiastolic = f.int("bpDiastolic"),
-                pulseBpm = f.int("pulseBpm"), hbGramsPerDl = f.num("hbGramsPerDl"),
-                bloodSugarTestType = f.pick("bloodSugarTestType", SugarTest.NONE),
-                bloodSugarMgDl = f.int("bloodSugarMgDl"),
-                urineAlbumin = f.pick("urineAlbumin", UrineLevel.NOT_DONE),
-                urineSugar = f.pick("urineSugar", UrineLevel.NOT_DONE),
-                pallorPresent = f.flag("pallorPresent"), jaundicePresent = f.flag("jaundicePresent"),
-                pedalEdemaPresent = f.flag("pedalEdemaPresent"), fundalHeightCm = f.num("fundalHeightCm"),
-                abdominalGirthCm = f.num("abdominalGirthCm"), fhsPresent = f.maybe("fhsPresent"),
-                fhsRateBpm = f.int("fhsRateBpm"), fetalPresentation = f.optional("fetalPresentation"),
-                fetalMovementsNormal = f.maybe("fetalMovementsNormal"),
-                tdDoseGiven = tdDose,
-                tdDate = if (tdDose != TdDose.NONE) tdDateVal else null,
-                ifaTabletsDispensed = f.int("ifaTabletsDispensed") ?: 0,
-                calciumTabletsDispensed = f.int("calciumTabletsDispensed") ?: 0,
-                albendazole400mgGiven = f.flag("albendazole400mgGiven"),
-                counselledBirthPreparedness = f.flag("counselledBirthPreparedness"),
-                usgDone = f.flag("usgDone"), usgDate = f.date("usgDate"),
-                usgType = UsgType.entries.firstOrNull { it.name == f.text("usgType") },
-                usgSummary = f.text("usgSummary"), dangerSignsNotes = f.text("dangerSignsNotes"),
-                referredToFacility = f.optional("referredToFacility"),
-                nextVisitDueDate = f.date("nextVisitDueDate"), remarks = f.text("remarks"),
-            )
-            if (date == null) f.markError("visitDate", errRequired)
-            else if (date.isAfter(now)) f.markError("visitDate", errFuture)
-            if (showTdFields) {
-                if (tdDose != TdDose.NONE) {
-                    if (tdDateVal == null) f.markError("tdDate", errRequired)
-                    else if (tdDateVal.isAfter(now)) f.markError("tdDate", errFuture)
-                } else if (tdDateVal != null) {
-                    f.markError("tdDoseGiven", errRequired)
-                }
-            }
-            val dateKeys = setOf("visitDate", "tdDate", "usgDate", "nextVisitDueDate")
-            f.badKeys.forEach { key ->
-                f.markError(key, if (key in dateKeys) errBadDate else errBadNum)
-            }
-            if (f.errors.isEmpty()) model.saveVisit(row, onDone)
-            else scope.launch { scrollState.animateScrollTo(0) }
+        SaveButton(f.errorFieldNames(), failed, onClick = ::submit)
         }
     }
 }
 
 @Composable
 fun DeliveryForm(
-    model: PwDetailViewModel, woman: PregnantWomanEntity, failed: Boolean, modifier: Modifier, onDone: () -> Unit,
+    model: PwDetailViewModel, woman: PregnantWomanEntity, failed: Boolean, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit,
 ) {
     val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
@@ -506,7 +561,50 @@ fun DeliveryForm(
     val errFuture = stringResource(S.f_err_future_date)
     val errBeforeLmp = stringResource(S.f_err_before_lmp)
 
-    FormColumn(modifier, scrollState) {
+    fun submit() {
+        f.beginValidation()
+        val now = LocalDate.now()
+        val date = f.date("deliveryDate")
+        val babies = (1..count).map { i ->
+            NewbornEntity(
+                babyIndex = i, label = f.optional("label$i") ?: "Baby $i",
+                sex = f.pick("sex$i", Sex.UNDETERMINED), birthWeightKg = f.num("birthWeightKg$i"),
+                outcomeType = f.pick("outcomeType$i", OutcomeType.LIVE_BIRTH),
+                sncuAdmission = f.flag("sncuAdmission$i"), notes = f.text("notes$i"),
+            )
+        }
+        val hb = f.num("pncHbGramsPerDl")
+        if (date == null) f.markError("deliveryDate", errRequired)
+        else if (date.isAfter(now)) f.markError("deliveryDate", errFuture)
+        else if (date.isBefore(woman.lmpDate)) f.markError("deliveryDate", errBeforeLmp)
+        if (f.text("deliveryPlace").isEmpty()) f.markError("deliveryPlace", errRequired)
+        if (f.text("deliveryMode").isEmpty()) f.markError("deliveryMode", errRequired)
+        for (i in 1..count) {
+            if (f.text("outcomeType$i").isEmpty()) f.markError("outcomeType$i", errRequired)
+        }
+        f.badKeys.forEach { key ->
+            f.markError(key, if (key == "deliveryDate") errBadDate else errBadNum)
+        }
+        if (f.errors.isEmpty() && date != null) model.recordDelivery(
+            DeliveryOutcomeEntity(
+                pwId = woman.id, deliveryDate = date,
+                deliveryPlace = f.pick("deliveryPlace", DeliveryPlace.HOME),
+                deliveryMode = f.pick("deliveryMode", DeliveryMode.NORMAL),
+                outcomeType = babies.map { it.outcomeType }.distinct().singleOrNull() ?: OutcomeType.MIXED,
+                babyCount = count, pncHbGramsPerDl = hb,
+                motherComplicationsNotes = f.text("motherComplicationsNotes"),
+            ),
+            babies, onDone,
+        ) else scope.launch { scrollState.animateScrollTo(0) }
+    }
+
+    Column(modifier.fillMaxSize()) {
+        FormTopBar(
+            title = stringResource(S.f_record_delivery),
+            onBack = onBack,
+            onSave = ::submit,
+        )
+        FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding(), scrollState) {
         InsetGroupedSection(header = stringResource(S.sec_delivery)) {
             row { f.Date("deliveryDate", S.f_deliveryDate, optional = false, minDate = woman.lmpDate, maxDate = today) }
             row { f.Choice("deliveryPlace", S.f_deliveryPlace, options<DeliveryPlace>(), optional = false) }
@@ -532,47 +630,13 @@ fun DeliveryForm(
             }
         }
 
-        SaveButton(f.errorFieldNames(), failed) {
-            f.beginValidation()
-            val now = LocalDate.now()
-            val date = f.date("deliveryDate")
-            val babies = (1..count).map { i ->
-                NewbornEntity(
-                    babyIndex = i, label = f.optional("label$i") ?: "Baby $i",
-                    sex = f.pick("sex$i", Sex.UNDETERMINED), birthWeightKg = f.num("birthWeightKg$i"),
-                    outcomeType = f.pick("outcomeType$i", OutcomeType.LIVE_BIRTH),
-                    sncuAdmission = f.flag("sncuAdmission$i"), notes = f.text("notes$i"),
-                )
-            }
-            val hb = f.num("pncHbGramsPerDl")
-            if (date == null) f.markError("deliveryDate", errRequired)
-            else if (date.isAfter(now)) f.markError("deliveryDate", errFuture)
-            else if (date.isBefore(woman.lmpDate)) f.markError("deliveryDate", errBeforeLmp)
-            if (f.text("deliveryPlace").isEmpty()) f.markError("deliveryPlace", errRequired)
-            if (f.text("deliveryMode").isEmpty()) f.markError("deliveryMode", errRequired)
-            for (i in 1..count) {
-                if (f.text("outcomeType$i").isEmpty()) f.markError("outcomeType$i", errRequired)
-            }
-            f.badKeys.forEach { key ->
-                f.markError(key, if (key == "deliveryDate") errBadDate else errBadNum)
-            }
-            if (f.errors.isEmpty() && date != null) model.recordDelivery(
-                DeliveryOutcomeEntity(
-                    pwId = woman.id, deliveryDate = date,
-                    deliveryPlace = f.pick("deliveryPlace", DeliveryPlace.HOME),
-                    deliveryMode = f.pick("deliveryMode", DeliveryMode.NORMAL),
-                    outcomeType = babies.map { it.outcomeType }.distinct().singleOrNull() ?: OutcomeType.MIXED,
-                    babyCount = count, pncHbGramsPerDl = hb,
-                    motherComplicationsNotes = f.text("motherComplicationsNotes"),
-                ),
-                babies, onDone,
-            ) else scope.launch { scrollState.animateScrollTo(0) }
+        SaveButton(f.errorFieldNames(), failed, onClick = ::submit)
         }
     }
 }
 
 @Composable
-fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, onDone: () -> Unit) {
+fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit) {
     val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -607,7 +671,14 @@ fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, o
         else scope.launch { scrollState.animateScrollTo(0) }
     }
 
-    FormColumn(modifier, scrollState) {
+    Column(modifier.fillMaxSize()) {
+        FormTopBar(
+            title = stringResource(S.f_pnc_visit_title, old.dayNumber),
+            onBack = onBack,
+            saveLabel = S.action_save,
+            onSave = { save(FollowUpStatus.DONE) },
+        )
+        FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding(), scrollState) {
         InsetGroupedSection(header = stringResource(S.sec_pnc_check)) {
             row { f.Date("actualVisitDate", S.f_actualVisitDate, optional = false, maxDate = today) }
             row { f.Number("bpSystolic", S.f_bpSystolic) }
@@ -624,11 +695,12 @@ fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, o
         }
         SaveButton(f.errorFieldNames(), false, S.f_mark_done) { save(FollowUpStatus.DONE) }
         CupertinoButton(stringResource(S.f_mark_skip), { save(FollowUpStatus.SKIPPED) }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
+        }
     }
 }
 
 @Composable
-fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier, onDone: () -> Unit) {
+fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit) {
     val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -663,7 +735,14 @@ fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier,
         else scope.launch { scrollState.animateScrollTo(0) }
     }
 
-    FormColumn(modifier, scrollState) {
+    Column(modifier.fillMaxSize()) {
+        FormTopBar(
+            title = stringResource(S.f_hbnc_visit_title, old.dayNumber),
+            onBack = onBack,
+            saveLabel = S.action_save,
+            onSave = { save(FollowUpStatus.DONE) },
+        )
+        FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding(), scrollState) {
         InsetGroupedSection(header = stringResource(S.sec_hbnc_check)) {
             row { f.Date("actualVisitDate", S.f_actualVisitDate, optional = false, maxDate = today) }
             row { f.Number("babyWeightKg", S.f_babyWeightKg) }
@@ -682,5 +761,6 @@ fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier,
         }
         SaveButton(f.errorFieldNames(), false, S.f_mark_done) { save(FollowUpStatus.DONE) }
         CupertinoButton(stringResource(S.f_mark_skip), { save(FollowUpStatus.SKIPPED) }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
+        }
     }
 }

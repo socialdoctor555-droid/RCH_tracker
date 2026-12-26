@@ -37,6 +37,28 @@ class ClinicalRulesTest {
             rules.risk(normal, listOf(reading(6.9, 160))).alerts)
         assertTrue(rules.risk(normal.copy(age = 18), emptyList()).isHighRisk)
     }
+    @Test fun extendedHighRiskCriteriaAndReasons() {
+        val underweightAndLowHb = rules.risk(
+            normal,
+            listOf(Reading(lmp, hb = 8.0, systolic = 86, diastolic = 56, sugarTest = SugarTest.RBS, sugar = 64,
+                albumin = UrineLevel.NIL, weightKg = 24.0, pulseBpm = 112)),
+        )
+        assertTrue(RiskFlag.ANAEMIA in underweightAndLowHb.flags)
+        assertTrue(RiskFlag.UNDERWEIGHT in underweightAndLowHb.flags)
+        assertTrue(RiskFlag.LOW_BP in underweightAndLowHb.flags)
+        assertTrue(RiskFlag.LOW_BLOOD_SUGAR in underweightAndLowHb.flags)
+        assertTrue(RiskFlag.ABNORMAL_PULSE in underweightAndLowHb.flags)
+        assertTrue(underweightAndLowHb.reasons.any { it.contains("Underweight", ignoreCase = true) })
+        assertTrue(underweightAndLowHb.reasons.any { it.contains("hemoglobin", ignoreCase = true) })
+
+        val obeseMalaria = rules.risk(
+            normal.copy(bookingWeightKg = 75.0, heightCm = 155.0, malaria = TestResult.POSITIVE, abortions = 3),
+            emptyList(),
+        )
+        assertTrue(RiskFlag.OBESITY in obeseMalaria.flags)
+        assertTrue(RiskFlag.MALARIA in obeseMalaria.flags)
+        assertTrue(RiskFlag.RECURRENT_ABORTIONS in obeseMalaria.flags)
+    }
     @Test fun tdSchedule() {
         assertEquals(TdDose.TD_BOOSTER, rules.tdAdvice(true, emptyMap(), lmp).dose)
         assertEquals(lmp.plusDays(28), rules.tdAdvice(false, mapOf(TdDose.TD_1 to lmp), lmp).dueDate)

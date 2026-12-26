@@ -170,4 +170,9 @@
     <string name="f_clear_choice">None</string>
     <string name="f_recommended_gain">Recommended gain</string>
     <string name="f_weight_gain">Weight gain</string>
+    <string name="f_edit_woman">Edit pregnant woman</string>
+    <string name="f_edit_anc">Edit ANC visit</string>
+    <string name="f_pnc_visit_title">PNC Day %1$d</string>
+    <string name="f_hbnc_visit_title">HBNC Day %1$d</string>
+    <string name="f_risk_reasons">High risk factors</string>
 </resources>
