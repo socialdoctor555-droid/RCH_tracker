@@ -2,7 +2,9 @@ package org.rch.register.ui.lock
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
@@ -30,6 +32,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -43,6 +47,9 @@ import org.rch.register.security.PinManager
 import org.rch.register.security.RECOVERY_QUESTION_RES
 import org.rch.register.ui.cupertino.*
 
+private const val BIOMETRIC_MAX_ATTEMPTS = 3
+private const val BIOMETRIC_AUTHENTICATORS = BIOMETRIC_STRONG or BIOMETRIC_WEAK
+
 private enum class LockStage { UNLOCK, CREATE, CONFIRM, RECOVERY }
 
 @Composable
@@ -55,8 +62,14 @@ fun LockScreen(
     onUnlocked: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val colors = Pink.colors
     val pinState by manager.state.collectAsStateWithLifecycle()
+
+    val biometricAvailable = remember(context, activity) {
+        activity != null && BiometricManager.from(context)
+            .canAuthenticate(BIOMETRIC_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
+    }
 
     var stage by remember(forceSetup) {
         mutableStateOf(if (forceSetup || !manager.isSet) LockStage.CREATE else LockStage.UNLOCK)
@@ -68,10 +81,17 @@ fun LockScreen(
     }
     var pin by remember { mutableStateOf("") }
     var firstPin by remember { mutableStateOf<String?>(null) }
-    var biometric by remember { mutableStateOf(manager.biometricEnabled) }
+    var biometric by remember { mutableStateOf(manager.biometricEnabled && biometricAvailable) }
     var error by remember { mutableStateOf<String?>(null) }
     var infoBanner by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+
+    // Biometric-first unlock state: prefer biometric when enabled & available; fall back to PIN after 3 failed attempts.
+    val preferBiometric = stage == LockStage.UNLOCK && pinState.biometricEnabled && biometricAvailable
+    var biometricFailedCount by remember { mutableIntStateOf(0) }
+    var showPinFallback by remember(preferBiometric) { mutableStateOf(!preferBiometric) }
+    var autoPrompted by remember { mutableStateOf(false) }
+    var activePrompt by remember { mutableStateOf<BiometricPrompt?>(null) }
 
     // Recovery setup state (Step 3)
     var recoveryTab by remember { mutableStateOf(0) } // 0 = Recovery question, 1 = No forgot pin
@@ -86,7 +106,7 @@ fun LockScreen(
     var showForgotSheet by remember { mutableStateOf(false) }
     var showEraseConfirm by remember { mutableStateOf(false) }
 
-    // Live lockout countdown timer (seconds remaining after 4 wrong tries)
+    // Live lockout countdown timer (seconds remaining after 4 wrong PIN tries)
     var lockedSeconds by remember { mutableStateOf(manager.secondsLocked()) }
     LaunchedEffect(lockedSeconds, stage) {
         if (stage == LockStage.UNLOCK && lockedSeconds > 0L) {
@@ -103,7 +123,17 @@ fun LockScreen(
     val mismatch = stringResource(R.string.pin_mismatch)
     val title = stringResource(R.string.app_short_name)
     val usePin = stringResource(R.string.pin_enter)
+    val biometricPromptSub = stringResource(R.string.biometric_prompt_sub)
+    val biometricFailedMaxText = stringResource(R.string.biometric_failed_max)
+    val biometricLockedText = stringResource(R.string.biometric_locked_fallback)
     val resetBannerText = stringResource(R.string.pin_forgot_reset_banner)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activePrompt?.cancelAuthentication()
+            activePrompt = null
+        }
+    }
 
     if (onCancel != null) {
         BackHandler {
@@ -125,13 +155,90 @@ fun LockScreen(
 
     fun showBiometric() {
         val host = activity ?: return
-        val callback = object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onUnlocked()
+        if (!biometricAvailable || biometricFailedCount >= BIOMETRIC_MAX_ATTEMPTS) {
+            showPinFallback = true
+            return
         }
-        BiometricPrompt(host, ContextCompat.getMainExecutor(host), callback).authenticate(
-            BiometricPrompt.PromptInfo.Builder().setTitle(title).setNegativeButtonText(usePin)
-                .setAllowedAuthenticators(BIOMETRIC_STRONG).build(),
-        )
+        activePrompt?.cancelAuthentication()
+        lateinit var promptInstance: BiometricPrompt
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                activePrompt = null
+                biometricFailedCount = 0
+                error = null
+                onUnlocked()
+            }
+
+            override fun onAuthenticationFailed() {
+                biometricFailedCount += 1
+                if (biometricFailedCount >= BIOMETRIC_MAX_ATTEMPTS) {
+                    promptInstance.cancelAuthentication()
+                    activePrompt = null
+                    showPinFallback = true
+                    error = biometricFailedMaxText
+                } else {
+                    val left = BIOMETRIC_MAX_ATTEMPTS - biometricFailedCount
+                    error = if (left == 1) {
+                        context.getString(R.string.biometric_failed_last)
+                    } else {
+                        context.getString(R.string.biometric_failed_attempts, left)
+                    }
+                }
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                activePrompt = null
+                when (errorCode) {
+                    BiometricPrompt.ERROR_NEGATIVE_BUTTON -> {
+                        showPinFallback = true
+                    }
+                    BiometricPrompt.ERROR_LOCKOUT,
+                    BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> {
+                        biometricFailedCount = BIOMETRIC_MAX_ATTEMPTS
+                        showPinFallback = true
+                        error = biometricLockedText
+                    }
+                    BiometricPrompt.ERROR_USER_CANCELED,
+                    BiometricPrompt.ERROR_CANCELED -> {
+                        if (biometricFailedCount >= BIOMETRIC_MAX_ATTEMPTS) {
+                            showPinFallback = true
+                            error = biometricFailedMaxText
+                        }
+                    }
+                    else -> {
+                        showPinFallback = true
+                    }
+                }
+            }
+        }
+        promptInstance = BiometricPrompt(host, ContextCompat.getMainExecutor(host), callback)
+        activePrompt = promptInstance
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title)
+            .setSubtitle(biometricPromptSub)
+            .setNegativeButtonText(usePin)
+            .setConfirmationRequired(false)
+            .setAllowedAuthenticators(BIOMETRIC_AUTHENTICATORS)
+            .build()
+        promptInstance.authenticate(info)
+    }
+
+    // Automatically launch biometric prompt first whenever biometric unlock is enabled and available.
+    LaunchedEffect(preferBiometric, showPinFallback, autoPrompted) {
+        if (preferBiometric && !showPinFallback && !autoPrompted) {
+            var waitedMs = 0
+            while (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && waitedMs < 1500) {
+                delay(50L)
+                waitedMs += 50
+            }
+            delay(120L)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                !showPinFallback && biometricFailedCount < BIOMETRIC_MAX_ATTEMPTS
+            ) {
+                autoPrompted = true
+                showBiometric()
+            }
+        }
     }
 
     fun triggerShake() {
@@ -310,6 +417,68 @@ fun LockScreen(
         return
     }
 
+    // Clean Biometric-first view shown when opening the app with biometrics enabled & available,
+    // before switching to PIN (after 3 failed biometric attempts or manual "Enter PIN").
+    if (preferBiometric && !showPinFallback) {
+        Column(
+            Modifier.widthIn(max = 340.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            val logoShape = RoundedCornerShape(20.dp)
+            Image(
+                painter = painterResource(R.drawable.ic_app_logo),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(80.dp)
+                    .shadow(6.dp, logoShape, ambientColor = colors.accent.copy(alpha = 0.25f), spotColor = colors.accent.copy(alpha = 0.25f))
+                    .clip(logoShape)
+                    .border(0.5.dp, colors.hairline, logoShape),
+            )
+            PinkText(title, style = PinkType.largeTitle)
+            PinkText(
+                stringResource(R.string.app_full_name),
+                style = PinkType.footnote,
+                color = colors.accentDeep,
+                textAlign = TextAlign.Center,
+            )
+            PinkText(
+                stringResource(R.string.biometric_tap_hint),
+                style = PinkType.body,
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+            Box(Modifier.heightIn(min = 28.dp), Alignment.Center) {
+                error?.let {
+                    PinkText(
+                        it,
+                        style = PinkType.footnote,
+                        color = colors.highRisk.ink,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            CupertinoButton(
+                text = stringResource(R.string.biometric_use),
+                onClick = ::showBiometric,
+                modifier = Modifier.fillMaxWidth(),
+                kind = ButtonKind.PRIMARY,
+                icon = R.drawable.ic_lock,
+            )
+            CupertinoButton(
+                text = stringResource(R.string.pin_enter),
+                onClick = {
+                    activePrompt?.cancelAuthentication()
+                    activePrompt = null
+                    showPinFallback = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+                kind = ButtonKind.SOFT,
+            )
+        }
+        return
+    }
+
     val prompt = when (stage) {
         LockStage.UNLOCK -> stringResource(R.string.pin_enter)
         LockStage.CREATE -> stringResource(R.string.pin_create)
@@ -393,7 +562,7 @@ fun LockScreen(
                 }
             }
 
-            if (stage == LockStage.CREATE) {
+            if (stage == LockStage.CREATE && biometricAvailable) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -407,6 +576,10 @@ fun LockScreen(
 
     val keypad: @Composable (Dp) -> Unit = { size ->
         val keypadDisabled = busy || (stage == LockStage.UNLOCK && lockedSeconds > 0L)
+        val canRetryBiometric = stage == LockStage.UNLOCK &&
+            pinState.biometricEnabled &&
+            biometricAvailable &&
+            biometricFailedCount < BIOMETRIC_MAX_ATTEMPTS
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -426,7 +599,7 @@ fun LockScreen(
                 }
             }
 
-            if (stage == LockStage.UNLOCK && pinState.biometricEnabled && activity != null) {
+            if (canRetryBiometric) {
                 CupertinoButton(
                     stringResource(R.string.biometric_use),
                     ::showBiometric,
@@ -437,7 +610,6 @@ fun LockScreen(
 
             if (stage == LockStage.UNLOCK) {
                 if (pinState.hasRecovery) {
-                    // Condition 6: forgot pin option in small letters
                     Box(
                         Modifier.pressScaleClickable(shape = CircleShape) { showForgotSheet = true }
                             .padding(horizontal = 14.dp, vertical = 6.dp),

@@ -13,6 +13,15 @@
     <string name="pin_forgot_small">forgot pin</string>
     <string name="biometric_enable">Allow fingerprint / face unlock</string>
     <string name="biometric_use">Use biometrics</string>
+    <string name="biometric_prompt_sub">Unlock with fingerprint or face</string>
+    <string name="biometric_tap_hint">Use fingerprint or face to unlock</string>
+    <string name="biometric_failed_attempts">Biometric not recognized · %1$d attempts left</string>
+    <string name="biometric_failed_last">Biometric not recognized · 1 attempt left</string>
+    <string name="biometric_failed_max">Biometric failed 3 times. Enter PIN.</string>
+    <string name="biometric_locked_fallback">Biometric unavailable. Enter PIN.</string>
+    <string name="biometric_settings_on_sub">Biometric is asked first (falls back to PIN after 3 failed tries)</string>
+    <string name="biometric_settings_off_sub">Ask for fingerprint or face unlock before PIN</string>
+    <string name="biometric_settings_unavailable">No fingerprint or face unlock enrolled on this device</string>
     <string name="unlocked_message">Unlocked. Encrypted database is ready.</string>
     <string name="db_error">The database could not be opened. Do not uninstall the app.</string>
 

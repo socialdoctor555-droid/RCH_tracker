@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -135,6 +138,10 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
     val colors = Pink.colors
     val context = LocalContext.current
     val activity = remember(context) { context.findFragmentActivity() }
+    val biometricAvailable = remember(context) {
+        BiometricManager.from(context)
+            .canAuthenticate(BIOMETRIC_STRONG or BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+    }
 
     // Only the chosen file is saved across a re-lock, never the password.
     var target by rememberSaveable { mutableStateOf<String?>(null) }
@@ -143,7 +150,6 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
     var autoStatusMsg by remember { mutableStateOf<String?>(null) }
     var autoStatusError by remember { mutableStateOf(false) }
     var showPinSetup by rememberSaveable { mutableStateOf(false) }
-    var infoModal by rememberSaveable { mutableStateOf<String?>(null) }
     var showRecoveryEdit by rememberSaveable { mutableStateOf(false) }
     var showRemovePinConfirm by remember { mutableStateOf(false) }
     val settingsScope = rememberCoroutineScope()
@@ -265,12 +271,19 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
                 row {
                     GroupedRow(
                         title = stringResource(R.string.biometric_enable),
+                        subtitle = stringResource(
+                            when {
+                                !biometricAvailable -> R.string.biometric_settings_unavailable
+                                pinState.biometricEnabled -> R.string.biometric_settings_on_sub
+                                else -> R.string.biometric_settings_off_sub
+                            },
+                        ),
                         showChevron = false,
                         trailing = {
                             CupertinoSwitch(
-                                checked = pinState.biometricEnabled,
-                                enabled = !busy,
-                                onCheckedChange = { container.pin.setBiometricEnabled(it) },
+                                checked = pinState.biometricEnabled && biometricAvailable,
+                                enabled = !busy && (biometricAvailable || pinState.biometricEnabled),
+                                onCheckedChange = { container.pin.setBiometricEnabled(it && biometricAvailable) },
                             )
                         },
                     )
@@ -504,34 +517,6 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
             }
         }
 
-        InsetGroupedSection(header = stringResource(R.string.settings_help_header)) {
-            row(58.dp) {
-                GroupedRow(
-                    title = stringResource(R.string.settings_open_guide),
-                    subtitle = stringResource(R.string.settings_open_guide_sub),
-                    icon = R.drawable.ic_guide,
-                    iconTone = colors.hbnc,
-                    onClick = { infoModal = "guide" },
-                )
-            }
-            row(58.dp) {
-                GroupedRow(
-                    title = stringResource(R.string.settings_open_disclaimer),
-                    icon = R.drawable.ic_warning,
-                    iconTone = colors.highRisk,
-                    onClick = { infoModal = "disclaimer" },
-                )
-            }
-            row(58.dp) {
-                GroupedRow(
-                    title = stringResource(R.string.settings_open_credits),
-                    icon = R.drawable.ic_emblem,
-                    iconTone = colors.pnc,
-                    onClick = { infoModal = "credits" },
-                )
-            }
-        }
-
         if (busy) Box(Modifier.fillMaxWidth(), Alignment.Center) { CupertinoSpinner() }
         if (done) PinkText(stringResource(R.string.done), style = PinkType.headline, color = colors.noRisk.ink)
         autoStatusMsg?.let { msg ->
@@ -542,11 +527,6 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
             )
         }
         if (failed) PinkText(stringResource(R.string.failed), style = PinkType.footnote, color = colors.highRisk.ink)
-    }
-
-    // Guide, Disclaimer, or Credits modal opened from Settings
-    infoModal?.let { mode ->
-        InfoModalDialog(mode = mode, onDismiss = { infoModal = null })
     }
 
     // Full-screen PIN setup / change dialog
