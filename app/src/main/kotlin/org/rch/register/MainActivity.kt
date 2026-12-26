@@ -57,7 +57,7 @@ class MainActivity : FragmentActivity() {
                     val holder = rememberSaveableStateHolder()
                     if (!app.unlocked) {
                         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(24.dp), Alignment.Center) {
-                            LockScreen(this@MainActivity, app.pin) { app.unlocked = true }
+                            LockScreen(this@MainActivity, app.pin) { app.unlocked = true; app.unlockSession++ }
                         }
                     } else {
                         var opened by remember { mutableStateOf<Boolean?>(null) }
@@ -67,7 +67,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                         when (opened) {
-                            true -> holder.SaveableStateProvider("main") { MainScreen(app.container) }
+                            true -> holder.SaveableStateProvider("main") { MainScreen(app.container, app.unlockSession) }
                             false -> Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Alignment.Center) {
                                 PinkText(stringResource(R.string.db_error), textAlign = TextAlign.Center)
                             }

@@ -228,6 +228,10 @@ class BackupViewModel(private val container: AppContainer) : BaseViewModel() {
     }
     fun exportCsv(target: Uri, onDone: () -> Unit) =
         action(onDone) { withContext(Dispatchers.IO) { container.csv.export(target) } }
+    fun runAutoBackup(onResult: (Boolean) -> Unit) = action {
+        val ok = container.autoBackup.runBackupNow(postAlertNotification = true)
+        onResult(ok)
+    }
 
     private fun secret(password: CharArray, onDone: () -> Unit, block: () -> Unit) = action(onDone) {
         try { withContext(Dispatchers.IO) { block() } } finally { password.fill('\u0000') }

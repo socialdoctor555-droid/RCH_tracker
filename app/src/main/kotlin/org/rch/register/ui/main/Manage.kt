@@ -1,8 +1,13 @@
 package org.rch.register.ui.main
 
+import android.Manifest
+import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -11,17 +16,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R
+import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.AreaEntity
 import org.rch.register.di.AppContainer
 import org.rch.register.ui.cupertino.*
@@ -104,13 +110,60 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
     val model: BackupViewModel = viewModel(factory = ViewModels.backup(container))
     val busy by model.busy.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
+    val autoState by container.autoBackup.state.collectAsStateWithLifecycle()
     val themeStore = LocalThemeStore.current
     val colors = Pink.colors
     // Only the chosen file is saved across a re-lock, never the password.
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     var restoring by rememberSaveable { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
-    fun reset() { done = false; model.clearError() }
+    var autoStatusMsg by remember { mutableStateOf<String?>(null) }
+    var autoStatusError by remember { mutableStateOf(false) }
+    var showAutoSetup by rememberSaveable { mutableStateOf(false) }
+    var showChangePassword by rememberSaveable { mutableStateOf(false) }
+    var pendingFolderUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickingForSetup by rememberSaveable { mutableStateOf(false) }
+    var notifAllowed by remember { mutableStateOf(container.autoBackup.hasNotificationPermission()) }
+
+    val updatedText = stringResource(R.string.auto_backup_done_msg)
+    val folderUpdatedText = stringResource(R.string.auto_backup_folder_updated)
+    val passwordUpdatedText = stringResource(R.string.auto_backup_password_updated)
+    val failedText = stringResource(R.string.auto_backup_failed_short)
+
+    fun reset() {
+        done = false
+        autoStatusMsg = null
+        autoStatusError = false
+        model.clearError()
+    }
+
+    val requestNotifPermission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        notifAllowed = granted || container.autoBackup.hasNotificationPermission()
+        if (notifAllowed && autoState.enabled && autoState.notificationsEnabled) {
+            container.autoBackup.postStatusNotification()
+        }
+    }
+
+    fun ensureNotifPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !container.autoBackup.hasNotificationPermission()) {
+            requestNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            notifAllowed = true
+        }
+    }
+
+    val pickFolder = rememberLauncherForActivityResult(OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            if (pickingForSetup) {
+                pendingFolderUri = uri.toString()
+            } else {
+                container.autoBackup.updateFolder(uri)
+                autoStatusError = false
+                autoStatusMsg = folderUpdatedText
+            }
+        }
+        pickingForSetup = false
+    }
 
     val create = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) {
         if (it != null) { restoring = false; target = it.toString() }
@@ -144,6 +197,146 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
                     selected = themeStore.palette,
                     onSelect = { themeStore.palette = it },
                 )
+            }
+        }
+
+        InsetGroupedSection(header = stringResource(R.string.auto_backup_header)) {
+            row(58.dp) {
+                GroupedRow(
+                    title = stringResource(R.string.auto_backup_toggle_title),
+                    subtitle = stringResource(R.string.auto_backup_toggle_sub),
+                    icon = R.drawable.ic_lock,
+                    showChevron = false,
+                    trailing = {
+                        CupertinoSwitch(
+                            checked = autoState.enabled && autoState.isConfigured,
+                            enabled = !busy,
+                            onCheckedChange = { wantOn ->
+                                reset()
+                                if (wantOn) {
+                                    if (autoState.isConfigured) {
+                                        container.autoBackup.setEnabled(true)
+                                        ensureNotifPermission()
+                                    } else {
+                                        pendingFolderUri = autoState.folderUri
+                                        showAutoSetup = true
+                                    }
+                                } else {
+                                    container.autoBackup.setEnabled(false)
+                                }
+                            },
+                        )
+                    },
+                )
+            }
+            if (autoState.isConfigured) {
+                row {
+                    val nowMs = System.currentTimeMillis()
+                    val lastLine = if (autoState.lastBackupAt > 0L) {
+                        stringResource(
+                            R.string.auto_backup_status_last,
+                            AutoBackupManager.formatTimestamp(autoState.lastBackupAt),
+                            AutoBackupManager.formatTimeRemaining(autoState.remainingMs(nowMs)),
+                        )
+                    } else {
+                        stringResource(R.string.auto_backup_status_never)
+                    }
+                    val detailLines = buildList {
+                        add(stringResource(R.string.auto_backup_status_folder, autoState.folderLabel))
+                        add(lastLine)
+                        if (autoState.lastBackupFile.isNotBlank()) {
+                            add(stringResource(R.string.auto_backup_status_file, autoState.lastBackupFile))
+                        }
+                    }.joinToString("\n")
+                    GroupedRow(
+                        title = stringResource(
+                            if (autoState.lastError) R.string.auto_backup_status_error_title
+                            else R.string.auto_backup_status_ok_title,
+                        ),
+                        subtitle = detailLines,
+                        showChevron = false,
+                        trailing = {
+                            if (autoState.lastError) {
+                                Pill(stringResource(R.string.auto_backup_pill_error), colors.highRisk)
+                            } else {
+                                Pill(
+                                    stringResource(
+                                        R.string.auto_backup_pill_copies,
+                                        autoState.keptCopies.coerceAtLeast(if (autoState.lastBackupAt > 0L) 1 else 0),
+                                    ),
+                                    colors.noRisk,
+                                )
+                            }
+                        },
+                    )
+                }
+                row {
+                    val notifSub = if (autoState.notificationsEnabled && !notifAllowed) {
+                        stringResource(R.string.auto_backup_notif_perm_needed)
+                    } else {
+                        stringResource(R.string.auto_backup_notif_toggle_sub)
+                    }
+                    GroupedRow(
+                        title = stringResource(R.string.auto_backup_notif_toggle_title),
+                        subtitle = notifSub,
+                        showChevron = false,
+                        onClick = if (autoState.notificationsEnabled && !notifAllowed) {
+                            { ensureNotifPermission() }
+                        } else null,
+                        trailing = {
+                            CupertinoSwitch(
+                                checked = autoState.notificationsEnabled,
+                                enabled = !busy,
+                                onCheckedChange = { on ->
+                                    container.autoBackup.setNotificationsEnabled(on)
+                                    if (on) ensureNotifPermission()
+                                },
+                            )
+                        },
+                    )
+                }
+                row {
+                    Box(Modifier.padding(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CupertinoButton(
+                                text = stringResource(R.string.auto_backup_now),
+                                onClick = {
+                                    reset()
+                                    model.runAutoBackup { ok ->
+                                        autoStatusError = !ok
+                                        autoStatusMsg = if (ok) updatedText else failedText
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                kind = ButtonKind.PRIMARY,
+                                enabled = !busy,
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CupertinoButton(
+                                    text = stringResource(R.string.auto_backup_change_folder),
+                                    onClick = {
+                                        reset()
+                                        pickingForSetup = false
+                                        pickFolder.launch(null)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    kind = ButtonKind.SOFT,
+                                    enabled = !busy,
+                                )
+                                CupertinoButton(
+                                    text = stringResource(R.string.auto_backup_change_password),
+                                    onClick = {
+                                        reset()
+                                        showChangePassword = true
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    kind = ButtonKind.SOFT,
+                                    enabled = !busy,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -183,7 +376,135 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
 
         if (busy) Box(Modifier.fillMaxWidth(), Alignment.Center) { CupertinoSpinner() }
         if (done) PinkText(stringResource(R.string.done), style = PinkType.headline, color = colors.noRisk.ink)
+        autoStatusMsg?.let { msg ->
+            PinkText(
+                msg,
+                style = if (autoStatusError) PinkType.footnote else PinkType.headline,
+                color = if (autoStatusError) colors.highRisk.ink else colors.noRisk.ink,
+            )
+        }
         if (failed) PinkText(stringResource(R.string.failed), style = PinkType.footnote, color = colors.highRisk.ink)
+    }
+
+    // Auto-backup first-time setup sheet
+    if (showAutoSetup) {
+        var setupPass by remember { mutableStateOf("") }
+        var setupAgain by remember { mutableStateOf("") }
+        fun closeSetup() {
+            showAutoSetup = false
+            setupPass = ""
+            setupAgain = ""
+        }
+        val chosenUri = pendingFolderUri?.toUri()
+        val folderDisplay = remember(chosenUri) {
+            chosenUri?.let { container.autoBackup.extractFolderLabel(it) }
+        }
+        CupertinoSheet(
+            visible = true,
+            onDismiss = ::closeSetup,
+            title = stringResource(R.string.auto_backup_setup_title),
+        ) {
+            PinkText(
+                stringResource(R.string.auto_backup_setup_hint),
+                style = PinkType.footnote,
+                color = colors.textSecondary,
+            )
+            CupertinoButton(
+                text = folderDisplay?.let { stringResource(R.string.auto_backup_folder_picked, it) }
+                    ?: stringResource(R.string.auto_backup_pick_folder),
+                onClick = {
+                    pickingForSetup = true
+                    pickFolder.launch(null)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                kind = ButtonKind.SOFT,
+            )
+            CupertinoTextField(
+                value = setupPass,
+                onValueChange = { setupPass = it },
+                label = stringResource(R.string.password),
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            CupertinoTextField(
+                value = setupAgain,
+                onValueChange = { setupAgain = it },
+                label = stringResource(R.string.password_again),
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            PinkText(
+                stringResource(R.string.auto_backup_password_tip),
+                style = PinkType.caption,
+                color = colors.textSecondary,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CupertinoButton(stringResource(R.string.action_cancel), ::closeSetup, Modifier.weight(1f), ButtonKind.SOFT)
+                CupertinoButton(
+                    text = stringResource(R.string.auto_backup_enable_btn),
+                    onClick = {
+                        val uri = chosenUri ?: return@CupertinoButton
+                        container.autoBackup.configure(uri, setupPass.toCharArray(), notificationsEnabled = true)
+                        closeSetup()
+                        ensureNotifPermission()
+                        model.runAutoBackup { ok ->
+                            autoStatusError = !ok
+                            autoStatusMsg = if (ok) updatedText else failedText
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    kind = ButtonKind.PRIMARY,
+                    enabled = chosenUri != null && setupPass.length >= 8 && setupPass == setupAgain,
+                )
+            }
+        }
+    }
+
+    // Change auto-backup password sheet
+    if (showChangePassword) {
+        var newPass by remember { mutableStateOf("") }
+        var newAgain by remember { mutableStateOf("") }
+        fun closePass() {
+            showChangePassword = false
+            newPass = ""
+            newAgain = ""
+        }
+        CupertinoSheet(
+            visible = true,
+            onDismiss = ::closePass,
+            title = stringResource(R.string.auto_backup_change_password),
+        ) {
+            PinkText(
+                stringResource(R.string.auto_backup_password_tip),
+                style = PinkType.footnote,
+                color = colors.textSecondary,
+            )
+            CupertinoTextField(
+                value = newPass,
+                onValueChange = { newPass = it },
+                label = stringResource(R.string.password),
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            CupertinoTextField(
+                value = newAgain,
+                onValueChange = { newAgain = it },
+                label = stringResource(R.string.password_again),
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CupertinoButton(stringResource(R.string.action_cancel), ::closePass, Modifier.weight(1f), ButtonKind.SOFT)
+                CupertinoButton(
+                    text = stringResource(R.string.action_save),
+                    onClick = {
+                        container.autoBackup.updatePassword(newPass.toCharArray())
+                        closePass()
+                        autoStatusError = false
+                        autoStatusMsg = passwordUpdatedText
+                    },
+                    modifier = Modifier.weight(1f),
+                    kind = ButtonKind.PRIMARY,
+                    enabled = newPass.length >= 8 && newPass == newAgain,
+                )
+            }
+        }
     }
 
     val file = target ?: return

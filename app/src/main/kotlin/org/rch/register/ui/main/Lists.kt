@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R
+import org.rch.register.data.backup.AutoBackupManager
+import org.rch.register.data.backup.AutoBackupState
 import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.db.displayPhotoPath
 import org.rch.register.data.repository.Kpi
@@ -92,6 +94,9 @@ fun Dashboard(
     onExtra: (String) -> Unit,
     onWoman: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    autoBackupState: AutoBackupState = AutoBackupState(),
+    showBackupBanner: Boolean = false,
+    onDismissBackupBanner: () -> Unit = {},
 ) {
     val model: DashboardViewModel = viewModel(factory = ViewModels.dashboard(container))
     val query by model.query.collectAsStateWithLifecycle()
@@ -163,6 +168,15 @@ fun Dashboard(
                 if (results.isEmpty()) item(key = "no-results") { EmptyNote(stringResource(R.string.search_no_match)) }
                 else womanRows(container, results, areaNames, onWoman)
             } else {
+                if (showBackupBanner) {
+                    item(key = "auto-backup-banner") {
+                        AutoBackupBanner(
+                            state = autoBackupState,
+                            onOpenSettings = onSettings,
+                            onDismiss = onDismissBackupBanner,
+                        )
+                    }
+                }
                 item(key = "kpis") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Kpi.entries.chunked(columns).forEach { group ->
@@ -234,6 +248,70 @@ fun Dashboard(
                 onExtra(filter)
             },
         )
+    }
+}
+
+@Composable
+private fun AutoBackupBanner(
+    state: AutoBackupState,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = Pink.colors
+    val shape = RoundedCornerShape(18.dp)
+    val nowMs = System.currentTimeMillis()
+    val tone = if (state.lastError) c.highRisk else c.noRisk
+    val icon = if (state.lastError) R.drawable.ic_warning else R.drawable.ic_check
+    val title = when {
+        state.lastError -> stringResource(R.string.auto_backup_banner_error_title)
+        state.lastBackupAt > 0L -> stringResource(
+            R.string.auto_backup_banner_title,
+            AutoBackupManager.formatTimeAgo(state.elapsedMs(nowMs)),
+        )
+        else -> stringResource(R.string.auto_backup_banner_ready_title)
+    }
+    val subtitle = when {
+        state.lastError -> stringResource(R.string.auto_backup_banner_error_sub)
+        state.lastBackupAt > 0L -> stringResource(
+            R.string.auto_backup_banner_sub,
+            AutoBackupManager.formatTimeRemaining(state.remainingMs(nowMs)),
+            state.keptCopies.coerceAtLeast(1),
+            state.folderLabel,
+        )
+        else -> stringResource(R.string.auto_backup_banner_ready_sub, state.folderLabel)
+    }
+
+    Row(
+        Modifier.fillMaxWidth()
+            .pressScaleClickable(pressedScale = 0.985f, shape = shape, onClick = onOpenSettings)
+            .background(c.surface)
+            .border(
+                width = if (state.lastError) 1.dp else 0.5.dp,
+                color = if (state.lastError) c.highRisk.ink.copy(alpha = 0.45f)
+                else if (c.isDark) c.hairline else tone.ink.copy(alpha = 0.22f),
+                shape = shape,
+            )
+            .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        IconBadge(icon, tone, size = 34.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            PinkText(title, style = PinkType.subhead, color = if (state.lastError) c.highRisk.ink else c.textPrimary)
+            PinkText(
+                subtitle,
+                style = PinkType.caption.copy(fontFeatureSettings = "tnum"),
+                color = c.textSecondary,
+                maxLines = 2,
+            )
+        }
+        val dismissLabel = stringResource(R.string.auto_backup_banner_dismiss)
+        Box(
+            Modifier.size(34.dp).pressScaleClickable(onClickLabel = dismissLabel, shape = CircleShape, onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            PinkIcon(R.drawable.ic_clear, dismissLabel, tint = c.textTertiary, size = 18.dp)
+        }
     }
 }
 

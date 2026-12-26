@@ -1,6 +1,7 @@
 package org.rch.register.di
 
 import android.content.Context
+import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.backup.BackupManager
 import org.rch.register.data.backup.CsvExporter
 import org.rch.register.data.db.DatabaseProvider
@@ -20,5 +21,6 @@ class AppContainer(context: Context) {
     val database by lazy { DatabaseProvider.open(app, crypto) }
     val repository by lazy { RegisterRepository(database, rules, crypto, photos) }
     val backup by lazy { BackupManager(app, database, crypto, photos) }
+    val autoBackup by lazy { AutoBackupManager(app, backup, crypto) }
     val csv by lazy { CsvExporter(app, database, rules) }
 }
