@@ -32,6 +32,7 @@ class RchApplication : Application() {
         File(filesDir, "private_docs").deleteRecursively()
         cacheDir.listFiles()?.filter { it.name.startsWith("capture_") }?.forEach { it.delete() }
         getSharedPreferences("lock", MODE_PRIVATE).edit().clear().commit()
+        getSharedPreferences("onboarding", MODE_PRIVATE).edit().clear().commit()
         _container = AppContainer(this)
     }
 }

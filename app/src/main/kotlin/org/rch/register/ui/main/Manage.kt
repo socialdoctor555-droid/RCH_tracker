@@ -143,6 +143,7 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
     var autoStatusMsg by remember { mutableStateOf<String?>(null) }
     var autoStatusError by remember { mutableStateOf(false) }
     var showPinSetup by rememberSaveable { mutableStateOf(false) }
+    var infoModal by rememberSaveable { mutableStateOf<String?>(null) }
     var showRecoveryEdit by rememberSaveable { mutableStateOf(false) }
     var showRemovePinConfirm by remember { mutableStateOf(false) }
     val settingsScope = rememberCoroutineScope()
@@ -503,6 +504,34 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
             }
         }
 
+        InsetGroupedSection(header = stringResource(R.string.settings_help_header)) {
+            row(58.dp) {
+                GroupedRow(
+                    title = stringResource(R.string.settings_open_guide),
+                    subtitle = stringResource(R.string.settings_open_guide_sub),
+                    icon = R.drawable.ic_guide,
+                    iconTone = colors.hbnc,
+                    onClick = { infoModal = "guide" },
+                )
+            }
+            row(58.dp) {
+                GroupedRow(
+                    title = stringResource(R.string.settings_open_disclaimer),
+                    icon = R.drawable.ic_warning,
+                    iconTone = colors.highRisk,
+                    onClick = { infoModal = "disclaimer" },
+                )
+            }
+            row(58.dp) {
+                GroupedRow(
+                    title = stringResource(R.string.settings_open_credits),
+                    icon = R.drawable.ic_emblem,
+                    iconTone = colors.pnc,
+                    onClick = { infoModal = "credits" },
+                )
+            }
+        }
+
         if (busy) Box(Modifier.fillMaxWidth(), Alignment.Center) { CupertinoSpinner() }
         if (done) PinkText(stringResource(R.string.done), style = PinkType.headline, color = colors.noRisk.ink)
         autoStatusMsg?.let { msg ->
@@ -513,6 +542,11 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
             )
         }
         if (failed) PinkText(stringResource(R.string.failed), style = PinkType.footnote, color = colors.highRisk.ink)
+    }
+
+    // Guide, Disclaimer, or Credits modal opened from Settings
+    infoModal?.let { mode ->
+        InfoModalDialog(mode = mode, onDismiss = { infoModal = null })
     }
 
     // Full-screen PIN setup / change dialog

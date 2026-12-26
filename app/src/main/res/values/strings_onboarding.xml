@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Step indicators & shared onboarding labels -->
+    <string name="ob_step_1">Step 1 of 3 · Mandatory</string>
+    <string name="ob_step_2">Step 2 of 3 · Mandatory</string>
+    <string name="ob_step_3">Step 3 of 3 · Optional</string>
+    <string name="ob_next">Next</string>
+    <string name="ob_skip">Skip</string>
+    <string name="ob_get_started">Get started</string>
+    <string name="ob_close">Close</string>
+    <string name="ob_scroll_hint">Scroll down to the bottom to enable the checkbox</string>
+
+    <!-- Step 1: Legal Disclaimer & Terms -->
+    <string name="ob_disc_title">Important Disclaimer &amp; Terms</string>
+    <string name="ob_disc_subtitle">Please read carefully and scroll to the end before accepting.</string>
+
+    <string name="ob_disc_h1">1. Independent &amp; Unofficial Application</string>
+    <string name="ob_disc_b1">ANM\'s Janani is NOT a clone, replica, or official version of the Government of India\'s Janani, RCH, or ANMOL applications. Neither the Ministry of Health and Family Welfare (MoHFW), the Government of India (GoI), nor any state health authority is involved in developing, endorsing, or maintaining this application, and no government officials were involved in its development.</string>
+
+    <string name="ob_disc_h2">2. Strict Confidentiality &amp; Zero Misuse</string>
+    <string name="ob_disc_b2">You strictly undertake NOT to disclose, share, publish, or leak any details of pregnant women, newborn babies, family members, medical reports, or identification documents to any third party, on social media, or on messaging platforms, and NOT to use any stored information for personal, commercial, or self-profit purposes.</string>
+
+    <string name="ob_disc_h3">3. Compliance with Indian Laws &amp; Legal Penalties</string>
+    <string name="ob_disc_b3">Anyone handling patient or identity records must strictly obey applicable Indian laws, including the Digital Personal Data Protection (DPDP) Act, 2023 and DPDP Rules, 2025, the Information Technology Act, 2000 (Sections 43A, 72, and 72A covering breach of confidentiality and unauthorized disclosure of sensitive personal health data), and the Aadhaar (Targeted Delivery of Financial and Other Subsidies, Benefits and Services) Act, 2016. Violating or overruling these laws — including unauthorized disclosure, improper collection without informed consent, or misuse of health or identity data — is punishable under Indian law with legal action, monetary penalties, and/or imprisonment. Obtain informed patient consent and any required departmental authorization before recording real beneficiary data.</string>
+
+    <string name="ob_disc_h4">4. Clinical &amp; Official Register Responsibility</string>
+    <string name="ob_disc_b4">This app is an independent, offline personal note-keeping and reminder aid only. Calculated dates (EDD, POG, ANC/PNC/HBNC windows, Td reminders) and high-risk indicators do not replace official MoHFW/NHM registers, clinical examination, or advice from a qualified Medical Officer or specialist. You remain solely responsible for verifying all entries against current state NHM guidelines.</string>
+
+    <string name="ob_disc_h5">5. Device Security, Backups &amp; No Warranty</string>
+    <string name="ob_disc_b5">All data stays strictly offline on this device. You are responsible for protecting your phone/tablet (such as enabling the PIN lock in Settings), safeguarding any exported CSV files or backups, and maintaining regular encrypted backups. This software is provided \"as is\" without warranty; the developers are not liable for data loss, device theft, clinical errors, or misuse.</string>
+
+    <string name="ob_disc_checkbox">I have read and understood the Disclaimer &amp; Terms above, and I accept full responsibility to comply with Indian data-protection and confidentiality laws.</string>
+
+    <!-- Step 2: Credits & Dedication -->
+    <string name="ob_cred_title">Credits &amp; Dedication</string>
+    <string name="ob_cred_subtitle">Scroll down and tick the box to acknowledge before continuing.</string>
+
+    <string name="ob_cred_h1">Inspiration &amp; AI Assistance</string>
+    <string name="ob_cred_b1">Inspired by Janani, and made possible with sincere thanks to Gemini AI for helping bring this project to life.</string>
+
+    <string name="ob_cred_h2">Dedication</string>
+    <string name="ob_cred_b2">This application and all guides related to this project are respectfully dedicated to ANM Subarna Madakami in gratitude for her immense dedication to maternal and newborn care.</string>
+
+    <string name="ob_cred_h3">Development</string>
+    <string name="ob_cred_b3">Developed and coded by socialdoctor555 in association with stoned420 on GitHub.</string>
+
+    <string name="ob_cred_checkbox">I acknowledge the credits and dedication above.</string>
+
+    <!-- Step 3: Simple Offline User Guide -->
+    <string name="ob_guide_title">How to Use ANM\'s Janani</string>
+    <string name="ob_guide_subtitle">Simple quick-start guide (you can reopen this anytime in Settings)</string>
+    <string name="ob_guide_offline_title">100% Offline &amp; Private</string>
+    <string name="ob_guide_offline_body">ANM\'s Janani is built for maintaining records of pregnant mothers and newborn children completely offline. No information is shared online, uploaded to any server, or sent to any third party. Your database and captured ID photos stay encrypted locally on this device.</string>
+
+    <string name="ob_guide_s1_title">1. Create Your Areas First</string>
+    <string name="ob_guide_s1_body">Open the left sidebar (tap ☰ on phones; always visible on landscape tablets) and tap \"Add / manage areas\". Add your villages, wards, or sub-centre areas once so every registered mother can be grouped cleanly by area.</string>
+
+    <string name="ob_guide_s2_title">2. Register a Pregnant Woman (+ Register PW)</string>
+    <string name="ob_guide_s2_body">Tap \"+ Register PW\" on the Dashboard. Capture an optional Patient photo and Aadhaar card front/back right at registration (if no patient photo is taken, the Aadhaar photo becomes the default avatar; otherwise it stays blank). Enter Area, Name, Husband/Guardian, Date of birth (age in years calculates automatically), Mobile, ABHA ID, Registration date, and LMP (EDD and POG preview live). Optional sections — Obstetric history, Baseline labs &amp; medical history, and High risk &amp; PMSMA — stay collapsed for faster entry; tap any section to expand if details are ready. Tap ✓ Save at the top-right — any missing required field highlights in dark red.</string>
+
+    <string name="ob_guide_s3_title">3. Dashboard, Search &amp; Extras</string>
+    <string name="ob_guide_s3_body">Use the Dashboard search bar to find any mother instantly by Name, Husband/Guardian, Mobile, or ABHA ID. Tap any of the 6 colour-coded KPI cards (Due for ANC, Missed ANC date, Due for delivery, High risk, PNC due/missed, HBNC due/missed) to view that list. Under EXTRAS, tap \"Total PW registered\" or \"Total delivered\" to see Monthly and Yearly counts and open the records for any period.</string>
+
+    <string name="ob_guide_s4_title">4. Patient Profile, High-Risk Reasons &amp; Photos</string>
+    <string name="ob_guide_s4_body">Tap any mother to open her record and switch between Profile &amp; ID, ANC Visits, and Delivery / PNC. High-risk (red sticker) mothers show exact clinical reasons directly in the header (such as low hemoglobin, underweight, abnormal BP, blood sugar, pulse, or obstetric/medical risk factors). Tap the patient\'s circular photo to capture or update it anytime, use Show/Hide for masked Aadhaar numbers, and tap attached card photos to zoom in and out (pinch, double-tap, or − / +).</string>
+
+    <string name="ob_guide_s5_title">5. Recording ANC Visits &amp; Td Vaccination</string>
+    <string name="ob_guide_s5_body">Open the ANC Visits tab and tap \"+ Add ANC visit\". Record visit date, weight, BP, pulse, Hb, blood sugar, urine tests, fetal examination, supplements, USG details, and Next visit date. Select Td dose and Td vaccination date when given — once 2 doses (or Td Booster) are completed, Td fields hide automatically on future visits. Tap ✓ Save at the top-right when finished.</string>
+
+    <string name="ob_guide_s6_title">6. Delivery, PNC &amp; HBNC Schedules</string>
+    <string name="ob_guide_s6_body">When a mother delivers, tap \"Record delivery\" and enter delivery date, place, mode, and newborn details (supports twins/multiples). The app automatically moves her to Delivered status and generates Mother PNC visits (Days 1, 3, 7, 14, 28, 42) and Newborn HBNC visits (Days 3, 7, 14, 21, 28, 42 for institutional delivery; plus Day 1 for home delivery, with Days 3 and 7 marked as Joint ANM/CHO). Tap any scheduled visit to mark it Done or Skipped. Use \"Change status\" for Abortion, Migrated out, or Closed cases.</string>
+
+    <string name="ob_guide_s7_title">7. Settings, Themes, PIN Lock &amp; Offline Backups</string>
+    <string name="ob_guide_s7_body">Tap the Settings icon on the Dashboard to customize Appearance (Light, Grey Black, Pitch Black, or System, plus 6 light colour palettes) and optional App Lock (4–6 digit PIN with auto-unlock, 4-try limit, biometrics, and recovery question). Turn on Automatic 72-hour backup once by choosing a dedicated internal storage folder (keeps 2 rolling encrypted copies, with a quick \"Backup now\" button on the Dashboard banner and notification bar alerts). Use manual encrypted backup (.rchbak) when switching phones, or Export CSV for monthly PHC reporting.</string>
+
+    <!-- Settings: Help & About section -->
+    <string name="settings_help_header">Guide &amp; About</string>
+    <string name="settings_open_guide">User guide &amp; instructions</string>
+    <string name="settings_open_guide_sub">How to register mothers, log visits, and manage backups</string>
+    <string name="settings_open_disclaimer">Disclaimer &amp; terms</string>
+    <string name="settings_open_credits">Credits &amp; dedication</string>
+</resources>

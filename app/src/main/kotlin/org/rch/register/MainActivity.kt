@@ -22,6 +22,8 @@ import kotlinx.coroutines.withContext
 import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.lock.LockScreen
 import org.rch.register.ui.main.MainScreen
+import org.rch.register.ui.main.OnboardingFlow
+import org.rch.register.ui.main.OnboardingStore
 
 private const val RELOCK_AFTER_MS = 60_000L
 
@@ -62,12 +64,15 @@ class MainActivity : FragmentActivity() {
                     enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
                 }
                 key(app.dataEpoch) {
+                    val onboardingStore = remember(app.dataEpoch) { OnboardingStore(applicationContext) }
                     val pinState by app.pin.state.collectAsStateWithLifecycle()
                     val needsLock = pinState.enabled && !app.unlocked
                     Box(Modifier.fillMaxSize().background(colors.canvas)) {
                         // Keeps the current screen and any pending file pick across a re-lock.
                         val holder = rememberSaveableStateHolder()
-                        if (needsLock) {
+                        if (!onboardingStore.completed) {
+                            OnboardingFlow(onFinished = { onboardingStore.markCompleted() })
+                        } else if (needsLock) {
                             Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(24.dp), Alignment.Center) {
                                 LockScreen(
                                     activity = this@MainActivity,
