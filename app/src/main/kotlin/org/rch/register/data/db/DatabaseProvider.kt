@@ -46,7 +46,6 @@ object DatabaseProvider {
                     super.onOpen(db)
                     db.execPragma("PRAGMA synchronous = NORMAL")
                     db.execPragma("PRAGMA cache_size = -3000")
-                    db.execPragma("PRAGMA temp_store = FILE")
                     db.execPragma("PRAGMA busy_timeout = 5000")
                 }
             })
