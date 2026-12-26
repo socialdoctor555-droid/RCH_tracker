@@ -92,7 +92,10 @@ class MainActivity : FragmentActivity() {
                             var opened by remember { mutableStateOf<Boolean?>(null) }
                             LaunchedEffect(Unit) {
                                 opened = withContext(Dispatchers.IO) {
-                                    runCatching { app.database.openHelper.writableDatabase }.isSuccess
+                                    runCatching {
+                                        app.database.openHelper.writableDatabase
+                                        app.container.repository.refreshToday()
+                                    }.isSuccess
                                 }
                             }
                             when (opened) {

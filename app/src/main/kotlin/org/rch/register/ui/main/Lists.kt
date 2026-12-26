@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -38,13 +40,11 @@ import org.rch.register.data.repository.PwSummary
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.PwStatus
 import org.rch.register.ui.cupertino.*
+import org.rch.register.ui.viewmodel.DashboardExtras
 import org.rch.register.ui.viewmodel.DashboardViewModel
 import org.rch.register.ui.viewmodel.PwListViewModel
 import org.rch.register.ui.viewmodel.ViewModels
 import java.time.LocalDate
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import org.rch.register.ui.viewmodel.DashboardExtras
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -107,13 +107,15 @@ fun Dashboard(
     val counts by model.counts.collectAsStateWithLifecycle()
     val extras by model.extras.collectAsStateWithLifecycle()
     val attention by model.attention.collectAsStateWithLifecycle()
+    val today by container.repository.today.collectAsStateWithLifecycle()
     var extrasSheet by rememberSaveable { mutableStateOf<String?>(null) }
     val areaNames = remember(areas) { areas.associate { it.id to displayName(it.name) } }
     val state = rememberLazyListState()
     val collapsed by remember {
         derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 90 }
     }
-    val date = remember { LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM")) }
+    val headerFmt = remember { DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()) }
+    val date = remember(today, headerFmt) { today.format(headerFmt) }
 
     val menuButton: @Composable () -> Unit = {
         if (showMenu) CircleIconButton(R.drawable.ic_menu, stringResource(R.string.menu), onMenu)
@@ -247,6 +249,7 @@ fun Dashboard(
         ExtrasBreakdownSheet(
             kind = kind,
             extras = extras,
+            today = today,
             onDismiss = { extrasSheet = null },
             onSelectFilter = { filter ->
                 extrasSheet = null
@@ -266,7 +269,7 @@ private fun AutoBackupBanner(
 ) {
     val c = Pink.colors
     val shape = RoundedCornerShape(18.dp)
-    val nowMs = System.currentTimeMillis()
+    val nowMs = remember(state.lastBackupAt, state.lastError) { System.currentTimeMillis() }
     val tone = if (state.lastError) c.highRisk else c.noRisk
     val icon = if (state.lastError) R.drawable.ic_warning else R.drawable.ic_check
     val title = when {
@@ -399,6 +402,7 @@ private fun ExtrasSection(
 private fun ExtrasBreakdownSheet(
     kind: String,
     extras: DashboardExtras,
+    today: LocalDate,
     onDismiss: () -> Unit,
     onSelectFilter: (String) -> Unit,
 ) {
@@ -407,8 +411,7 @@ private fun ExtrasBreakdownSheet(
     val tone = if (isReg) c.deliveryDue else c.noRisk
     var periodTab by rememberSaveable(kind) { mutableStateOf(0) }
     val monthFmt = remember { DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()) }
-    val now = remember { LocalDate.now() }
-    val currentMonthLabel = remember(now) { YearMonth.from(now).format(monthFmt) }
+    val currentMonthLabel = remember(today, monthFmt) { YearMonth.from(today).format(monthFmt) }
 
     val total = if (isReg) extras.totalRegistered else extras.totalDelivered
     val thisMonthCount = if (isReg) extras.registeredThisMonth else extras.deliveredThisMonth
@@ -427,7 +430,7 @@ private fun ExtrasBreakdownSheet(
         ) {
             Pill(stringResource(R.string.extras_pill_total, total), tone)
             Pill(stringResource(R.string.extras_pill_period, currentMonthLabel, thisMonthCount), c.ancDue)
-            Pill(stringResource(R.string.extras_pill_period, "${now.year}", thisYearCount), c.pnc)
+            Pill(stringResource(R.string.extras_pill_period, "${today.year}", thisYearCount), c.pnc)
         }
 
         CupertinoSegmentedControl(
@@ -551,21 +554,30 @@ private fun EmptyNote(text: String) {
     ) { PinkText(text, color = Pink.colors.textSecondary) }
 }
 
-/** Lazy rows that still look like one inset grouped section. */
+/** Virtualized rows with inset-grouped outer corners so large search results recycle cleanly. */
 private fun androidx.compose.foundation.lazy.LazyListScope.womanRows(
     container: AppContainer,
     women: List<PwSummary>,
     areaNames: Map<Long, String>,
     onWoman: (Long) -> Unit,
 ) {
-    item(key = "rows") {
-        // A single item keeps the parent's 12 dp spacing from splitting the group.
-        InsetGroupedSection {
-            women.forEach { item ->
-                row(68.dp) {
-                    WomanRow(container, item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
-                }
-            }
+    itemsIndexed(
+        items = women,
+        key = { _, item -> item.woman.id },
+        contentType = { _, _ -> "woman_row" },
+    ) { index, item ->
+        val top = if (index == 0) 22.dp else 0.dp
+        val bottom = if (index == women.lastIndex) 22.dp else 0.dp
+        val shape = RoundedCornerShape(top, top, bottom, bottom)
+        val c = Pink.colors
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(shape)
+                .background(c.surface)
+                .then(if (c.isDark) Modifier.border(0.5.dp, c.hairline, shape) else Modifier),
+        ) {
+            if (index > 0) Hairline(startInset = 68.dp)
+            WomanRow(container, item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
         }
     }
 }
@@ -634,8 +646,11 @@ fun FilteredList(
                     CupertinoSegmentedControl(filters, filter, { filter = it }, Modifier.padding(vertical = 12.dp))
                 }
                 if (shown.isEmpty()) item(key = "empty") { EmptyNote(stringResource(R.string.empty_list)) }
-                // Lazy: an area can hold hundreds of records.
-                itemsIndexed(shown, key = { _, item -> item.woman.id }) { index, item ->
+                itemsIndexed(
+                    items = shown,
+                    key = { _, item -> item.woman.id },
+                    contentType = { _, _ -> "woman_row" },
+                ) { index, item ->
                     val top = if (index == 0) 22.dp else 0.dp
                     val bottom = if (index == shown.lastIndex) 22.dp else 0.dp
                     Column(
@@ -715,7 +730,7 @@ private fun WomanRow(container: AppContainer, item: PwSummary, areaName: String,
                     try {
                         context.startActivity(
                             Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", woman.mobileNumber, null)))
-                    } catch (e: ActivityNotFoundException) {
+                    } catch (_: ActivityNotFoundException) {
                         // Tablets without a dialler have nothing to open.
                     }
                 }.background(colors.accentSoft),
