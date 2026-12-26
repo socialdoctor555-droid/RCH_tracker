@@ -39,7 +39,7 @@
     <string name="ob_cred_b1">Inspired by Janani, and made possible with sincere thanks to Gemini AI for helping bring this project to life.</string>
 
     <string name="ob_cred_h2">Dedication</string>
-    <string name="ob_cred_b2">This application and all guides related to this project are respectfully dedicated to ANM Subarna Madakami in gratitude for her immense dedication to maternal and newborn care.</string>
+    <string name="ob_cred_b2">This application and all guides related to this project are respectfully dedicated to ANM Subarna in gratitude for her immense dedication to maternal and newborn care.</string>
 
     <string name="ob_cred_h3">Development</string>
     <string name="ob_cred_b3">Developed and coded by socialdoctor555 in association with stoned420 on GitHub.</string>
@@ -83,5 +83,5 @@
     <string name="settings_open_disclaimer">Disclaimer &amp; terms</string>
     <string name="settings_open_disclaimer_sub">Legal notice, confidentiality &amp; unofficial app status</string>
     <string name="settings_open_credits">Credits &amp; dedication</string>
-    <string name="settings_open_credits_sub">Dedicated to ANM Subarna Madakami · Developer credits</string>
+    <string name="settings_open_credits_sub">Dedicated to ANM Subarna · Developer credits</string>
 </resources>
