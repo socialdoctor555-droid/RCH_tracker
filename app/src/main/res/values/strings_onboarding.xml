@@ -75,8 +75,13 @@
 
     <!-- Settings: Help & About section -->
     <string name="settings_help_header">Guide &amp; About</string>
+    <string name="ob_disc_view_subtitle">Independent offline utility · Legal &amp; privacy terms</string>
+    <string name="ob_cred_view_subtitle">Project dedication &amp; acknowledgements</string>
+    <string name="ob_guide_view_subtitle">Offline usage instructions for ANM\'s Janani</string>
     <string name="settings_open_guide">User guide &amp; instructions</string>
     <string name="settings_open_guide_sub">How to register mothers, log visits, and manage backups</string>
     <string name="settings_open_disclaimer">Disclaimer &amp; terms</string>
+    <string name="settings_open_disclaimer_sub">Legal notice, confidentiality &amp; unofficial app status</string>
     <string name="settings_open_credits">Credits &amp; dedication</string>
+    <string name="settings_open_credits_sub">Dedicated to ANM Subarna Madakami · Developer credits</string>
 </resources>

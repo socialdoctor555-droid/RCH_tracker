@@ -256,7 +256,7 @@ private fun DisclaimerStepCard(
             }
         }
         PinkText(
-            stringResource(R.string.ob_disc_subtitle),
+            stringResource(if (mandatory) R.string.ob_disc_subtitle else R.string.ob_disc_view_subtitle),
             style = PinkType.footnote,
             color = colors.textSecondary,
         )
@@ -374,7 +374,7 @@ private fun CreditsStepCard(
             }
         }
         PinkText(
-            stringResource(R.string.ob_cred_subtitle),
+            stringResource(if (mandatory) R.string.ob_cred_subtitle else R.string.ob_cred_view_subtitle),
             style = PinkType.footnote,
             color = colors.textSecondary,
         )
@@ -477,7 +477,7 @@ private fun GuideStepCard(
             }
         }
         PinkText(
-            stringResource(R.string.ob_guide_subtitle),
+            stringResource(if (canSkip) R.string.ob_guide_subtitle else R.string.ob_guide_view_subtitle),
             style = PinkType.footnote,
             color = colors.textSecondary,
         )
