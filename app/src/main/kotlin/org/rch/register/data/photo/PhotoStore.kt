@@ -16,9 +16,13 @@ import java.util.UUID
 class PhotoStore(private val context: Context, private val crypto: KeystoreCrypto) {
     val directory = File(context.filesDir, "private_docs").apply { mkdirs() }
 
-    /** In-memory only (cleared on process exit), capped at 8 MB for smooth list scrolling. */
-    private val thumbCache = object : LruCache<String, Bitmap>(8 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+    /** In-memory only (cleared on background/trimMemory and process exit), capped at 6 MB. */
+    private val thumbCache = object : LruCache<String, Bitmap>(6 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
+
+    fun trimMemory() {
+        thumbCache.evictAll()
     }
 
     fun newTempFile(): File = File.createTempFile("capture_", ".jpg", context.cacheDir)
@@ -27,7 +31,7 @@ class PhotoStore(private val context: Context, private val crypto: KeystoreCrypt
         val temp = newTempFile()
         try {
             checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
-                temp.outputStream().use { input.copyTo(it) }
+                temp.outputStream().use { input.copyTo(it, bufferSize = 16_384) }
             }
             return import(temp)
         } finally {
@@ -37,13 +41,21 @@ class PhotoStore(private val context: Context, private val crypto: KeystoreCrypt
 
     /** Takes ownership of [temp] and always deletes it. Returns the relative file name. */
     fun import(temp: File): String {
+        var source: Bitmap? = null
+        var fixed: Bitmap? = null
         try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(temp.path, bounds)
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            check(maxDim > 0) { "Not an image" }
             var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
-            val source = checkNotNull(BitmapFactory.decodeFile(temp.path,
-                BitmapFactory.Options().apply { inSampleSize = sample })) { "Not an image" }
+            while (maxDim / (sample * 2) >= 1280) sample *= 2
+            source = checkNotNull(
+                BitmapFactory.decodeFile(
+                    temp.path,
+                    BitmapFactory.Options().apply { inSampleSize = sample },
+                ),
+            ) { "Not an image" }
             val exif = ExifInterface(temp)
             val scale = minOf(1f, 1280f / maxOf(source.width, source.height))
             val matrix = Matrix().apply {
@@ -51,12 +63,22 @@ class PhotoStore(private val context: Context, private val crypto: KeystoreCrypt
                 if (exif.isFlipped) postScale(-1f, 1f)
                 postRotate(exif.rotationDegrees.toFloat())
             }
-            val fixed = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
-            val jpeg = ByteArrayOutputStream().also { fixed.compress(Bitmap.CompressFormat.JPEG, 78, it) }
+            fixed = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+            if (fixed !== source) {
+                source.recycle()
+                source = null
+            }
+            val jpegBytes = ByteArrayOutputStream(64 * 1024).also {
+                fixed.compress(Bitmap.CompressFormat.JPEG, 78, it)
+            }.toByteArray()
+            fixed.recycle()
+            fixed = null
             val name = "${UUID.randomUUID()}.enc"
-            write(name, jpeg.toByteArray())
+            write(name, jpegBytes)
             return name
         } finally {
+            if (fixed != null && !fixed.isRecycled) fixed.recycle()
+            if (source != null && !source.isRecycled) source.recycle()
             temp.delete()
         }
     }
@@ -68,7 +90,22 @@ class PhotoStore(private val context: Context, private val crypto: KeystoreCrypt
 
     fun read(name: String): ByteArray = crypto.decrypt(file(name).readBytes())
 
-    fun load(name: String): Bitmap? = read(name).let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    /** Decodes viewer photo with safe bounds (preserves full 1280 px resolution while guarding against oversized legacy files). */
+    fun load(name: String, maxPx: Int = 1600): Bitmap? {
+        val bytes = read(name)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+        if (maxDim <= 0) return null
+        var sample = 1
+        while (maxDim / (sample * 2) >= maxPx) sample *= 2
+        return BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        )
+    }
 
     fun cachedThumbnail(name: String): Bitmap? = thumbCache.get(name)
 
@@ -77,10 +114,19 @@ class PhotoStore(private val context: Context, private val crypto: KeystoreCrypt
         val bytes = read(name)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+        if (maxDim <= 0) return null
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPx) sample *= 2
+        while (maxDim / (sample * 2) >= maxPx) sample *= 2
         val bmp = BitmapFactory.decodeByteArray(
-            bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample },
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                // Stored photos are opaque JPEGs; RGB_565 cuts thumbnail native & GPU texture RAM in half.
+                inPreferredConfig = Bitmap.Config.RGB_565
+            },
         ) ?: return null
         thumbCache.put(name, bmp)
         return bmp
@@ -92,7 +138,11 @@ class PhotoStore(private val context: Context, private val crypto: KeystoreCrypt
     }
 
     private fun file(name: String): File {
-        require(name.matches(Regex("[A-Za-z0-9-]+\\.enc"))) { "Bad file name" }
+        require(VALID_NAME.matches(name)) { "Bad file name" }
         return File(directory, name)
+    }
+
+    companion object {
+        private val VALID_NAME = Regex("[A-Za-z0-9-]+\\.enc")
     }
 }

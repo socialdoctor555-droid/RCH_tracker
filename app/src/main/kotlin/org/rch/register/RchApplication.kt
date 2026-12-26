@@ -1,6 +1,7 @@
 package org.rch.register
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -9,9 +10,12 @@ import org.rch.register.di.AppContainer
 import java.io.File
 
 class RchApplication : Application() {
+    @Volatile
     private var _container: AppContainer? = null
     val container: AppContainer
-        get() = _container ?: AppContainer(this).also { _container = it }
+        get() = _container ?: synchronized(this) {
+            _container ?: AppContainer(this).also { _container = it }
+        }
     val pin get() = container.pin
     val database get() = container.database
     var unlocked by mutableStateOf(false)
@@ -19,20 +23,39 @@ class RchApplication : Application() {
     var dataEpoch by mutableIntStateOf(0)
     var backgroundedAt = 0L
 
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+        ) {
+            _container?.trimMemory()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        _container?.trimMemory()
+    }
+
     /**
      * Permanently erases local patient database, DB key, private photos, and PIN lock
      * when a user without a recovery question chooses to reset after forgetting their PIN.
      * Call from an IO background thread.
      */
     fun eraseAllLocalData() {
-        _container?.closeDatabaseIfOpen()
-        _container?.pin?.clearPin()
+        val old = synchronized(this) { _container }
+        old?.closeDatabaseIfOpen()
+        old?.pin?.clearPin()
         deleteDatabase("rch.db")
         File(filesDir, "db.key").delete()
         File(filesDir, "private_docs").deleteRecursively()
         cacheDir.listFiles()?.filter { it.name.startsWith("capture_") }?.forEach { it.delete() }
         getSharedPreferences("lock", MODE_PRIVATE).edit().clear().commit()
         getSharedPreferences("onboarding", MODE_PRIVATE).edit().clear().commit()
-        _container = AppContainer(this)
+        synchronized(this) {
+            _container = AppContainer(this)
+        }
     }
 }

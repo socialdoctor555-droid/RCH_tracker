@@ -23,7 +23,8 @@ class AppContainer(context: Context) {
     val crypto by lazy { KeystoreCrypto() }
     val pin by lazy { PinManager(app, crypto) }
     val rules = ClinicalRules()
-    val photos by lazy { PhotoStore(app, crypto) }
+    private val photosLazy: Lazy<PhotoStore> = lazy { PhotoStore(app, crypto) }
+    val photos: PhotoStore get() = photosLazy.value
     private val databaseLazy: Lazy<AppDatabase> = lazy { DatabaseProvider.open(app, crypto) }
     val database: AppDatabase get() = databaseLazy.value
     val repository by lazy { RegisterRepository(database, rules, crypto, photos, repoScope) }
@@ -31,8 +32,15 @@ class AppContainer(context: Context) {
     val autoBackup by lazy { AutoBackupManager(app, backup, crypto) }
     val csv by lazy { CsvExporter(app, database, rules) }
 
+    fun trimMemory() {
+        if (photosLazy.isInitialized()) {
+            photosLazy.value.trimMemory()
+        }
+    }
+
     fun closeDatabaseIfOpen() {
         repoScope.cancel()
+        trimMemory()
         if (databaseLazy.isInitialized()) {
             runCatching { databaseLazy.value.close() }
         }

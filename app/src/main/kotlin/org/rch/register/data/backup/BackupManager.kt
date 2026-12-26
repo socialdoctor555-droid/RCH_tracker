@@ -5,14 +5,22 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
-import org.json.JSONArray
-import org.json.JSONObject
+import android.util.JsonReader
+import android.util.JsonToken
+import android.util.JsonWriter
 import org.rch.register.data.db.AppDatabase
 import org.rch.register.data.photo.PhotoStore
 import org.rch.register.security.KeystoreCrypto
 import org.rch.register.security.pbkdf2
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.io.OutputStreamWriter
 import java.security.SecureRandom
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -24,6 +32,19 @@ private const val AADHAAR = "aadhaarEncrypted"
 private val TABLES = listOf("areas", "pregnant_women", "anc_visits", "delivery_outcomes",
     "newborns", "pnc_visits", "hbnc_visits")
 
+private class NonClosingOutputStream(private val target: OutputStream) : OutputStream() {
+    override fun write(b: Int) = target.write(b)
+    override fun write(b: ByteArray, off: Int, len: Int) = target.write(b, off, len)
+    override fun flush() = target.flush()
+    override fun close() = target.flush()
+}
+
+private class NonClosingInputStream(private val source: InputStream) : InputStream() {
+    override fun read(): Int = source.read()
+    override fun read(b: ByteArray, off: Int, len: Int): Int = source.read(b, off, len)
+    override fun close() = Unit
+}
+
 /** Call from Dispatchers.IO. */
 class BackupManager(
     private val context: Context, private val database: AppDatabase,
@@ -32,52 +53,85 @@ class BackupManager(
     fun backup(target: Uri, password: CharArray) {
         require(password.size >= 8) { "Password must have at least 8 characters" }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val out = DataOutputStream(checkNotNull(context.contentResolver.openOutputStream(target, "wt")))
-        out.writeUTF(MAGIC)
-        out.write(salt)
-        ZipOutputStream(GcmOutputStream(out, pbkdf2(password, salt))).use { zip ->
-            fun entry(name: String, bytes: ByteArray) {
-                zip.putNextEntry(ZipEntry(name))
-                zip.write(bytes)
-                zip.closeEntry()
-            }
-            database.runInTransaction {
-                for (table in TABLES) entry("table/$table", dump(table).toString().toByteArray())
-                photos.directory.listFiles().orEmpty().forEach { entry("photo/${it.name}", photos.read(it.name)) }
-            }
-        }
-    }
-
-    private fun dump(table: String): JSONArray {
-        val rows = JSONArray()
-        database.openHelper.writableDatabase.query("SELECT * FROM $table").use { c ->
-            while (c.moveToNext()) {
-                val row = JSONObject()
-                for (i in 0 until c.columnCount) {
-                    val name = c.getColumnName(i)
-                    val value: Any = when (c.getType(i)) {
-                        Cursor.FIELD_TYPE_NULL -> JSONObject.NULL
-                        Cursor.FIELD_TYPE_INTEGER -> c.getLong(i)
-                        Cursor.FIELD_TYPE_FLOAT -> c.getDouble(i)
-                        else -> c.getString(i).let { if (name == AADHAAR) crypto.decryptText(it) else it }
+        val key = pbkdf2(password, salt)
+        try {
+            val rawOut = checkNotNull(context.contentResolver.openOutputStream(target, "wt"))
+            DataOutputStream(BufferedOutputStream(rawOut, 16_384)).use { out ->
+                out.writeUTF(MAGIC)
+                out.write(salt)
+                ZipOutputStream(GcmOutputStream(out, key)).use { zip ->
+                    database.runInTransaction {
+                        for (table in TABLES) {
+                            zip.putNextEntry(ZipEntry("table/$table"))
+                            streamTableJson(table, zip)
+                            zip.closeEntry()
+                        }
+                        photos.directory.listFiles().orEmpty().forEach { photoFile ->
+                            zip.putNextEntry(ZipEntry("photo/${photoFile.name}"))
+                            val plain = photos.read(photoFile.name)
+                            try {
+                                zip.write(plain)
+                            } finally {
+                                plain.fill(0)
+                            }
+                            zip.closeEntry()
+                        }
                     }
-                    row.put(name, value)
                 }
-                rows.put(row)
             }
+        } finally {
+            key.fill(0)
         }
-        return rows
     }
 
-    private fun read(source: Uri, password: CharArray, each: (String, () -> ByteArray) -> Unit) {
-        DataInputStream(checkNotNull(context.contentResolver.openInputStream(source))).use { input ->
-            require(input.readUTF() == MAGIC) { "Not a backup file" }
-            val salt = ByteArray(16).also { input.readFully(it) }
-            val plain = GcmInputStream(input, pbkdf2(password, salt))
+    private fun streamTableJson(table: String, zip: ZipOutputStream) {
+        val writer = JsonWriter(OutputStreamWriter(NonClosingOutputStream(zip), Charsets.UTF_8))
+        writer.beginArray()
+        database.openHelper.writableDatabase.query("SELECT * FROM $table").use { c ->
+            val colCount = c.columnCount
+            val colNames = Array(colCount) { i -> c.getColumnName(i) }
+            while (c.moveToNext()) {
+                writer.beginObject()
+                for (i in 0 until colCount) {
+                    val name = colNames[i]
+                    writer.name(name)
+                    when (c.getType(i)) {
+                        Cursor.FIELD_TYPE_NULL -> writer.nullValue()
+                        Cursor.FIELD_TYPE_INTEGER -> writer.value(c.getLong(i))
+                        Cursor.FIELD_TYPE_FLOAT -> writer.value(c.getDouble(i))
+                        else -> {
+                            val raw = c.getString(i)
+                            writer.value(if (name == AADHAAR) crypto.decryptText(raw) else raw)
+                        }
+                    }
+                }
+                writer.endObject()
+            }
+        }
+        writer.endArray()
+        writer.flush()
+    }
+
+    private fun readHeader(input: DataInputStream): ByteArray {
+        require(input.readUTF() == MAGIC) { "Not a backup file" }
+        return ByteArray(16).also { input.readFully(it) }
+    }
+
+    private fun streamZipEntries(
+        source: Uri,
+        expectedSalt: ByteArray,
+        key: ByteArray,
+        each: (String, ZipInputStream) -> Unit,
+    ) {
+        val rawIn = checkNotNull(context.contentResolver.openInputStream(source))
+        DataInputStream(BufferedInputStream(rawIn, 16_384)).use { input ->
+            val salt = readHeader(input)
+            require(salt.contentEquals(expectedSalt)) { "Backup file changed during restore" }
+            val plain = GcmInputStream(input, key)
             val zip = ZipInputStream(plain)
             while (true) {
                 val entry = zip.nextEntry ?: break
-                each(entry.name) { zip.readBytes() }
+                each(entry.name, zip)
             }
             // Drain the zip directory so the final chunk is authenticated.
             val rest = ByteArray(8192)
@@ -87,37 +141,78 @@ class BackupManager(
 
     /** Replaces all records. The whole file is verified before anything is changed. */
     fun restore(source: Uri, password: CharArray) {
-        val found = mutableSetOf<String>()
-        read(source, password) { name, _ -> found.add(name) }
-        require(TABLES.all { "table/$it" in found }) { "Incomplete backup" }
-        val restored = mutableSetOf<String>()
-        database.runInTransaction {
-            val db = database.openHelper.writableDatabase
-            TABLES.asReversed().forEach { db.execSQL("DELETE FROM $it") }
-            read(source, password) { name, bytes ->
-                if (name.startsWith("photo/")) {
-                    val file = name.removePrefix("photo/")
-                    photos.write(file, bytes())
-                    restored.add(file)
-                } else {
-                    val table = name.removePrefix("table/")
-                    require(table in TABLES)
-                    val rows = JSONArray(String(bytes()))
-                    for (i in 0 until rows.length()) {
-                        val row = rows.getJSONObject(i)
-                        val values = ContentValues()
-                        for (key in row.keys()) when (val v = row.get(key)) {
-                            JSONObject.NULL -> values.putNull(key)
-                            is Int -> values.put(key, v)
-                            is Long -> values.put(key, v)
-                            is Number -> values.put(key, v.toDouble())
-                            else -> values.put(key, if (key == AADHAAR) crypto.encryptText("$v") else "$v")
+        // Read salt and derive PBKDF2 key once, then reuse across verify & restore passes.
+        val salt = DataInputStream(
+            BufferedInputStream(checkNotNull(context.contentResolver.openInputStream(source)), 1024),
+        ).use { readHeader(it) }
+        val key = pbkdf2(password, salt)
+        try {
+            val found = mutableSetOf<String>()
+            streamZipEntries(source, salt, key) { name, _ -> found.add(name) }
+            require(TABLES.all { "table/$it" in found }) { "Incomplete backup" }
+
+            val restored = mutableSetOf<String>()
+            val copyBuf = ByteArray(16_384)
+            database.runInTransaction {
+                val db = database.openHelper.writableDatabase
+                TABLES.asReversed().forEach { db.execSQL("DELETE FROM $it") }
+                streamZipEntries(source, salt, key) { name, zip ->
+                    if (name.startsWith("photo/")) {
+                        val file = name.removePrefix("photo/")
+                        val out = ByteArrayOutputStream(64 * 1024)
+                        while (true) {
+                            val n = zip.read(copyBuf)
+                            if (n == -1) break
+                            out.write(copyBuf, 0, n)
                         }
-                        db.insert(table, SQLiteDatabase.CONFLICT_ABORT, values)
+                        val plainBytes = out.toByteArray()
+                        try {
+                            photos.write(file, plainBytes)
+                        } finally {
+                            plainBytes.fill(0)
+                        }
+                        restored.add(file)
+                    } else {
+                        val table = name.removePrefix("table/")
+                        require(table in TABLES)
+                        val reader = JsonReader(InputStreamReader(NonClosingInputStream(zip), Charsets.UTF_8))
+                        reader.beginArray()
+                        val values = ContentValues()
+                        while (reader.hasNext()) {
+                            values.clear()
+                            reader.beginObject()
+                            while (reader.hasNext()) {
+                                val col = reader.nextName()
+                                when (reader.peek()) {
+                                    JsonToken.NULL -> {
+                                        reader.nextNull()
+                                        values.putNull(col)
+                                    }
+                                    JsonToken.NUMBER -> {
+                                        val raw = reader.nextString()
+                                        val asLong = raw.toLongOrNull()
+                                        if (asLong != null) values.put(col, asLong)
+                                        else values.put(col, raw.toDouble())
+                                    }
+                                    JsonToken.BOOLEAN -> {
+                                        values.put(col, if (reader.nextBoolean()) 1 else 0)
+                                    }
+                                    else -> {
+                                        val s = reader.nextString()
+                                        values.put(col, if (col == AADHAAR) crypto.encryptText(s) else s)
+                                    }
+                                }
+                            }
+                            reader.endObject()
+                            db.insert(table, SQLiteDatabase.CONFLICT_ABORT, values)
+                        }
+                        reader.endArray()
                     }
                 }
             }
+            photos.directory.listFiles().orEmpty().filter { it.name !in restored }.forEach { it.delete() }
+        } finally {
+            key.fill(0)
         }
-        photos.directory.listFiles().orEmpty().filter { it.name !in restored }.forEach { it.delete() }
     }
 }

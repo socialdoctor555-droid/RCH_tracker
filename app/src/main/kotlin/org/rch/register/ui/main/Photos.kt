@@ -46,6 +46,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.rch.register.R
 import org.rch.register.data.db.PregnantWomanEntity
 import org.rch.register.data.db.displayPhotoPath
@@ -81,6 +83,7 @@ fun PatientAvatar(
     ) {
         value = photoPath?.let { name -> runCatching { container.repository.loadThumbnail(name) }.getOrNull() }
     }
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
 
     val clickMod = if (onClick != null) {
         Modifier.pressScaleClickable(shape = CircleShape, pressedScale = 0.94f, onClick = onClick)
@@ -95,9 +98,9 @@ fun PatientAvatar(
                 .border(0.75.dp, colors.hairline, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            bitmap?.let {
+            imageBitmap?.let {
                 Image(
-                    bitmap = it.asImageBitmap(),
+                    bitmap = it,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -134,6 +137,7 @@ private fun DocumentThumbnail(
     ) {
         value = runCatching { container.repository.loadThumbnail(photoPath) }.getOrNull()
     }
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
     val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier.size(width = 64.dp, height = 44.dp)
@@ -143,9 +147,9 @@ private fun DocumentThumbnail(
             .border(0.5.dp, colors.hairline, shape),
         contentAlignment = Alignment.Center,
     ) {
-        bitmap?.let {
+        imageBitmap?.let {
             Image(
-                bitmap = it.asImageBitmap(),
+                bitmap = it,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -181,7 +185,9 @@ fun DraftPhotosSection(
     val activeSlot = PhotoSlot.entries.firstOrNull { it.name == activeSlotName } ?: PhotoSlot.PROFILE
 
     LaunchedEffect(Unit) {
-        context.cacheDir.listFiles()?.filter { it.name.startsWith("capture_") }?.forEach { it.delete() }
+        withContext(Dispatchers.IO) {
+            context.cacheDir.listFiles()?.filter { it.name.startsWith("capture_") }?.forEach { it.delete() }
+        }
     }
     val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) onPick(activeSlot, uri)
@@ -565,7 +571,9 @@ fun AadhaarPhotos(
 
     // Removes captures left behind if the app was killed mid-save.
     LaunchedEffect(Unit) {
-        context.cacheDir.listFiles()?.filter { it.name.startsWith("capture_") }?.forEach { it.delete() }
+        withContext(Dispatchers.IO) {
+            context.cacheDir.listFiles()?.filter { it.name.startsWith("capture_") }?.forEach { it.delete() }
+        }
     }
     val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) model.attachPicked(activeSlot, uri)
@@ -730,7 +738,8 @@ private fun PhotoViewer(
     val bitmap by produceState<Bitmap?>(null, name) {
         value = runCatching { container.repository.loadPhoto(name) }.getOrNull()
     }
-    var scale by remember(name) { mutableStateOf(1f) }
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    var scale by remember(name) { mutableFloatStateOf(1f) }
     var offset by remember(name) { mutableStateOf(Offset.Zero) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var confirming by remember { mutableStateOf(false) }
@@ -778,17 +787,17 @@ private fun PhotoViewer(
                     },
                 Alignment.Center,
             ) {
-                bitmap?.let {
+                imageBitmap?.let {
                     Image(
-                        bitmap = it.asImageBitmap(),
+                        bitmap = it,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().graphicsLayer(
-                            scaleX = scale,
-                            scaleY = scale,
-                            translationX = offset.x,
-                            translationY = offset.y,
-                        ),
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        },
                     )
                 } ?: CupertinoSpinner()
 
