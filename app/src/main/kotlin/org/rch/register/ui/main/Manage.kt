@@ -14,7 +14,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -36,11 +38,15 @@ import org.rch.register.R
 import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.AreaEntity
 import org.rch.register.di.AppContainer
+import org.rch.register.security.RECOVERY_QUESTION_RES
 import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.lock.LockScreen
 import org.rch.register.ui.viewmodel.AreaViewModel
 import org.rch.register.ui.viewmodel.BackupViewModel
 import org.rch.register.ui.viewmodel.ViewModels
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
@@ -137,7 +143,9 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
     var autoStatusMsg by remember { mutableStateOf<String?>(null) }
     var autoStatusError by remember { mutableStateOf(false) }
     var showPinSetup by rememberSaveable { mutableStateOf(false) }
+    var showRecoveryEdit by rememberSaveable { mutableStateOf(false) }
     var showRemovePinConfirm by remember { mutableStateOf(false) }
+    val settingsScope = rememberCoroutineScope()
     var showAutoSetup by rememberSaveable { mutableStateOf(false) }
     var showChangePassword by rememberSaveable { mutableStateOf(false) }
     var pendingFolderUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -150,6 +158,7 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
     val failedText = stringResource(R.string.auto_backup_failed_short)
     val pinSavedText = stringResource(R.string.pin_saved_msg)
     val pinRemovedText = stringResource(R.string.pin_removed_msg)
+    val pinRecoveryUpdatedText = stringResource(R.string.pin_recovery_updated_msg)
 
     fun reset() {
         done = false
@@ -267,6 +276,30 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
                 }
             }
             if (pinState.isSet) {
+                row {
+                    val recQuestion = RECOVERY_QUESTION_RES.getOrNull(pinState.recoveryQuestionIndex)
+                    GroupedRow(
+                        title = stringResource(R.string.pin_recovery_row_title),
+                        subtitle = if (pinState.hasRecovery && recQuestion != null) {
+                            stringResource(recQuestion)
+                        } else {
+                            stringResource(R.string.pin_recovery_row_off)
+                        },
+                        trailing = {
+                            Pill(
+                                stringResource(
+                                    if (pinState.hasRecovery) R.string.pin_recovery_pill_on
+                                    else R.string.pin_recovery_pill_off,
+                                ),
+                                if (pinState.hasRecovery) colors.noRisk else Tone(colors.textSecondary, colors.muted),
+                            )
+                        },
+                        onClick = {
+                            reset()
+                            showRecoveryEdit = true
+                        },
+                    )
+                }
                 row {
                     Box(Modifier.padding(12.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -507,6 +540,122 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
                         autoStatusMsg = pinSavedText
                     },
                 )
+            }
+        }
+    }
+
+    // Add or edit PIN recovery option sheet
+    if (showRecoveryEdit && pinState.isSet) {
+        var tab by remember { mutableStateOf(0) }
+        var qIdx by remember {
+            mutableStateOf(pinState.recoveryQuestionIndex.takeIf { it in RECOVERY_QUESTION_RES.indices } ?: 0)
+        }
+        var pickingQ by remember { mutableStateOf(false) }
+        var ans by remember { mutableStateOf("") }
+        var ack by remember { mutableStateOf(false) }
+        var savingRec by remember { mutableStateOf(false) }
+        val qRes = RECOVERY_QUESTION_RES.getOrElse(qIdx) { RECOVERY_QUESTION_RES.first() }
+        val canSave = !savingRec && if (tab == 0) ans.trim().length >= 2 else ack
+
+        CupertinoSheet(
+            visible = true,
+            onDismiss = { if (!savingRec) showRecoveryEdit = false },
+            title = stringResource(R.string.pin_recovery_setup_title),
+        ) {
+            CupertinoSegmentedControl(
+                options = listOf(
+                    stringResource(R.string.pin_recovery_tab_question),
+                    stringResource(R.string.pin_recovery_tab_none),
+                ),
+                selected = tab,
+                onSelect = { tab = it },
+            )
+            if (tab == 0) {
+                InsetGroupedSection {
+                    row {
+                        GroupedRow(
+                            title = stringResource(R.string.pin_recovery_pick_question),
+                            subtitle = stringResource(qRes),
+                            onClick = { pickingQ = true },
+                        )
+                    }
+                }
+                CupertinoTextField(
+                    value = ans,
+                    onValueChange = { ans = it },
+                    label = stringResource(R.string.pin_recovery_answer_label),
+                    placeholder = stringResource(R.string.pin_recovery_answer_placeholder),
+                )
+            } else {
+                PinkText(
+                    stringResource(R.string.pin_recovery_disclaimer_body),
+                    style = PinkType.footnote,
+                    color = colors.highRisk.ink,
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    PinkText(stringResource(R.string.pin_recovery_ack_label), Modifier.weight(1f), PinkType.subhead)
+                    CupertinoSwitch(ack, { ack = it })
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CupertinoButton(
+                    stringResource(R.string.action_cancel),
+                    { showRecoveryEdit = false },
+                    Modifier.weight(1f),
+                    ButtonKind.SOFT,
+                    enabled = !savingRec,
+                )
+                CupertinoButton(
+                    stringResource(R.string.action_save),
+                    {
+                        savingRec = true
+                        settingsScope.launch {
+                            withContext(Dispatchers.Default) {
+                                if (tab == 0) container.pin.updateRecovery(qIdx, ans)
+                                else container.pin.updateRecovery(null, null)
+                            }
+                            savingRec = false
+                            showRecoveryEdit = false
+                            autoStatusError = false
+                            autoStatusMsg = pinRecoveryUpdatedText
+                        }
+                    },
+                    Modifier.weight(1f),
+                    ButtonKind.PRIMARY,
+                    enabled = canSave,
+                )
+            }
+        }
+
+        if (pickingQ) {
+            CupertinoSheet(
+                visible = true,
+                onDismiss = { pickingQ = false },
+                title = stringResource(R.string.pin_recovery_pick_question),
+            ) {
+                Column(
+                    Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    InsetGroupedSection {
+                        RECOVERY_QUESTION_RES.forEachIndexed { idx, resId ->
+                            row {
+                                GroupedRow(
+                                    title = stringResource(resId),
+                                    showChevron = false,
+                                    trailing = if (idx == qIdx) {
+                                        { PinkIcon(R.drawable.ic_check, null, tint = colors.accentDeep, size = 18.dp) }
+                                    } else null,
+                                    onClick = { qIdx = idx; pickingQ = false },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

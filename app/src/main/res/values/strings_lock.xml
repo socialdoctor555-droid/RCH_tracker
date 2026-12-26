@@ -1,13 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="pin_confirm">Re-enter the PIN</string>
+    <string name="pin_confirm">Re-enter PIN to confirm</string>
     <string name="pin_mismatch">PINs do not match. Start again.</string>
     <string name="pin_wrong">Wrong PIN</string>
-    <string name="pin_locked">Too many attempts. Try again in %1$d seconds.</string>
+    <string name="pin_wrong_attempts">Wrong PIN · %1$d attempts left</string>
+    <string name="pin_wrong_last_attempt">Wrong PIN · 1 attempt left</string>
+    <string name="pin_locked">Maximum 4 attempts reached. Try again in %1$ds.</string>
     <string name="pin_continue">Continue</string>
+    <string name="pin_len_4">4 digits</string>
+    <string name="pin_len_5">5 digits</string>
+    <string name="pin_len_6">6 digits</string>
+    <string name="pin_forgot_small">forgot pin</string>
     <string name="biometric_enable">Allow fingerprint / face unlock</string>
     <string name="biometric_use">Use biometrics</string>
     <string name="unlocked_message">Unlocked. Encrypted database is ready.</string>
     <string name="db_error">The database could not be opened. Do not uninstall the app.</string>
+
+    <!-- Settings: App lock & security -->
     <string name="pin_settings_header">App lock &amp; security</string>
     <string name="pin_lock_toggle_title">Require PIN on launch</string>
     <string name="pin_lock_toggle_on_sub">PIN is asked when opening the app or after 1 minute in background</string>
@@ -15,7 +24,48 @@
     <string name="pin_change_btn">Change PIN</string>
     <string name="pin_remove_btn">Remove PIN</string>
     <string name="pin_remove_title">Remove PIN?</string>
-    <string name="pin_remove_body">This turns off PIN lock and clears your saved PIN. You can set a new PIN anytime in Settings.</string>
+    <string name="pin_remove_body">This turns off PIN lock and clears your saved PIN and recovery question. You can set a new PIN anytime in Settings.</string>
     <string name="pin_saved_msg">PIN lock enabled</string>
     <string name="pin_removed_msg">PIN removed</string>
+    <string name="pin_recovery_updated_msg">Recovery option updated</string>
+    <string name="pin_recovery_row_title">PIN recovery</string>
+    <string name="pin_recovery_row_off">No forgot PIN (forgetting PIN erases data)</string>
+    <string name="pin_recovery_pill_on">Active</string>
+    <string name="pin_recovery_pill_off">Off</string>
+
+    <!-- PIN Recovery setup & verification -->
+    <string name="pin_recovery_setup_title">PIN recovery option</string>
+    <string name="pin_recovery_setup_sub">Choose how to handle a forgotten PIN</string>
+    <string name="pin_recovery_tab_question">Recovery question</string>
+    <string name="pin_recovery_tab_none">No forgot pin</string>
+    <string name="pin_recovery_pick_question">Select a recovery question</string>
+    <string name="pin_recovery_answer_label">Your answer</string>
+    <string name="pin_recovery_answer_placeholder">Type answer (case-insensitive)</string>
+    <string name="pin_recovery_answer_hint">Remember your exact spelling. Capital letters and extra spaces do not matter.</string>
+    <string name="pin_recovery_save_with_q">Save PIN &amp; recovery</string>
+    <string name="pin_recovery_save_without_q">Save PIN without recovery</string>
+    <string name="pin_recovery_disclaimer_title">Disclaimer: Data will be erased if PIN is forgotten</string>
+    <string name="pin_recovery_disclaimer_body">Without a recovery question, the \"forgot pin\" option will be disabled. If you ever forget your PIN, all records and photos stored in this app will be permanently erased and lost to reset access (unless you restore from a separate encrypted backup file).</string>
+    <string name="pin_recovery_ack_label">I understand that forgetting my PIN will erase and lose all app data</string>
+
+    <!-- Forgot PIN sheet -->
+    <string name="pin_forgot_title">Recover PIN</string>
+    <string name="pin_forgot_verify_btn">Verify &amp; reset PIN</string>
+    <string name="pin_forgot_wrong_answer">Incorrect answer. Please try again.</string>
+    <string name="pin_forgot_reset_banner">Answer verified. Set a new 4–6 digit PIN.</string>
+
+    <!-- Erase & Reset when no recovery option is set -->
+    <string name="pin_no_recovery_note">No recovery question was set. If you forgot your PIN, all app data must be erased to reset.</string>
+    <string name="pin_erase_link">erase data &amp; reset</string>
+    <string name="pin_erase_title">Erase all app data?</string>
+    <string name="pin_erase_body">This will permanently delete all pregnant women records, visits, and saved ID photos on this device and remove the PIN lock. Any separate backup files in your external backup folder will not be deleted.</string>
+    <string name="pin_erase_confirm_btn">Erase all data</string>
+
+    <!-- 6 Common Recovery Questions -->
+    <string name="pin_q_1">What is your mother\'s maiden name?</string>
+    <string name="pin_q_2">What was the name of your first school?</string>
+    <string name="pin_q_3">What is the name of your childhood best friend?</string>
+    <string name="pin_q_4">What is your favourite colour?</string>
+    <string name="pin_q_5">Which city or town were you born in?</string>
+    <string name="pin_q_6">What was the name of your first pet?</string>
 </resources>

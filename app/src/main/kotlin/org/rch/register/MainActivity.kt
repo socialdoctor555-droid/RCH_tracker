@@ -61,31 +61,42 @@ class MainActivity : FragmentActivity() {
                     else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
                 }
-                val pinState by app.pin.state.collectAsStateWithLifecycle()
-                val needsLock = pinState.enabled && !app.unlocked
-                Box(Modifier.fillMaxSize().background(colors.canvas)) {
-                    // Keeps the current screen and any pending file pick across a re-lock.
-                    val holder = rememberSaveableStateHolder()
-                    if (needsLock) {
-                        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(24.dp), Alignment.Center) {
-                            LockScreen(this@MainActivity, app.pin) {
-                                app.unlocked = true
-                                app.unlockSession++
+                key(app.dataEpoch) {
+                    val pinState by app.pin.state.collectAsStateWithLifecycle()
+                    val needsLock = pinState.enabled && !app.unlocked
+                    Box(Modifier.fillMaxSize().background(colors.canvas)) {
+                        // Keeps the current screen and any pending file pick across a re-lock.
+                        val holder = rememberSaveableStateHolder()
+                        if (needsLock) {
+                            Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(24.dp), Alignment.Center) {
+                                LockScreen(
+                                    activity = this@MainActivity,
+                                    manager = app.pin,
+                                    onEraseAllData = {
+                                        withContext(Dispatchers.IO) { app.eraseAllLocalData() }
+                                        app.unlocked = true
+                                        app.dataEpoch++
+                                        app.unlockSession++
+                                    },
+                                ) {
+                                    app.unlocked = true
+                                    app.unlockSession++
+                                }
                             }
-                        }
-                    } else {
-                        var opened by remember { mutableStateOf<Boolean?>(null) }
-                        LaunchedEffect(Unit) {
-                            opened = withContext(Dispatchers.IO) {
-                                runCatching { app.database.openHelper.writableDatabase }.isSuccess
+                        } else {
+                            var opened by remember { mutableStateOf<Boolean?>(null) }
+                            LaunchedEffect(Unit) {
+                                opened = withContext(Dispatchers.IO) {
+                                    runCatching { app.database.openHelper.writableDatabase }.isSuccess
+                                }
                             }
-                        }
-                        when (opened) {
-                            true -> holder.SaveableStateProvider("main") { MainScreen(app.container, app.unlockSession) }
-                            false -> Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Alignment.Center) {
-                                PinkText(stringResource(R.string.db_error), textAlign = TextAlign.Center)
+                            when (opened) {
+                                true -> holder.SaveableStateProvider("main") { MainScreen(app.container, app.unlockSession) }
+                                false -> Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Alignment.Center) {
+                                    PinkText(stringResource(R.string.db_error), textAlign = TextAlign.Center)
+                                }
+                                null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CupertinoSpinner() }
                             }
-                            null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CupertinoSpinner() }
                         }
                     }
                 }
