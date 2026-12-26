@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,16 +69,15 @@ private fun FormTopBar(
 }
 
 @Composable
-private fun SaveButton(
+private fun FormErrorBanner(
     invalidFields: List<String>,
     failed: Boolean,
-    label: Int = S.action_save,
-    onClick: () -> Unit,
 ) {
+    if (invalidFields.isEmpty() && !failed) return
     val errTone = Pink.colors.fieldError
+    val shape = RoundedCornerShape(14.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (invalidFields.isNotEmpty()) {
-            val shape = RoundedCornerShape(14.dp)
             Box(
                 Modifier.fillMaxWidth()
                     .clip(shape)
@@ -92,8 +92,21 @@ private fun SaveButton(
                 )
             }
         }
-        if (failed) PinkText(stringResource(S.f_save_failed), style = PinkType.footnote, color = errTone.ink)
-        CupertinoButton(stringResource(label), onClick, Modifier.fillMaxWidth(), ButtonKind.PRIMARY)
+        if (failed) {
+            Box(
+                Modifier.fillMaxWidth()
+                    .clip(shape)
+                    .background(errTone.fill)
+                    .border(1.dp, errTone.ink, shape)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                PinkText(
+                    stringResource(S.f_save_failed),
+                    style = PinkType.footnote.copy(fontWeight = FontWeight.SemiBold),
+                    color = errTone.ink,
+                )
+            }
+        }
     }
 }
 
@@ -114,6 +127,27 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         setOfNotNull(old?.profilePhotoPath, old?.aadhaarFrontPhotoPath, old?.aadhaarBackPhotoPath)
     }
     val replacedOriginalPhotos = remember(old?.id) { mutableStateListOf<String>() }
+    var obstetricExpanded by rememberSaveable(old?.id) { mutableStateOf(false) }
+    var labsExpanded by rememberSaveable(old?.id) { mutableStateOf(false) }
+    var riskPmsmaExpanded by rememberSaveable(old?.id) { mutableStateOf(false) }
+
+    val obstetricKeys = remember {
+        setOf(
+            "gravida", "para", "livingChildren", "abortions", "lastDeliveryDate",
+            "priorTwoTdWithinThreeYears", "previousDeliveryMode", "previousStillbirth",
+            "previousPreEclampsia", "previousComplicationsNotes",
+        )
+    }
+    val labsKeys = remember {
+        setOf(
+            "bloodGroup", "hbsAgStatus", "malariaStatus", "hivStatus", "syphilisVdrlStatus",
+            "tshNotes", "diabetes", "hypertension", "tuberculosis", "thyroid", "cardiac",
+            "multiplePregnancy", "medicalHistoryNotes",
+        )
+    }
+    val riskPmsmaKeys = remember {
+        setOf("manualHighRiskOverride", "manualHighRiskNotes", "pmsmaCompleted", "pmsmaDate")
+    }
 
     val errRequired = stringResource(S.f_err_required)
     val errBadNum = stringResource(S.f_err_invalid_number)
@@ -244,6 +278,9 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         if (f.errors.isEmpty()) {
             model.save(row, secret, replacedOriginalPhotos.toList(), onDone)
         } else {
+            if (f.errors.keys.any { it in obstetricKeys }) obstetricExpanded = true
+            if (f.errors.keys.any { it in labsKeys }) labsExpanded = true
+            if (f.errors.keys.any { it in riskPmsmaKeys }) riskPmsmaExpanded = true
             scope.launch { scrollState.animateScrollTo(0) }
         }
     }
@@ -255,6 +292,8 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             onSave = ::submit,
         )
         FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding(), scrollState) {
+        FormErrorBanner(f.errorFieldNames(), failed)
+
         DraftPhotosSection(
             container = container,
             profilePhotoPath = f.optional("profilePhotoPath"),
@@ -331,7 +370,37 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             row { f.Number("bookingWeightKg", S.f_bookingWeightKg) }
         }
 
-        InsetGroupedSection(header = stringResource(S.sec_obstetric)) {
+        val colors = Pink.colors
+        val obstetricFilled = listOf(
+            f.text("gravida").let { it.isNotEmpty() && it != "1" },
+            f.text("para").let { it.isNotEmpty() && it != "0" },
+            f.text("livingChildren").let { it.isNotEmpty() && it != "0" },
+            f.text("abortions").let { it.isNotEmpty() && it != "0" },
+            f.optional("lastDeliveryDate") != null,
+            f.flag("priorTwoTdWithinThreeYears"),
+            f.text("previousDeliveryMode").let { it.isNotEmpty() && it != PreviousDelivery.NONE.name },
+            f.flag("previousStillbirth"),
+            f.flag("previousPreEclampsia"),
+            f.optional("previousComplicationsNotes") != null,
+        ).count { it }
+        val obstetricHasError = f.errors.keys.any { it in obstetricKeys }
+
+        CollapsibleGroupedSection(
+            title = stringResource(S.sec_obstetric),
+            expanded = obstetricExpanded,
+            onToggle = { obstetricExpanded = !obstetricExpanded },
+            badgeText = when {
+                obstetricHasError -> stringResource(S.sec_check_fields)
+                obstetricFilled > 0 -> stringResource(S.sec_filled_count, obstetricFilled)
+                else -> stringResource(S.sec_optional)
+            },
+            badgeTone = when {
+                obstetricHasError -> colors.fieldError
+                obstetricFilled > 0 -> Tone(colors.accentDeep, colors.accentSoft)
+                else -> Tone(colors.textSecondary, colors.muted)
+            },
+            hasError = obstetricHasError,
+        ) {
             row { f.Number("gravida", S.f_gravida) }
             row { f.Number("para", S.f_para) }
             row { f.Number("livingChildren", S.f_livingChildren) }
@@ -344,7 +413,39 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             row { f.Input("previousComplicationsNotes", S.f_previousComplicationsNotes) }
         }
 
-        InsetGroupedSection(header = stringResource(S.sec_labs)) {
+        val labsFilled = listOf(
+            f.optional("bloodGroup") != null,
+            f.text("hbsAgStatus").let { it.isNotEmpty() && it != TestResult.NOT_DONE.name },
+            f.text("malariaStatus").let { it.isNotEmpty() && it != TestResult.NOT_DONE.name },
+            f.text("hivStatus").let { it.isNotEmpty() && it != TestResult.NOT_DONE.name },
+            f.text("syphilisVdrlStatus").let { it.isNotEmpty() && it != TestResult.NOT_DONE.name },
+            f.optional("tshNotes") != null,
+            f.flag("diabetes"),
+            f.flag("hypertension"),
+            f.flag("tuberculosis"),
+            f.flag("thyroid"),
+            f.flag("cardiac"),
+            f.flag("multiplePregnancy"),
+            f.optional("medicalHistoryNotes") != null,
+        ).count { it }
+        val labsHasError = f.errors.keys.any { it in labsKeys }
+
+        CollapsibleGroupedSection(
+            title = stringResource(S.sec_labs),
+            expanded = labsExpanded,
+            onToggle = { labsExpanded = !labsExpanded },
+            badgeText = when {
+                labsHasError -> stringResource(S.sec_check_fields)
+                labsFilled > 0 -> stringResource(S.sec_filled_count, labsFilled)
+                else -> stringResource(S.sec_optional)
+            },
+            badgeTone = when {
+                labsHasError -> colors.fieldError
+                labsFilled > 0 -> Tone(colors.accentDeep, colors.accentSoft)
+                else -> Tone(colors.textSecondary, colors.muted)
+            },
+            hasError = labsHasError,
+        ) {
             row { f.Choice("bloodGroup", S.f_bloodGroup, listOf("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-").map { it to it }) }
             row { f.Choice("hbsAgStatus", S.f_hbsAgStatus, options<TestResult>()) }
             row { f.Choice("malariaStatus", S.f_malariaStatus, options<TestResult>()) }
@@ -360,14 +461,35 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             row { f.Input("medicalHistoryNotes", S.f_medicalHistoryNotes) }
         }
 
-        InsetGroupedSection(header = stringResource(S.sec_risk_pmsma)) {
+        val riskPmsmaFilled = listOf(
+            f.flag("manualHighRiskOverride"),
+            f.optional("manualHighRiskNotes") != null,
+            f.flag("pmsmaCompleted"),
+            f.optional("pmsmaDate") != null,
+        ).count { it }
+        val riskPmsmaHasError = f.errors.keys.any { it in riskPmsmaKeys }
+
+        CollapsibleGroupedSection(
+            title = stringResource(S.sec_risk_pmsma),
+            expanded = riskPmsmaExpanded,
+            onToggle = { riskPmsmaExpanded = !riskPmsmaExpanded },
+            badgeText = when {
+                riskPmsmaHasError -> stringResource(S.sec_check_fields)
+                riskPmsmaFilled > 0 -> stringResource(S.sec_filled_count, riskPmsmaFilled)
+                else -> stringResource(S.sec_optional)
+            },
+            badgeTone = when {
+                riskPmsmaHasError -> colors.fieldError
+                riskPmsmaFilled > 0 -> Tone(colors.accentDeep, colors.accentSoft)
+                else -> Tone(colors.textSecondary, colors.muted)
+            },
+            hasError = riskPmsmaHasError,
+        ) {
             row { f.Check("manualHighRiskOverride", S.f_manualHighRiskOverride) }
             row { f.Input("manualHighRiskNotes", S.f_manualHighRiskNotes) }
             row { f.Check("pmsmaCompleted", S.f_pmsmaCompleted) }
             row { f.Date("pmsmaDate", S.f_pmsmaDate, optional = true, maxDate = today) }
         }
-
-        SaveButton(f.errorFieldNames(), failed, onClick = ::submit)
         }
     }
 }
@@ -488,6 +610,8 @@ fun AncForm(
             onSave = ::submit,
         )
         FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding(), scrollState) {
+        FormErrorBanner(f.errorFieldNames(), failed)
+
         AncProfilePhotoCard(container, model, woman)
 
         InsetGroupedSection(header = stringResource(S.sec_vitals)) {
@@ -540,7 +664,6 @@ fun AncForm(
             row { f.Input("remarks", S.f_remarks) }
         }
 
-        SaveButton(f.errorFieldNames(), failed, onClick = ::submit)
         }
     }
 }
@@ -605,6 +728,8 @@ fun DeliveryForm(
             onSave = ::submit,
         )
         FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding(), scrollState) {
+        FormErrorBanner(f.errorFieldNames(), failed)
+
         InsetGroupedSection(header = stringResource(S.sec_delivery)) {
             row { f.Date("deliveryDate", S.f_deliveryDate, optional = false, minDate = woman.lmpDate, maxDate = today) }
             row { f.Choice("deliveryPlace", S.f_deliveryPlace, options<DeliveryPlace>(), optional = false) }
@@ -630,7 +755,6 @@ fun DeliveryForm(
             }
         }
 
-        SaveButton(f.errorFieldNames(), failed, onClick = ::submit)
         }
     }
 }
@@ -679,6 +803,8 @@ fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, o
             onSave = { save(FollowUpStatus.DONE) },
         )
         FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding(), scrollState) {
+        FormErrorBanner(f.errorFieldNames(), false)
+
         InsetGroupedSection(header = stringResource(S.sec_pnc_check)) {
             row { f.Date("actualVisitDate", S.f_actualVisitDate, optional = false, maxDate = today) }
             row { f.Number("bpSystolic", S.f_bpSystolic) }
@@ -693,7 +819,6 @@ fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, o
             row { f.Input("dangerSigns", S.f_dangerSignsNotes) }
             row { f.Input("referralNotes", S.f_referralNotes) }
         }
-        SaveButton(f.errorFieldNames(), false, S.f_mark_done) { save(FollowUpStatus.DONE) }
         CupertinoButton(stringResource(S.f_mark_skip), { save(FollowUpStatus.SKIPPED) }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
         }
     }
@@ -743,6 +868,8 @@ fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier,
             onSave = { save(FollowUpStatus.DONE) },
         )
         FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding(), scrollState) {
+        FormErrorBanner(f.errorFieldNames(), false)
+
         InsetGroupedSection(header = stringResource(S.sec_hbnc_check)) {
             row { f.Date("actualVisitDate", S.f_actualVisitDate, optional = false, maxDate = today) }
             row { f.Number("babyWeightKg", S.f_babyWeightKg) }
@@ -759,7 +886,6 @@ fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier,
             row { f.Check("feverOrHypothermia", S.f_feverOrHypothermia) }
             row { f.Check("skinPustulesOrSepsis", S.f_skinPustulesOrSepsis) }
         }
-        SaveButton(f.errorFieldNames(), false, S.f_mark_done) { save(FollowUpStatus.DONE) }
         CupertinoButton(stringResource(S.f_mark_skip), { save(FollowUpStatus.SKIPPED) }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
         }
     }

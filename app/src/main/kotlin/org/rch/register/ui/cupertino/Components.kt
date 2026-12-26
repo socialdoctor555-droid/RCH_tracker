@@ -5,8 +5,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.*
@@ -162,6 +164,83 @@ fun InsetGroupedSection(
             rows.forEachIndexed { index, (inset, row) ->
                 if (index > 0) Hairline(startInset = inset)
                 row()
+            }
+        }
+    }
+}
+
+/** Expandable iOS/Miuix grouped card for optional form sections (collapsed by default). */
+@Composable
+fun CollapsibleGroupedSection(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    badgeText: String? = null,
+    badgeTone: Tone? = null,
+    hasError: Boolean = false,
+    content: GroupScope.() -> Unit,
+) {
+    val rows = GroupScope().apply(content).rows
+    if (rows.isEmpty()) return
+    val colors = Pink.colors
+    val errTone = colors.fieldError
+    val shape = RoundedCornerShape(22.dp)
+    val chevronAngle by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+        label = "sectionChevron",
+    )
+    val borderMod = when {
+        hasError -> Modifier.border(1.5.dp, errTone.ink, shape)
+        colors.isDark -> Modifier.border(0.5.dp, colors.hairline, shape)
+        else -> Modifier
+    }
+
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(colors.surface).then(borderMod),
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .pressScaleClickable(
+                    pressedScale = 0.99f,
+                    onClickLabel = stringResource(R.string.cd_toggle_section),
+                    onClick = onToggle,
+                )
+                .heightIn(min = 54.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PinkText(
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = PinkType.headline,
+                color = if (hasError) errTone.ink else colors.textPrimary,
+                maxLines = 2,
+            )
+            if (badgeText != null) {
+                Pill(badgeText, badgeTone ?: Tone(colors.textSecondary, colors.muted))
+            }
+            PinkIcon(
+                icon = R.drawable.ic_chevron_right,
+                contentDescription = null,
+                modifier = Modifier.graphicsLayer { rotationZ = chevronAngle },
+                tint = if (hasError) errTone.ink else colors.textTertiary,
+                size = 16.dp,
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+            exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)) + fadeOut(),
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                Hairline()
+                rows.forEachIndexed { index, (inset, row) ->
+                    if (index > 0) Hairline(startInset = inset)
+                    row()
+                }
             }
         }
     }

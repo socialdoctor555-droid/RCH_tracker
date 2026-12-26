@@ -175,4 +175,8 @@
     <string name="f_pnc_visit_title">PNC Day %1$d</string>
     <string name="f_hbnc_visit_title">HBNC Day %1$d</string>
     <string name="f_risk_reasons">High risk factors</string>
+    <string name="sec_optional">Optional</string>
+    <string name="sec_filled_count">%1$d filled</string>
+    <string name="sec_check_fields">Check fields</string>
+    <string name="cd_toggle_section">Expand or collapse section</string>
 </resources>
