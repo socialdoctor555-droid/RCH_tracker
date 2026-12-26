@@ -11,8 +11,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -25,15 +25,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.node.DrawModifierNode
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,8 +42,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import org.rch.register.R
 
 @Composable
@@ -78,71 +73,7 @@ fun PinkIcon(
     Image(painterResource(icon), contentDescription, modifier.size(size), colorFilter = ColorFilter.tint(tint))
 }
 
-private data class PressTintElement(
-    val interactionSource: MutableInteractionSource,
-    val accentColor: Color,
-) : ModifierNodeElement<PressTintNode>() {
-    override fun create(): PressTintNode = PressTintNode(interactionSource, accentColor)
-    override fun update(node: PressTintNode) = node.update(interactionSource, accentColor)
-}
-
-private class PressTintNode(
-    private var interactionSource: MutableInteractionSource,
-    private var accentColor: Color,
-) : Modifier.Node(), DrawModifierNode {
-    private var pressed = false
-    private var collectJob: Job? = null
-
-    fun update(source: MutableInteractionSource, accent: Color) {
-        val sourceChanged = source !== interactionSource
-        interactionSource = source
-        accentColor = accent
-        if (sourceChanged && isAttached) {
-            restartCollection()
-        } else {
-            invalidateDraw()
-        }
-    }
-
-    override fun onAttach() {
-        restartCollection()
-    }
-
-    override fun onDetach() {
-        collectJob?.cancel()
-        collectJob = null
-        pressed = false
-    }
-
-    private fun restartCollection() {
-        collectJob?.cancel()
-        pressed = false
-        collectJob = coroutineScope.launch {
-            interactionSource.interactions.collect { interaction ->
-                when (interaction) {
-                    is PressInteraction.Press -> {
-                        pressed = true
-                        invalidateDraw()
-                    }
-                    is PressInteraction.Release,
-                    is PressInteraction.Cancel -> {
-                        pressed = false
-                        invalidateDraw()
-                    }
-                }
-            }
-        }
-    }
-
-    override fun ContentDrawScope.draw() {
-        drawContent()
-        if (pressed) {
-            drawRect(accentColor.copy(alpha = 0.08f))
-        }
-    }
-}
-
-/** Lightweight press tint via Modifier.Node without per-row composition animators or forced offscreen clips. */
+/** Spring press-scale with a faint tint, used instead of a ripple. Apply before the background. */
 @Composable
 fun Modifier.pressScaleClickable(
     enabled: Boolean = true,
@@ -153,9 +84,22 @@ fun Modifier.pressScaleClickable(
     onClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) pressedScale else 1f,
+        spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        label = "pressScale",
+    )
     val accent = Pink.colors.accent
+    val tint by animateColorAsState(accent.copy(alpha = if (pressed) 0.08f else 0f), label = "pressTint")
     return this
-        .then(PressTintElement(source, accent))
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            this.shape = shape
+            clip = true
+        }
+        .drawWithContent { drawContent(); drawRect(tint) }
         .clickable(source, null, enabled, onClickLabel, role, onClick)
 }
 

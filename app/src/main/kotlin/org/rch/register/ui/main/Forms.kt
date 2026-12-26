@@ -35,22 +35,6 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
-private val BLOOD_GROUP_OPTIONS = listOf("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-").map { it to it }
-private val BABY_COUNT_OPTIONS = (1..4).map { "$it" to "$it" }
-private val OBSTETRIC_KEYS = setOf(
-    "gravida", "para", "livingChildren", "abortions", "lastDeliveryDate",
-    "priorTwoTdWithinThreeYears", "previousDeliveryMode", "previousStillbirth",
-    "previousPreEclampsia", "previousComplicationsNotes",
-)
-private val LABS_KEYS = setOf(
-    "bloodGroup", "hbsAgStatus", "malariaStatus", "hivStatus", "syphilisVdrlStatus",
-    "tshNotes", "diabetes", "hypertension", "tuberculosis", "thyroid", "cardiac",
-    "multiplePregnancy", "medicalHistoryNotes",
-)
-private val RISK_PMSMA_KEYS = setOf("manualHighRiskOverride", "manualHighRiskNotes", "pmsmaCompleted", "pmsmaDate")
-private val WOMAN_DATE_KEYS = setOf("dateOfBirth", "registrationDate", "lmpDate", "eddOverrideDate", "lastDeliveryDate", "pmsmaDate")
-private val ANC_DATE_KEYS = setOf("visitDate", "tdDate", "usgDate", "nextVisitDueDate")
-
 @Composable
 private fun FormTopBar(
     title: String,
@@ -132,7 +116,7 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
     val areas by model.areas.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
-    val today by container.repository.today.collectAsStateWithLifecycle()
+    val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val f = rememberForm {
@@ -146,6 +130,24 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
     var obstetricExpanded by rememberSaveable(old?.id) { mutableStateOf(false) }
     var labsExpanded by rememberSaveable(old?.id) { mutableStateOf(false) }
     var riskPmsmaExpanded by rememberSaveable(old?.id) { mutableStateOf(false) }
+
+    val obstetricKeys = remember {
+        setOf(
+            "gravida", "para", "livingChildren", "abortions", "lastDeliveryDate",
+            "priorTwoTdWithinThreeYears", "previousDeliveryMode", "previousStillbirth",
+            "previousPreEclampsia", "previousComplicationsNotes",
+        )
+    }
+    val labsKeys = remember {
+        setOf(
+            "bloodGroup", "hbsAgStatus", "malariaStatus", "hivStatus", "syphilisVdrlStatus",
+            "tshNotes", "diabetes", "hypertension", "tuberculosis", "thyroid", "cardiac",
+            "multiplePregnancy", "medicalHistoryNotes",
+        )
+    }
+    val riskPmsmaKeys = remember {
+        setOf("manualHighRiskOverride", "manualHighRiskNotes", "pmsmaCompleted", "pmsmaDate")
+    }
 
     val errRequired = stringResource(S.f_err_required)
     val errBadNum = stringResource(S.f_err_invalid_number)
@@ -267,24 +269,21 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         else if (lmp.isAfter(now)) {
             f.markError(if (lmpDirect != null) "lmpDate" else "eddOverrideDate", errFuture)
         }
+        val dateKeys = setOf("dateOfBirth", "registrationDate", "lmpDate", "eddOverrideDate", "lastDeliveryDate", "pmsmaDate")
         f.badKeys.forEach { key ->
-            f.markError(key, if (key in WOMAN_DATE_KEYS) errBadDate else errBadNum)
+            f.markError(key, if (key in dateKeys) errBadDate else errBadNum)
         }
 
         val secret = if (f.flag("removeAadhaar")) "" else aadhaar.ifEmpty { null }
         if (f.errors.isEmpty()) {
             model.save(row, secret, replacedOriginalPhotos.toList(), onDone)
         } else {
-            if (f.errors.keys.any { it in OBSTETRIC_KEYS }) obstetricExpanded = true
-            if (f.errors.keys.any { it in LABS_KEYS }) labsExpanded = true
-            if (f.errors.keys.any { it in RISK_PMSMA_KEYS }) riskPmsmaExpanded = true
+            if (f.errors.keys.any { it in obstetricKeys }) obstetricExpanded = true
+            if (f.errors.keys.any { it in labsKeys }) labsExpanded = true
+            if (f.errors.keys.any { it in riskPmsmaKeys }) riskPmsmaExpanded = true
             scope.launch { scrollState.animateScrollTo(0) }
         }
     }
-
-    val areaOptions = remember(areas) { areas.map { it.id.toString() to displayName(it.name) } }
-    val prevDeliveryOptions = remember { options<PreviousDelivery>() }
-    val testResultOptions = remember { options<TestResult>() }
 
     Column(modifier.fillMaxSize()) {
         FormTopBar(
@@ -309,7 +308,7 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         )
 
         InsetGroupedSection(header = stringResource(S.sec_identity)) {
-            row { f.Choice("areaId", S.f_areaId, areaOptions, optional = false) }
+            row { f.Choice("areaId", S.f_areaId, areas.map { it.id.toString() to displayName(it.name) }, optional = false) }
             row { f.Input("name", S.f_name) }
             row { f.Input("husbandOrGuardianName", S.f_husbandOrGuardianName) }
             row {
@@ -384,7 +383,7 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             f.flag("previousPreEclampsia"),
             f.optional("previousComplicationsNotes") != null,
         ).count { it }
-        val obstetricHasError = f.errors.keys.any { it in OBSTETRIC_KEYS }
+        val obstetricHasError = f.errors.keys.any { it in obstetricKeys }
 
         CollapsibleGroupedSection(
             title = stringResource(S.sec_obstetric),
@@ -408,7 +407,7 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             row { f.Number("abortions", S.f_abortions) }
             row { f.Date("lastDeliveryDate", S.f_lastDeliveryDate, optional = true, minDate = today.minusYears(40), maxDate = today) }
             row { f.Check("priorTwoTdWithinThreeYears", S.f_priorTwoTdWithinThreeYears) }
-            row { f.Choice("previousDeliveryMode", S.f_previousDeliveryMode, prevDeliveryOptions) }
+            row { f.Choice("previousDeliveryMode", S.f_previousDeliveryMode, options<PreviousDelivery>()) }
             row { f.Check("previousStillbirth", S.f_previousStillbirth) }
             row { f.Check("previousPreEclampsia", S.f_previousPreEclampsia) }
             row { f.Input("previousComplicationsNotes", S.f_previousComplicationsNotes) }
@@ -429,7 +428,7 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             f.flag("multiplePregnancy"),
             f.optional("medicalHistoryNotes") != null,
         ).count { it }
-        val labsHasError = f.errors.keys.any { it in LABS_KEYS }
+        val labsHasError = f.errors.keys.any { it in labsKeys }
 
         CollapsibleGroupedSection(
             title = stringResource(S.sec_labs),
@@ -447,11 +446,11 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             },
             hasError = labsHasError,
         ) {
-            row { f.Choice("bloodGroup", S.f_bloodGroup, BLOOD_GROUP_OPTIONS) }
-            row { f.Choice("hbsAgStatus", S.f_hbsAgStatus, testResultOptions) }
-            row { f.Choice("malariaStatus", S.f_malariaStatus, testResultOptions) }
-            row { f.Choice("hivStatus", S.f_hivStatus, testResultOptions) }
-            row { f.Choice("syphilisVdrlStatus", S.f_syphilisVdrlStatus, testResultOptions) }
+            row { f.Choice("bloodGroup", S.f_bloodGroup, listOf("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-").map { it to it }) }
+            row { f.Choice("hbsAgStatus", S.f_hbsAgStatus, options<TestResult>()) }
+            row { f.Choice("malariaStatus", S.f_malariaStatus, options<TestResult>()) }
+            row { f.Choice("hivStatus", S.f_hivStatus, options<TestResult>()) }
+            row { f.Choice("syphilisVdrlStatus", S.f_syphilisVdrlStatus, options<TestResult>()) }
             row { f.Input("tshNotes", S.f_tshNotes) }
             row { f.Check("diabetes", S.f_diabetes) }
             row { f.Check("hypertension", S.f_hypertension) }
@@ -468,7 +467,7 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             f.flag("pmsmaCompleted"),
             f.optional("pmsmaDate") != null,
         ).count { it }
-        val riskPmsmaHasError = f.errors.keys.any { it in RISK_PMSMA_KEYS }
+        val riskPmsmaHasError = f.errors.keys.any { it in riskPmsmaKeys }
 
         CollapsibleGroupedSection(
             title = stringResource(S.sec_risk_pmsma),
@@ -507,7 +506,7 @@ fun AncForm(
     onBack: () -> Unit,
     onDone: () -> Unit,
 ) {
-    val today by container.repository.today.collectAsStateWithLifecycle()
+    val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val f = rememberForm {
@@ -540,9 +539,6 @@ fun AncForm(
             .filter { dose -> dose != TdDose.NONE && (dose == old?.tdDoseGiven || dose !in otherTdDoses) }
             .map { it.name to pretty(it) }
     }
-    val sugarOptions = remember { options<SugarTest>() }
-    val urineOptions = remember { options<UrineLevel>() }
-    val usgOptions = remember { options<UsgType>() }
 
     val selectedTdText = f.text("tdDoseGiven")
     LaunchedEffect(selectedTdText) {
@@ -599,8 +595,9 @@ fun AncForm(
                 f.markError("tdDoseGiven", errRequired)
             }
         }
+        val dateKeys = setOf("visitDate", "tdDate", "usgDate", "nextVisitDueDate")
         f.badKeys.forEach { key ->
-            f.markError(key, if (key in ANC_DATE_KEYS) errBadDate else errBadNum)
+            f.markError(key, if (key in dateKeys) errBadDate else errBadNum)
         }
         if (f.errors.isEmpty()) model.saveVisit(row, onDone)
         else scope.launch { scrollState.animateScrollTo(0) }
@@ -624,10 +621,10 @@ fun AncForm(
             row { f.Number("bpDiastolic", S.f_bpDiastolic) }
             row { f.Number("pulseBpm", S.f_pulseBpm) }
             row { f.Number("hbGramsPerDl", S.f_hbGramsPerDl) }
-            row { f.Choice("bloodSugarTestType", S.f_bloodSugarTestType, sugarOptions) }
+            row { f.Choice("bloodSugarTestType", S.f_bloodSugarTestType, options<SugarTest>()) }
             row { f.Number("bloodSugarMgDl", S.f_bloodSugarMgDl) }
-            row { f.Choice("urineAlbumin", S.f_urineAlbumin, urineOptions) }
-            row { f.Choice("urineSugar", S.f_urineSugar, urineOptions) }
+            row { f.Choice("urineAlbumin", S.f_urineAlbumin, options<UrineLevel>()) }
+            row { f.Choice("urineSugar", S.f_urineSugar, options<UrineLevel>()) }
         }
 
         InsetGroupedSection(header = stringResource(S.sec_exam)) {
@@ -656,7 +653,7 @@ fun AncForm(
         InsetGroupedSection(header = stringResource(S.sec_usg)) {
             row { f.Check("usgDone", S.f_usgDone) }
             row { f.Date("usgDate", S.f_usgDate, optional = true, maxDate = today) }
-            row { f.Choice("usgType", S.f_usgType, usgOptions) }
+            row { f.Choice("usgType", S.f_usgType, options<UsgType>()) }
             row { f.Input("usgSummary", S.f_usgSummary) }
         }
 
@@ -673,18 +670,13 @@ fun AncForm(
 
 @Composable
 fun DeliveryForm(
-    container: AppContainer,
     model: PwDetailViewModel, woman: PregnantWomanEntity, failed: Boolean, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit,
 ) {
-    val today by container.repository.today.collectAsStateWithLifecycle()
+    val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val f = rememberForm { mapOf("deliveryDate" to today.show(), "babyCount" to "1") }
     val count = f.text("babyCount").toIntOrNull() ?: 1
-    val deliveryPlaceOptions = remember { options<DeliveryPlace>() }
-    val deliveryModeOptions = remember { options<DeliveryMode>() }
-    val sexOptions = remember { options<Sex>() }
-    val outcomeOptions = remember { options<OutcomeType>().filter { it.first != "MIXED" } }
 
     val errRequired = stringResource(S.f_err_required)
     val errBadNum = stringResource(S.f_err_invalid_number)
@@ -740,9 +732,9 @@ fun DeliveryForm(
 
         InsetGroupedSection(header = stringResource(S.sec_delivery)) {
             row { f.Date("deliveryDate", S.f_deliveryDate, optional = false, minDate = woman.lmpDate, maxDate = today) }
-            row { f.Choice("deliveryPlace", S.f_deliveryPlace, deliveryPlaceOptions, optional = false) }
-            row { f.Choice("deliveryMode", S.f_deliveryMode, deliveryModeOptions, optional = false) }
-            row { f.Choice("babyCount", S.f_babyCount, BABY_COUNT_OPTIONS, optional = false) }
+            row { f.Choice("deliveryPlace", S.f_deliveryPlace, options<DeliveryPlace>(), optional = false) }
+            row { f.Choice("deliveryMode", S.f_deliveryMode, options<DeliveryMode>(), optional = false) }
+            row { f.Choice("babyCount", S.f_babyCount, (1..4).map { "$it" to "$it" }, optional = false) }
             row { f.Number("pncHbGramsPerDl", S.f_pncHbGramsPerDl) }
             row { f.Input("motherComplicationsNotes", S.f_motherComplicationsNotes) }
         }
@@ -750,12 +742,12 @@ fun DeliveryForm(
         for (i in 1..count) {
             InsetGroupedSection(header = stringResource(S.sec_baby_n, i)) {
                 row { f.Input("label$i", S.f_label) }
-                row { f.Choice("sex$i", S.f_sex, sexOptions) }
+                row { f.Choice("sex$i", S.f_sex, options<Sex>()) }
                 row { f.Number("birthWeightKg$i", S.f_birthWeightKg) }
                 row {
                     f.Choice(
                         "outcomeType$i", S.f_outcomeType,
-                        outcomeOptions, optional = false,
+                        options<OutcomeType>().filter { it.first != "MIXED" }, optional = false,
                     )
                 }
                 row { f.Check("sncuAdmission$i", S.f_sncuAdmission) }
@@ -768,8 +760,8 @@ fun DeliveryForm(
 }
 
 @Composable
-fun PncForm(container: AppContainer, model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit) {
-    val today by container.repository.today.collectAsStateWithLifecycle()
+fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit) {
+    val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val f = rememberForm { mapOf("actualVisitDate" to today.show()) + fieldsOf(old) }
@@ -833,8 +825,8 @@ fun PncForm(container: AppContainer, model: PwDetailViewModel, old: PncVisitEnti
 }
 
 @Composable
-fun HbncForm(container: AppContainer, model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit) {
-    val today by container.repository.today.collectAsStateWithLifecycle()
+fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit) {
+    val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val f = rememberForm { mapOf("actualVisitDate" to today.show()) + fieldsOf(old) }

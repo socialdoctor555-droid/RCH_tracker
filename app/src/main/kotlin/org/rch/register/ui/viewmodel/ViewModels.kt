@@ -71,55 +71,49 @@ private fun urgency(s: PwSummary): Int {
         (if (s.ancDue) 1 else 0)
 }
 
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 class DashboardViewModel(repository: RegisterRepository) : BaseViewModel() {
     val query = MutableStateFlow("")
-    val results = query
-        .debounce { q -> if (q.isBlank()) 0L else 120L }
-        .distinctUntilChanged()
-        .flatMapLatest { repository.search(it) }
-        .state(emptyList())
+    val results = query.flatMapLatest { repository.search(it) }.state(emptyList())
     val counts = repository.summaries
         .map { list -> Kpi.entries.associateWith { kpi -> list.sumOf(kpi.count) } }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
         .state(emptyMap())
-    val extras = combine(repository.summaries, repository.today) { list, now ->
-        val thisMonth = YearMonth.from(now)
-        val thisYear = now.year
-        val delivered = list.filter { it.isDelivered }
-        val deliveredDates = delivered.mapNotNull { it.deliveryDate ?: it.woman.statusChangedDate }
-        DashboardExtras(
-            totalRegistered = list.size,
-            registeredThisMonth = list.count { YearMonth.from(it.woman.registrationDate) == thisMonth },
-            registeredThisYear = list.count { it.woman.registrationDate.year == thisYear },
-            registeredByMonth = list.groupingBy { YearMonth.from(it.woman.registrationDate) }
-                .eachCount()
-                .entries
-                .sortedByDescending { it.key }
-                .map { MonthCount(it.key, it.value) },
-            registeredByYear = list.groupingBy { it.woman.registrationDate.year }
-                .eachCount()
-                .entries
-                .sortedByDescending { it.key }
-                .map { YearCount(it.key, it.value) },
-            totalDelivered = delivered.size,
-            deliveredThisMonth = deliveredDates.count { YearMonth.from(it) == thisMonth },
-            deliveredThisYear = deliveredDates.count { it.year == thisYear },
-            deliveredByMonth = deliveredDates.groupingBy { YearMonth.from(it) }
-                .eachCount()
-                .entries
-                .sortedByDescending { it.key }
-                .map { MonthCount(it.key, it.value) },
-            deliveredByYear = deliveredDates.groupingBy { it.year }
-                .eachCount()
-                .entries
-                .sortedByDescending { it.key }
-                .map { YearCount(it.key, it.value) },
-        )
-    }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
+    val extras = repository.summaries
+        .map { list ->
+            val now = LocalDate.now()
+            val thisMonth = YearMonth.from(now)
+            val thisYear = now.year
+            val delivered = list.filter { it.isDelivered }
+            val deliveredDates = delivered.mapNotNull { it.deliveryDate ?: it.woman.statusChangedDate }
+            DashboardExtras(
+                totalRegistered = list.size,
+                registeredThisMonth = list.count { YearMonth.from(it.woman.registrationDate) == thisMonth },
+                registeredThisYear = list.count { it.woman.registrationDate.year == thisYear },
+                registeredByMonth = list.groupingBy { YearMonth.from(it.woman.registrationDate) }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.key }
+                    .map { MonthCount(it.key, it.value) },
+                registeredByYear = list.groupingBy { it.woman.registrationDate.year }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.key }
+                    .map { YearCount(it.key, it.value) },
+                totalDelivered = delivered.size,
+                deliveredThisMonth = deliveredDates.count { YearMonth.from(it) == thisMonth },
+                deliveredThisYear = deliveredDates.count { it.year == thisYear },
+                deliveredByMonth = deliveredDates.groupingBy { YearMonth.from(it) }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.key }
+                    .map { MonthCount(it.key, it.value) },
+                deliveredByYear = deliveredDates.groupingBy { it.year }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.key }
+                    .map { YearCount(it.key, it.value) },
+            )
+        }
         .state(DashboardExtras())
     val attention = combine(repository.summaries, repository.areas) { list, areas ->
         val names = areas.associate { it.id to it.name }
@@ -127,18 +121,13 @@ class DashboardViewModel(repository: RegisterRepository) : BaseViewModel() {
             .sortedByDescending(::urgency)
             .take(5)
             .map { AttentionItem(it, names[it.woman.areaId].orEmpty()) }
-    }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
-        .state(emptyList())
+    }.state(emptyList())
 }
 
 class AreaViewModel(private val repository: RegisterRepository) : BaseViewModel() {
     val areas = repository.areas.state(emptyList())
     val womenPerArea = repository.summaries
         .map { list -> list.groupingBy { it.woman.areaId }.eachCount() }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
         .state(emptyMap())
     fun save(area: AreaEntity, onDone: () -> Unit) = action(onDone) { repository.saveArea(area) }
     fun delete(area: AreaEntity) = action { repository.deleteArea(area) }
@@ -157,10 +146,7 @@ class PwListViewModel(
                 (kpi == null || kpi.count(item) > 0) &&
                 matchesExtra(item, extraFilter)
         }
-    }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
-        .state(emptyList())
+    }.state(emptyList())
 
     private fun matchesExtra(item: PwSummary, filter: String?): Boolean {
         if (filter == null) return true

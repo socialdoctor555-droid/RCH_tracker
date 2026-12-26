@@ -60,12 +60,11 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
     val detail by model.detail.collectAsStateWithLifecycle()
     val aadhaar by model.aadhaar.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
-    val today by container.repository.today.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(0) }
     var page by rememberSaveable { mutableStateOf("") }
     var statusSheet by remember { mutableStateOf(false) }
     var pendingStatus by remember { mutableStateOf<PwStatus?>(null) }
-    var statusDate by remember { mutableStateOf(today) }
+    var statusDate by remember { mutableStateOf(LocalDate.now()) }
     var statusNotes by remember { mutableStateOf("") }
     var shown by remember { mutableStateOf(false) }
     var profileSheet by remember { mutableStateOf(false) }
@@ -83,11 +82,11 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
         page == "anc" -> AncForm(container, model, w, d.visits, null, failed, modifier, onBack = close, onDone = close)
         page.startsWith("anc:") -> d.visits.firstOrNull { "anc:${it.id}" == page }
             ?.let { AncForm(container, model, w, d.visits, it, failed, modifier, onBack = close, onDone = close) }
-        page == "delivery" -> DeliveryForm(container, model, w, failed, modifier, onBack = close, onDone = close)
+        page == "delivery" -> DeliveryForm(model, w, failed, modifier, onBack = close, onDone = close)
         page.startsWith("pnc:") -> d.pnc.firstOrNull { "pnc:${it.id}" == page }
-            ?.let { PncForm(container, model, it, modifier, onBack = close, onDone = close) }
+            ?.let { PncForm(model, it, modifier, onBack = close, onDone = close) }
         page.startsWith("hbnc:") -> d.delivery?.babies?.flatMap { it.visits }
-            ?.firstOrNull { "hbnc:${it.id}" == page }?.let { HbncForm(container, model, it, modifier, onBack = close, onDone = close) }
+            ?.firstOrNull { "hbnc:${it.id}" == page }?.let { HbncForm(model, it, modifier, onBack = close, onDone = close) }
         else -> Column(modifier.fillMaxSize()) {
             CupertinoTopBar(
                 title = w.name,
@@ -408,7 +407,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                     if (d.pnc.isNotEmpty()) {
                         InsetGroupedSection(header = stringResource(S.sec_pnc_schedule)) {
                             d.pnc.forEach { v ->
-                                val state = container.rules.followUpState(v.status, v.scheduledDate, today)
+                                val state = container.rules.followUpState(v.status, v.scheduledDate, LocalDate.now())
                                 row {
                                     GroupedRow(
                                         title = "PNC Day ${v.dayNumber}",
@@ -424,7 +423,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                     delivery?.babies.orEmpty().forEach { record ->
                         InsetGroupedSection(header = "${record.baby.label} · ${pretty(record.baby.outcomeType)}") {
                             record.visits.forEach { v ->
-                                val state = container.rules.followUpState(v.status, v.scheduledDate, today)
+                                val state = container.rules.followUpState(v.status, v.scheduledDate, LocalDate.now())
                                 row {
                                     val sub = listOfNotNull(
                                         v.actualVisitDate?.displayDate() ?: v.scheduledDate.displayDate(),
@@ -466,7 +465,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                 row {
                     GroupedRow(title = pretty(status)) {
                         statusSheet = false
-                        statusDate = today
+                        statusDate = LocalDate.now()
                         statusNotes = ""
                         pendingStatus = status
                     }
@@ -490,7 +489,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                         onValueChange = { if (it != null) statusDate = it },
                         optional = false,
                         minDate = w.lmpDate,
-                        maxDate = today,
+                        maxDate = LocalDate.now(),
                     )
                 }
                 row {
