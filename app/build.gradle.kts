@@ -27,7 +27,16 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            ndk {
+                // Keep real-device ARM ABIs only; strips unneeded x86/x86_64 native libs from release APKs.
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             signingConfig = signingConfigs.findByName("release")
         }
     }
@@ -36,6 +45,25 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    packaging {
+        resources {
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/DEPENDENCIES",
+                "kotlin-tooling-metadata.json",
+            )
+        }
+    }
+}
+
+composeCompiler {
+    stabilityConfigurationFiles.add(
+        layout.projectDirectory.file("stability_config.conf")
+    )
+    if (project.findProperty("composeCompilerReports") == "true") {
+        reportsDestination.set(layout.buildDirectory.dir("compose_compiler"))
+        metricsDestination.set(layout.buildDirectory.dir("compose_compiler"))
+    }
 }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
@@ -48,17 +76,15 @@ tasks.matching { it.name == "kspReleaseKotlin" }.configureEach {
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.animation)
     implementation(libs.compose.preview)
     debugImplementation(libs.compose.tooling)
-    implementation(libs.compose.material3)
-    implementation(libs.compose.window)
-    implementation(libs.compose.icons)
     implementation(libs.core.ktx)
     implementation(libs.activity.compose)
     implementation(libs.fragment.ktx)
     implementation(libs.lifecycle.runtime)
     implementation(libs.lifecycle.viewmodel)
-    implementation(libs.navigation.compose)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
