@@ -101,4 +101,6 @@
     <string name="auto_backup_notif_updated_body">Saved %1$s · %2$d rolling copies kept · Next in 72h</string>
     <string name="auto_backup_notif_failed_title">Auto-backup needs attention</string>
     <string name="auto_backup_notif_failed_body">Could not write to backup folder. Open Settings to check folder.</string>
+    <string name="auto_backup_banner_now">Backup now</string>
+    <string name="auto_backup_banner_saving">Backing up…</string>
 </resources>

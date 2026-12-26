@@ -63,6 +63,7 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
     val perArea by areaModel.womenPerArea.collectAsStateWithLifecycle()
     val autoBackupState by container.autoBackup.state.collectAsStateWithLifecycle()
     var autoBackupRunning by remember { mutableStateOf(false) }
+    var manualBannerBackupRunning by remember { mutableStateOf(false) }
     var autoBackupFailed by remember { mutableStateOf(false) }
     var checkedSession by rememberSaveable { mutableStateOf(-1) }
     var dismissedBannerSession by rememberSaveable { mutableStateOf(-1) }
@@ -175,6 +176,16 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
                         autoBackupState = autoBackupState,
                         showBackupBanner = autoBackupState.enabled && autoBackupState.isConfigured &&
                             dismissedBannerSession != unlockSession,
+                        backingUpNow = manualBannerBackupRunning || autoBackupRunning,
+                        onBackupNow = {
+                            if (!manualBannerBackupRunning && !autoBackupRunning) {
+                                manualBannerBackupRunning = true
+                                scope.launch {
+                                    container.autoBackup.runBackupNow(postAlertNotification = true)
+                                    manualBannerBackupRunning = false
+                                }
+                            }
+                        },
                         onDismissBackupBanner = { dismissedBannerSession = unlockSession },
                     )
                 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -96,6 +97,8 @@ fun Dashboard(
     modifier: Modifier = Modifier,
     autoBackupState: AutoBackupState = AutoBackupState(),
     showBackupBanner: Boolean = false,
+    backingUpNow: Boolean = false,
+    onBackupNow: () -> Unit = {},
     onDismissBackupBanner: () -> Unit = {},
 ) {
     val model: DashboardViewModel = viewModel(factory = ViewModels.dashboard(container))
@@ -172,6 +175,8 @@ fun Dashboard(
                     item(key = "auto-backup-banner") {
                         AutoBackupBanner(
                             state = autoBackupState,
+                            backingUp = backingUpNow,
+                            onBackupNow = onBackupNow,
                             onOpenSettings = onSettings,
                             onDismiss = onDismissBackupBanner,
                         )
@@ -254,6 +259,8 @@ fun Dashboard(
 @Composable
 private fun AutoBackupBanner(
     state: AutoBackupState,
+    backingUp: Boolean,
+    onBackupNow: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -303,6 +310,39 @@ private fun AutoBackupBanner(
                 style = PinkType.caption.copy(fontFeatureSettings = "tnum"),
                 color = c.textSecondary,
                 maxLines = 2,
+            )
+        }
+        val backupNowLabel = stringResource(
+            if (backingUp) R.string.auto_backup_banner_saving else R.string.auto_backup_banner_now,
+        )
+        val actionTone = if (state.lastError) c.highRisk else Tone(c.accentDeep, c.accentSoft)
+        Row(
+            Modifier.heightIn(min = 32.dp)
+                .pressScaleClickable(
+                    enabled = !backingUp,
+                    onClickLabel = backupNowLabel,
+                    shape = CircleShape,
+                    onClick = onBackupNow,
+                )
+                .background(actionTone.fill)
+                .then(
+                    if (c.isDark) Modifier.border(0.5.dp, actionTone.ink.copy(alpha = 0.35f), CircleShape)
+                    else Modifier,
+                )
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (backingUp) {
+                CupertinoSpinner(size = 14.dp)
+            } else {
+                PinkIcon(R.drawable.ic_backup_now, null, tint = actionTone.ink, size = 15.dp)
+            }
+            PinkText(
+                text = backupNowLabel,
+                style = PinkType.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = actionTone.ink,
+                maxLines = 1,
             )
         }
         val dismissLabel = stringResource(R.string.auto_backup_banner_dismiss)
