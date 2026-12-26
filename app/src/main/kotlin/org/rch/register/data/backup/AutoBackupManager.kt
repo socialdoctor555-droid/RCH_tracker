@@ -319,8 +319,7 @@ class AutoBackupManager(
                 DocumentsContract.deleteDocument(app.contentResolver, oldUri)
             }
         }
-        val remaining = (1 + minOf(others.size, keepOthers)).coerceIn(1, AUTO_BACKUP_MAX_COPIES)
-        return remaining
+        return (1 + minOf(others.size, keepOthers)).coerceIn(1, AUTO_BACKUP_MAX_COPIES)
     }
 
     private fun ensureChannels() {

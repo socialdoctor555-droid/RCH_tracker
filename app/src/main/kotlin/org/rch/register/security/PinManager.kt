@@ -3,6 +3,9 @@ package org.rch.register.security
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
@@ -12,19 +15,76 @@ fun pbkdf2(secret: CharArray, salt: ByteArray): ByteArray =
     SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         .generateSecret(PBEKeySpec(secret, salt, 210_000, 256)).encoded
 
+data class PinLockState(
+    val enabled: Boolean = false,
+    val isSet: Boolean = false,
+    val biometricEnabled: Boolean = false,
+)
+
 class PinManager(context: Context, private val crypto: KeystoreCrypto) {
     private val prefs = context.getSharedPreferences("lock", Context.MODE_PRIVATE)
     private val resolver = context.contentResolver
+
+    private val _state = MutableStateFlow(loadState())
+    val state: StateFlow<PinLockState> = _state.asStateFlow()
+
     val isSet get() = prefs.contains("hash")
+    val isEnabled get() = isSet && prefs.getBoolean("enabled", false)
     val biometricEnabled get() = prefs.getBoolean("bio", false)
+
+    private fun loadState(): PinLockState {
+        val hasHash = prefs.contains("hash")
+        return PinLockState(
+            enabled = hasHash && prefs.getBoolean("enabled", false),
+            isSet = hasHash,
+            biometricEnabled = prefs.getBoolean("bio", false),
+        )
+    }
+
+    private fun refresh() {
+        _state.value = loadState()
+    }
 
     fun create(pin: String, biometric: Boolean) {
         require(pin.length in 4..6 && pin.all { it.isDigit() })
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         // Salt and hash are Keystore-encrypted, so a short PIN cannot be brute-forced from a copied file.
-        prefs.edit().putString("hash", android.util.Base64.encodeToString(
-            crypto.encrypt(salt + pbkdf2(pin.toCharArray(), salt)), android.util.Base64.NO_WRAP))
-            .putBoolean("bio", biometric).apply()
+        prefs.edit()
+            .putString(
+                "hash",
+                android.util.Base64.encodeToString(
+                    crypto.encrypt(salt + pbkdf2(pin.toCharArray(), salt)),
+                    android.util.Base64.NO_WRAP,
+                ),
+            )
+            .putBoolean("bio", biometric)
+            .putBoolean("enabled", true)
+            .remove("fails")
+            .remove("wait")
+            .apply()
+        refresh()
+    }
+
+    fun setEnabled(enabled: Boolean) {
+        if (enabled && !isSet) return
+        prefs.edit().putBoolean("enabled", enabled).apply()
+        refresh()
+    }
+
+    fun setBiometricEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("bio", enabled).apply()
+        refresh()
+    }
+
+    fun clearPin() {
+        prefs.edit()
+            .remove("hash")
+            .remove("bio")
+            .putBoolean("enabled", false)
+            .remove("fails")
+            .remove("wait")
+            .apply()
+        refresh()
     }
 
     /** Counts time since boot, so changing the phone's clock cannot end a lockout. */

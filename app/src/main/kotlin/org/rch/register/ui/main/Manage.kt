@@ -1,6 +1,8 @@
 package org.rch.register.ui.main
 
 import android.Manifest
+import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,12 +20,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R
@@ -31,10 +37,17 @@ import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.AreaEntity
 import org.rch.register.di.AppContainer
 import org.rch.register.ui.cupertino.*
+import org.rch.register.ui.lock.LockScreen
 import org.rch.register.ui.viewmodel.AreaViewModel
 import org.rch.register.ui.viewmodel.BackupViewModel
 import org.rch.register.ui.viewmodel.ViewModels
 import java.time.LocalDate
+
+private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}
 
 @Composable
 fun AreasScreen(model: AreaViewModel, areas: List<AreaEntity>, modifier: Modifier) {
@@ -110,15 +123,21 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
     val model: BackupViewModel = viewModel(factory = ViewModels.backup(container))
     val busy by model.busy.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
+    val pinState by container.pin.state.collectAsStateWithLifecycle()
     val autoState by container.autoBackup.state.collectAsStateWithLifecycle()
     val themeStore = LocalThemeStore.current
     val colors = Pink.colors
+    val context = LocalContext.current
+    val activity = remember(context) { context.findFragmentActivity() }
+
     // Only the chosen file is saved across a re-lock, never the password.
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     var restoring by rememberSaveable { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     var autoStatusMsg by remember { mutableStateOf<String?>(null) }
     var autoStatusError by remember { mutableStateOf(false) }
+    var showPinSetup by rememberSaveable { mutableStateOf(false) }
+    var showRemovePinConfirm by remember { mutableStateOf(false) }
     var showAutoSetup by rememberSaveable { mutableStateOf(false) }
     var showChangePassword by rememberSaveable { mutableStateOf(false) }
     var pendingFolderUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -129,6 +148,8 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
     val folderUpdatedText = stringResource(R.string.auto_backup_folder_updated)
     val passwordUpdatedText = stringResource(R.string.auto_backup_password_updated)
     val failedText = stringResource(R.string.auto_backup_failed_short)
+    val pinSavedText = stringResource(R.string.pin_saved_msg)
+    val pinRemovedText = stringResource(R.string.pin_removed_msg)
 
     fun reset() {
         done = false
@@ -197,6 +218,81 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
                     selected = themeStore.palette,
                     onSelect = { themeStore.palette = it },
                 )
+            }
+        }
+
+        InsetGroupedSection(header = stringResource(R.string.pin_settings_header)) {
+            row(58.dp) {
+                GroupedRow(
+                    title = stringResource(R.string.pin_lock_toggle_title),
+                    subtitle = stringResource(
+                        if (pinState.enabled) R.string.pin_lock_toggle_on_sub
+                        else R.string.pin_lock_toggle_off_sub,
+                    ),
+                    icon = R.drawable.ic_lock,
+                    showChevron = false,
+                    trailing = {
+                        CupertinoSwitch(
+                            checked = pinState.enabled,
+                            enabled = !busy,
+                            onCheckedChange = { wantOn ->
+                                reset()
+                                if (wantOn) {
+                                    if (pinState.isSet) {
+                                        container.pin.setEnabled(true)
+                                    } else {
+                                        showPinSetup = true
+                                    }
+                                } else {
+                                    container.pin.setEnabled(false)
+                                }
+                            },
+                        )
+                    },
+                )
+            }
+            if (pinState.enabled) {
+                row {
+                    GroupedRow(
+                        title = stringResource(R.string.biometric_enable),
+                        showChevron = false,
+                        trailing = {
+                            CupertinoSwitch(
+                                checked = pinState.biometricEnabled,
+                                enabled = !busy,
+                                onCheckedChange = { container.pin.setBiometricEnabled(it) },
+                            )
+                        },
+                    )
+                }
+            }
+            if (pinState.isSet) {
+                row {
+                    Box(Modifier.padding(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CupertinoButton(
+                                text = stringResource(R.string.pin_change_btn),
+                                onClick = {
+                                    reset()
+                                    showPinSetup = true
+                                },
+                                modifier = Modifier.weight(1f),
+                                kind = ButtonKind.SOFT,
+                                enabled = !busy,
+                            )
+                            CupertinoButton(
+                                text = stringResource(R.string.pin_remove_btn),
+                                onClick = {
+                                    reset()
+                                    showRemovePinConfirm = true
+                                },
+                                modifier = Modifier.weight(1f),
+                                kind = ButtonKind.DESTRUCTIVE,
+                                enabled = !busy,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -384,6 +480,67 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
             )
         }
         if (failed) PinkText(stringResource(R.string.failed), style = PinkType.footnote, color = colors.highRisk.ink)
+    }
+
+    // Full-screen PIN setup / change dialog
+    if (showPinSetup) {
+        Dialog(
+            onDismissRequest = { showPinSetup = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(colors.canvas)
+                    .safeDrawingPadding()
+                    .imePadding()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                LockScreen(
+                    activity = activity,
+                    manager = container.pin,
+                    forceSetup = true,
+                    onCancel = { showPinSetup = false },
+                    onUnlocked = {
+                        showPinSetup = false
+                        autoStatusError = false
+                        autoStatusMsg = pinSavedText
+                    },
+                )
+            }
+        }
+    }
+
+    // Confirm remove PIN sheet
+    CupertinoSheet(
+        visible = showRemovePinConfirm,
+        onDismiss = { showRemovePinConfirm = false },
+        title = stringResource(R.string.pin_remove_title),
+    ) {
+        PinkText(
+            stringResource(R.string.pin_remove_body),
+            style = PinkType.footnote,
+            color = colors.textSecondary,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CupertinoButton(
+                stringResource(R.string.action_cancel),
+                { showRemovePinConfirm = false },
+                Modifier.weight(1f),
+                ButtonKind.SOFT,
+            )
+            CupertinoButton(
+                stringResource(R.string.pin_remove_btn),
+                {
+                    container.pin.clearPin()
+                    showRemovePinConfirm = false
+                    autoStatusError = false
+                    autoStatusMsg = pinRemovedText
+                },
+                Modifier.weight(1f),
+                ButtonKind.DESTRUCTIVE,
+            )
+        }
     }
 
     // Auto-backup first-time setup sheet

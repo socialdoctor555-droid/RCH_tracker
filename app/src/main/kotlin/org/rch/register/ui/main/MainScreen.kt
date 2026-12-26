@@ -29,6 +29,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,7 +53,7 @@ private val DRAWER_WIDTH = 300.dp
 
 /** Routes: home, areas, settings, area:<id>, kpi:<name>. */
 @Composable
-fun MainScreen(container: AppContainer) {
+fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
     var route by rememberSaveable { mutableStateOf("home") }
     var drawerOpen by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
@@ -58,6 +61,29 @@ fun MainScreen(container: AppContainer) {
     val areaModel: AreaViewModel = viewModel(factory = ViewModels.areas(container))
     val areas by areaModel.areas.collectAsStateWithLifecycle()
     val perArea by areaModel.womenPerArea.collectAsStateWithLifecycle()
+    val autoBackupState by container.autoBackup.state.collectAsStateWithLifecycle()
+    var autoBackupRunning by remember { mutableStateOf(false) }
+    var autoBackupFailed by remember { mutableStateOf(false) }
+    var checkedSession by rememberSaveable { mutableStateOf(-1) }
+    var dismissedBannerSession by rememberSaveable { mutableStateOf(-1) }
+
+    LaunchedEffect(unlockSession) {
+        if (unlockSession > 0 && unlockSession != checkedSession) {
+            checkedSession = unlockSession
+            val s = container.autoBackup.state.value
+            if (s.enabled && s.isConfigured) {
+                if (s.isDue()) {
+                    autoBackupFailed = false
+                    autoBackupRunning = true
+                    val ok = container.autoBackup.runBackupNow(postAlertNotification = true)
+                    autoBackupRunning = false
+                    if (!ok) autoBackupFailed = true
+                } else {
+                    container.autoBackup.postStatusNotification()
+                }
+            }
+        }
+    }
 
     fun setDrawer(open: Boolean) {
         drawerOpen = open
@@ -146,6 +172,10 @@ fun MainScreen(container: AppContainer) {
                         onExtra = { go("extra:$it") },
                         onWoman = openWoman,
                         modifier = content,
+                        autoBackupState = autoBackupState,
+                        showBackupBanner = autoBackupState.enabled && autoBackupState.isConfigured &&
+                            dismissedBannerSession != unlockSession,
+                        onDismissBackupBanner = { dismissedBannerSession = unlockSession },
                     )
                 }
             }
@@ -173,6 +203,115 @@ fun MainScreen(container: AppContainer) {
                         onDragStopped = { velocity -> setDrawer(velocity > -800f && progress.value > 0.5f) },
                     ),
             ) { go(it) }
+        }
+    }
+
+    if (autoBackupRunning || autoBackupFailed) {
+        AutoBackupPromptDialog(
+            running = autoBackupRunning,
+            folderLabel = autoBackupState.folderLabel,
+            onRetry = {
+                autoBackupFailed = false
+                autoBackupRunning = true
+                scope.launch {
+                    val ok = container.autoBackup.runBackupNow(postAlertNotification = true)
+                    autoBackupRunning = false
+                    if (!ok) autoBackupFailed = true
+                }
+            },
+            onOpenSettings = {
+                autoBackupFailed = false
+                go("settings")
+            },
+            onContinue = { autoBackupFailed = false },
+        )
+    }
+}
+
+@Composable
+private fun AutoBackupPromptDialog(
+    running: Boolean,
+    folderLabel: String,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onContinue: () -> Unit,
+) {
+    val c = Pink.colors
+    val cardShape = RoundedCornerShape(26.dp)
+    Dialog(
+        onDismissRequest = { if (!running) onContinue() },
+        properties = DialogProperties(
+            dismissOnBackPress = !running,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(c.scrim).padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                Modifier.widthIn(max = 380.dp).fillMaxWidth()
+                    .clip(cardShape).background(c.surface)
+                    .then(if (c.isDark) Modifier.border(0.5.dp, c.hairline, cardShape) else Modifier)
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                IconBadge(
+                    icon = if (running) R.drawable.ic_lock else R.drawable.ic_warning,
+                    tone = if (running) Tone(c.accentDeep, c.accentSoft) else c.highRisk,
+                    size = 52.dp,
+                )
+                PinkText(
+                    text = stringResource(
+                        if (running) R.string.auto_backup_running_title else R.string.auto_backup_failed_title,
+                    ),
+                    style = PinkType.title,
+                    textAlign = TextAlign.Center,
+                )
+                PinkText(
+                    text = if (running) {
+                        stringResource(R.string.auto_backup_running_body, folderLabel)
+                    } else {
+                        stringResource(R.string.auto_backup_failed_body)
+                    },
+                    style = PinkType.footnote,
+                    color = c.textSecondary,
+                    textAlign = TextAlign.Center,
+                )
+                if (running) {
+                    Box(Modifier.padding(top = 6.dp, bottom = 2.dp)) {
+                        CupertinoSpinner(size = 32.dp)
+                    }
+                } else {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CupertinoButton(
+                            stringResource(R.string.auto_backup_retry),
+                            onRetry,
+                            Modifier.fillMaxWidth(),
+                            ButtonKind.PRIMARY,
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CupertinoButton(
+                                stringResource(R.string.auto_backup_open_settings),
+                                onOpenSettings,
+                                Modifier.weight(1f),
+                                ButtonKind.SOFT,
+                            )
+                            CupertinoButton(
+                                stringResource(R.string.auto_backup_continue),
+                                onContinue,
+                                Modifier.weight(1f),
+                                ButtonKind.SOFT,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

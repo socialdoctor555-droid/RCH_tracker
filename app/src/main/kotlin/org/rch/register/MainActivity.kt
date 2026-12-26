@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.rch.register.ui.cupertino.*
@@ -29,8 +30,19 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (!app.pin.isEnabled) {
+            app.unlocked = true
+            if (app.unlockSession == 0 ||
+                (app.backgroundedAt > 0L && SystemClock.elapsedRealtime() - app.backgroundedAt > RELOCK_AFTER_MS)
+            ) {
+                app.unlockSession++
+            }
+            return
+        }
         // A short grace period keeps the session open while the camera or a file picker is used.
-        if (SystemClock.elapsedRealtime() - app.backgroundedAt > RELOCK_AFTER_MS) app.unlocked = false
+        if (app.backgroundedAt > 0L && SystemClock.elapsedRealtime() - app.backgroundedAt > RELOCK_AFTER_MS) {
+            app.unlocked = false
+        }
     }
 
     override fun onStop() {
@@ -49,12 +61,17 @@ class MainActivity : FragmentActivity() {
                     else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
                 }
+                val pinState by app.pin.state.collectAsStateWithLifecycle()
+                val needsLock = pinState.enabled && !app.unlocked
                 Box(Modifier.fillMaxSize().background(colors.canvas)) {
                     // Keeps the current screen and any pending file pick across a re-lock.
                     val holder = rememberSaveableStateHolder()
-                    if (!app.unlocked) {
+                    if (needsLock) {
                         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(24.dp), Alignment.Center) {
-                            LockScreen(this@MainActivity, app.pin) { app.unlocked = true }
+                            LockScreen(this@MainActivity, app.pin) {
+                                app.unlocked = true
+                                app.unlockSession++
+                            }
                         }
                     } else {
                         var opened by remember { mutableStateOf<Boolean?>(null) }
@@ -64,7 +81,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                         when (opened) {
-                            true -> holder.SaveableStateProvider("main") { MainScreen(app.container) }
+                            true -> holder.SaveableStateProvider("main") { MainScreen(app.container, app.unlockSession) }
                             false -> Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Alignment.Center) {
                                 PinkText(stringResource(R.string.db_error), textAlign = TextAlign.Center)
                             }

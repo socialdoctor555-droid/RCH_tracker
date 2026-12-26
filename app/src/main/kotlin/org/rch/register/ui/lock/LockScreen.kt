@@ -1,5 +1,6 @@
 package org.rch.register.ui.lock
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricPrompt
@@ -16,10 +17,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -35,11 +37,18 @@ import org.rch.register.security.PinManager
 import org.rch.register.ui.cupertino.*
 
 @Composable
-fun LockScreen(activity: FragmentActivity, manager: PinManager, onUnlocked: () -> Unit) {
-    val setup = remember { !manager.isSet }
+fun LockScreen(
+    activity: FragmentActivity?,
+    manager: PinManager,
+    forceSetup: Boolean = false,
+    onCancel: (() -> Unit)? = null,
+    onUnlocked: () -> Unit,
+) {
+    val context = LocalContext.current
+    val setup = remember(forceSetup) { forceSetup || !manager.isSet }
     var pin by remember { mutableStateOf("") }
     var first by remember { mutableStateOf<String?>(null) }
-    var biometric by remember { mutableStateOf(false) }
+    var biometric by remember { mutableStateOf(manager.biometricEnabled) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -49,11 +58,16 @@ fun LockScreen(activity: FragmentActivity, manager: PinManager, onUnlocked: () -
     val title = stringResource(R.string.app_short_name)
     val usePin = stringResource(R.string.pin_enter)
 
+    if (onCancel != null) {
+        BackHandler { onCancel() }
+    }
+
     fun showBiometric() {
+        val host = activity ?: return
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onUnlocked()
         }
-        BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback).authenticate(
+        BiometricPrompt(host, ContextCompat.getMainExecutor(host), callback).authenticate(
             BiometricPrompt.PromptInfo.Builder().setTitle(title).setNegativeButtonText(usePin)
                 .setAllowedAuthenticators(BIOMETRIC_STRONG).build())
     }
@@ -86,7 +100,7 @@ fun LockScreen(activity: FragmentActivity, manager: PinManager, onUnlocked: () -
             busy = false
             if (ok) onUnlocked() else {
                 val seconds = manager.secondsLocked()
-                reject(if (seconds > 0) activity.getString(R.string.pin_locked, seconds.toInt()) else wrong)
+                reject(if (seconds > 0) context.getString(R.string.pin_locked, seconds.toInt()) else wrong)
             }
         }
     }
@@ -164,9 +178,13 @@ fun LockScreen(activity: FragmentActivity, manager: PinManager, onUnlocked: () -
                 stringResource(R.string.pin_continue), ::submit,
                 Modifier.width(size * 3 + 40.dp), enabled = pin.length >= 4 && !busy,
             )
-            if (!setup && manager.biometricEnabled) CupertinoButton(
+            if (!setup && manager.biometricEnabled && activity != null) CupertinoButton(
                 stringResource(R.string.biometric_use), ::showBiometric,
                 Modifier.width(size * 3 + 40.dp), ButtonKind.SOFT,
+            )
+            if (onCancel != null) CupertinoButton(
+                stringResource(R.string.action_cancel), onCancel,
+                Modifier.width(size * 3 + 40.dp), ButtonKind.SOFT, enabled = !busy,
             )
         }
     }
