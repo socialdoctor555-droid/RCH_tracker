@@ -48,6 +48,101 @@ jobs:
           APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
           PERMS=$("$AAPT" dump permissions "$APK")
           if echo "$PERMS" | grep -E 'android.permission.(INTERNET|ACCESS_NETWORK_STATE)'; then exit 1; fi
+      - name: Verify Baseline Profile, ABIs, and 16 KB ELF alignment
+        run: |
+          APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
+          test -n "$APK"
+          python3 - "$APK" "${KEYSTORE_PATH:-}" <<'PY'
+          import os, struct, sys, zipfile
+
+          apk_path = sys.argv[1]
+          is_release = bool(sys.argv[2]) or "/release/" in apk_path.replace("\\", "/")
+          apk_mb = os.path.getsize(apk_path) / (1024 * 1024)
+          print(f"APK: {apk_path} ({apk_mb:.2f} MB, release={is_release})")
+
+          errors = []
+          so_rows = []
+          prof_size = 0
+          profm_size = 0
+
+          with zipfile.ZipFile(apk_path, "r") as zf:
+              names = set(zf.namelist())
+              if "assets/dexopt/baseline.prof" in names:
+                  prof_size = zf.getinfo("assets/dexopt/baseline.prof").file_size
+              if "assets/dexopt/baseline.profm" in names:
+                  profm_size = zf.getinfo("assets/dexopt/baseline.profm").file_size
+
+              if is_release:
+                  if prof_size <= 0 or profm_size <= 0:
+                      errors.append(
+                          f"Missing or empty Baseline Profile in release APK "
+                          f"(baseline.prof={prof_size} B, baseline.profm={profm_size} B)"
+                      )
+
+              with open(apk_path, "rb") as raw_apk:
+                  for info in sorted(zf.infolist(), key=lambda i: i.filename):
+                      if not info.filename.startswith("lib/") or not info.filename.endswith(".so"):
+                          continue
+                      abi = info.filename.split("/")[1]
+                      if is_release and abi in ("x86", "x86_64"):
+                          errors.append(f"Unexpected non-ARM library in release APK: {info.filename}")
+
+                      data = zf.read(info.filename)
+                      if len(data) < 64 or data[:4] != b"\x7fELF":
+                          errors.append(f"Invalid ELF header: {info.filename}")
+                          continue
+
+                      elf_class = data[4]  # 1 = 32-bit, 2 = 64-bit
+                      elf_endian = "<" if data[5] == 1 else ">"
+                      min_align = None
+                      if elf_class == 2:
+                          e_phoff = struct.unpack_from(elf_endian + "Q", data, 32)[0]
+                          e_phentsize, e_phnum = struct.unpack_from(elf_endian + "HH", data, 54)
+                          for idx in range(e_phnum):
+                              off = e_phoff + idx * e_phentsize
+                              p_type = struct.unpack_from(elf_endian + "I", data, off)[0]
+                              if p_type == 1:  # PT_LOAD
+                                  p_align = struct.unpack_from(elf_endian + "Q", data, off + 48)[0]
+                                  min_align = p_align if min_align is None else min(min_align, p_align)
+                          if min_align is None or min_align < 16384 or (min_align % 16384 != 0):
+                              errors.append(
+                                  f"{info.filename} PT_LOAD alignment is {min_align} B (requires >= 16384 B)"
+                              )
+
+                      zip_aligned = "compressed"
+                      if info.compress_type == zipfile.ZIP_STORED:
+                          raw_apk.seek(info.header_offset + 26)
+                          fname_len, extra_len = struct.unpack("<HH", raw_apk.read(4))
+                          data_offset = info.header_offset + 30 + fname_len + extra_len
+                          if elf_class == 2 and (data_offset % 16384 != 0):
+                              zip_aligned = f"offset={data_offset} (not 16KB)"
+                          else:
+                              zip_aligned = "16KB-ok" if (data_offset % 16384 == 0) else "4KB-ok"
+
+                      align_label = f"{min_align // 1024} KB" if min_align else "32-bit"
+                      so_rows.append((info.filename, f"{info.file_size / 1024:.1f} KB", align_label, zip_aligned))
+
+          print(f"Baseline Profile: baseline.prof={prof_size} B, baseline.profm={profm_size} B")
+          for row in so_rows:
+              print("  .so:", " | ".join(row))
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write("### Build & Alignment Verification\n")
+                  sf.write(f"- **APK:** `{os.path.basename(apk_path)}` (**{apk_mb:.2f} MB**)\n")
+                  sf.write(f"- **Baseline Profile:** `baseline.prof` ({prof_size:,} B), `baseline.profm` ({profm_size:,} B)\n")
+                  if so_rows:
+                      sf.write("\n| Native Library | Size | ELF PT_LOAD | ZIP Packing |\n")
+                      sf.write("| --- | ---: | ---: | --- |\n")
+                      for fn, sz, al, zp in so_rows:
+                          sf.write(f"| `{fn}` | {sz} | {al} | {zp} |\n")
+
+          if errors:
+              for err in errors:
+                  print("ERROR:", err, file=sys.stderr)
+              sys.exit(1)
+          PY
       - uses: actions/upload-artifact@v5
         with:
           name: janani-apk

@@ -101,5 +101,6 @@ dependencies {
     implementation(libs.biometric)
     implementation(libs.exifinterface)
     implementation(libs.coroutines)
+    implementation(libs.profileinstaller)
     testImplementation(libs.junit)
 }

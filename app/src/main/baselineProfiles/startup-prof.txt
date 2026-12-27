@@ -1,0 +1,27 @@
+# Startup Profile for R8 DEX layout optimization (primary classes.dex cold-start ordering)
+Lorg/rch/register/RchApplication;
+Lorg/rch/register/MainActivity;
+Lorg/rch/register/di/AppContainer;
+Lorg/rch/register/security/KeystoreCrypto;
+Lorg/rch/register/security/PinManager;
+Lorg/rch/register/data/db/AppDatabase;
+Lorg/rch/register/data/db/AppDatabase_Impl;
+Lorg/rch/register/data/db/DatabaseProvider;
+Lorg/rch/register/data/repository/RegisterRepository;
+Lorg/rch/register/domain/ClinicalRules;
+Lorg/rch/register/ui/cupertino/PinkThemeKt;
+Lorg/rch/register/ui/cupertino/PinkColors;
+Lorg/rch/register/ui/cupertino/PinkType;
+Lorg/rch/register/ui/cupertino/ThemeStore;
+Lorg/rch/register/ui/cupertino/AppPalette;
+Lorg/rch/register/ui/cupertino/ThemeMode;
+Lorg/rch/register/ui/cupertino/SurfaceTone;
+Lorg/rch/register/ui/cupertino/Tone;
+Lorg/rch/register/ui/cupertino/ComponentsKt;
+Lorg/rch/register/ui/lock/LockScreenKt;
+Lorg/rch/register/ui/main/MainScreenKt;
+Lorg/rch/register/ui/main/ListsKt;
+Lorg/rch/register/ui/viewmodel/BaseViewModel;
+Lorg/rch/register/ui/viewmodel/DashboardViewModel;
+Lorg/rch/register/ui/viewmodel/AreaViewModel;
+Lorg/rch/register/ui/viewmodel/ViewModels;

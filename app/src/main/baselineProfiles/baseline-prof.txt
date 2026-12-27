@@ -1,0 +1,26 @@
+# Baseline Profile for ANM's Janani (org.rch.register)
+# Merged with Compose, Room, Lifecycle, and Core library profiles by AGP and
+# rewritten by R8 for minified release builds. Installed on sideloaded APKs by
+# androidx.profileinstaller for faster cold start and jank-free first visits.
+
+# --- Cold start, unlock, repository, and Dashboard hot paths (Hot + Startup + Post-startup) ---
+HSPLorg/rch/register/RchApplication;->**(**)**
+HSPLorg/rch/register/MainActivity**;->**(**)**
+HSPLorg/rch/register/di/**;->**(**)**
+HSPLorg/rch/register/security/**;->**(**)**
+HSPLorg/rch/register/domain/**;->**(**)**
+HSPLorg/rch/register/data/db/**;->**(**)**
+HSPLorg/rch/register/data/repository/**;->**(**)**
+HSPLorg/rch/register/ui/cupertino/**;->**(**)**
+HSPLorg/rch/register/ui/lock/**;->**(**)**
+HSPLorg/rch/register/ui/viewmodel/**;->**(**)**
+HSPLorg/rch/register/ui/main/MainScreen**;->**(**)**
+HSPLorg/rch/register/ui/main/Lists**;->**(**)**
+
+# --- Post-startup interactive screens (Hot + Post-startup; prevents first-visit JIT spikes) ---
+HPLorg/rch/register/data/photo/**;->**(**)**
+HPLorg/rch/register/ui/main/Detail**;->**(**)**
+HPLorg/rch/register/ui/main/Form**;->**(**)**
+HPLorg/rch/register/ui/main/Manage**;->**(**)**
+HPLorg/rch/register/ui/main/Photos**;->**(**)**
+HPLorg/rch/register/ui/main/Onboarding**;->**(**)**
