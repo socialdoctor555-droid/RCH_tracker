@@ -38,11 +38,37 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
 
-private val PillDateFormatter: DateTimeFormatter
-    get() = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
+@Volatile private var cachedPillFmt: Pair<Locale, DateTimeFormatter>? = null
+@Volatile private var cachedMonthYearFmt: Pair<Locale, DateTimeFormatter>? = null
 
-private val MonthYearFormatter: DateTimeFormatter
-    get() = DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault())
+private fun pillDateFormatter(): DateTimeFormatter {
+    val locale = Locale.getDefault()
+    val cached = cachedPillFmt
+    if (cached != null && cached.first == locale) return cached.second
+    return DateTimeFormatter.ofPattern("d MMM yyyy", locale).also { cachedPillFmt = locale to it }
+}
+
+private fun monthYearFormatter(): DateTimeFormatter {
+    val locale = Locale.getDefault()
+    val cached = cachedMonthYearFmt
+    if (cached != null && cached.first == locale) return cached.second
+    return DateTimeFormatter.ofPattern("MMM yyyy", locale).also { cachedMonthYearFmt = locale to it }
+}
+
+private val CalRounded12 = RoundedCornerShape(12.dp)
+private val CalTabletShape = RoundedCornerShape(26.dp)
+private val CalPhoneSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+private val CalStatSemiBold = PinkType.stat.copy(fontWeight = FontWeight.SemiBold)
+private val CalStatNormal = PinkType.stat.copy(fontWeight = FontWeight.Normal)
+private val CalStatBold = PinkType.stat.copy(fontWeight = FontWeight.Bold)
+private val CalStatMedium = PinkType.stat.copy(fontWeight = FontWeight.Medium)
+private val CalFootnoteSemiBold = PinkType.footnote.copy(fontWeight = FontWeight.SemiBold)
+private val CalFootnoteSemiBoldTnum = PinkType.footnote.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+private val CalFootnoteBold = PinkType.footnote.copy(fontWeight = FontWeight.Bold)
+private val CalFootnoteMedium = PinkType.footnote.copy(fontWeight = FontWeight.Medium)
+private val CalDayBold = PinkType.subhead.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold)
+private val CalDayMedium = PinkType.subhead.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium)
+private val AllMonths = (1..12).map(Month::of)
 
 private val WeekDays = listOf(
     DayOfWeek.MONDAY,
@@ -54,7 +80,7 @@ private val WeekDays = listOf(
     DayOfWeek.SUNDAY,
 )
 
-fun LocalDate.displayDate(): String = format(PillDateFormatter)
+fun LocalDate.displayDate(): String = format(pillDateFormatter())
 
 /**
  * Classic iOS/Miuix grouped form row for selecting a [LocalDate].
@@ -85,16 +111,15 @@ fun CupertinoDateFieldRow(
     val openLabel = stringResource(R.string.cal_open_picker)
 
     Column(modifier = modifier.fillMaxWidth()) {
-        val highlightShape = RoundedCornerShape(12.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
                     if (hasError) {
                         Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            .clip(highlightShape)
+                            .clip(CalRounded12)
                             .background(errTone.fill)
-                            .border(1.5.dp, errTone.ink, highlightShape)
+                            .border(1.5.dp, errTone.ink, CalRounded12)
                     } else Modifier,
                 )
                 .pressScaleClickable(
@@ -137,9 +162,9 @@ fun CupertinoDateFieldRow(
 
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(CalRounded12)
                         .background(pillBg)
-                        .then(if (hasError) Modifier.border(1.dp, errTone.ink.copy(alpha = 0.7f), RoundedCornerShape(12.dp)) else Modifier)
+                        .then(if (hasError) Modifier.border(1.dp, errTone.ink.copy(alpha = 0.7f), CalRounded12) else Modifier)
                         .padding(horizontal = 11.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -147,9 +172,7 @@ fun CupertinoDateFieldRow(
                     PinkIcon(R.drawable.ic_calendar, null, tint = pillInk, size = 15.dp)
                     PinkText(
                         text = formatted ?: placeholder,
-                        style = PinkType.stat.copy(
-                            fontWeight = if (formatted != null || hasError) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
+                        style = if (formatted != null || hasError) CalStatSemiBold else CalStatNormal,
                         color = pillInk,
                         maxLines = 1,
                     )
@@ -240,8 +263,7 @@ fun CupertinoCalendarSheet(
                 .pointerInput(Unit) { detectTapGestures { onDismiss() } },
         ) {
             val isTablet = maxWidth >= 600.dp
-            val shape = if (isTablet) RoundedCornerShape(26.dp)
-            else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            val shape = if (isTablet) CalTabletShape else CalPhoneSheetShape
 
             val containerMod = if (isTablet) {
                 Modifier
@@ -287,11 +309,11 @@ fun CupertinoCalendarSheet(
                 ) {
                     PinkText(
                         title, Modifier.weight(1f).padding(end = 8.dp),
-                        PinkType.footnote.copy(fontWeight = FontWeight.SemiBold), c.textSecondary, maxLines = 1,
+                        CalFootnoteSemiBold, c.textSecondary, maxLines = 1,
                     )
                     PinkText(
                         selectedDate?.displayDate() ?: stringResource(R.string.cal_select_date),
-                        style = PinkType.footnote.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                        style = CalFootnoteSemiBoldTnum,
                         color = if (selectedDate != null) c.accentDeep else c.textTertiary,
                         maxLines = 1,
                     )
@@ -380,7 +402,7 @@ private fun CalendarHeaderRow(
     onNext: () -> Unit,
 ) {
     val c = Pink.colors
-    val label = remember(displayedMonth) { displayedMonth.format(MonthYearFormatter) }
+    val label = remember(displayedMonth) { displayedMonth.format(monthYearFormatter()) }
     val caret = if (isMonthYearOpen) "▴" else "▾"
 
     Row(
@@ -390,7 +412,7 @@ private fun CalendarHeaderRow(
     ) {
         Row(
             Modifier.pressScaleClickable(
-                shape = RoundedCornerShape(12.dp),
+                shape = CalRounded12,
                 onClickLabel = stringResource(R.string.cal_toggle_month_year),
                 onClick = onToggle,
             ).background(c.accentSoft).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -398,7 +420,7 @@ private fun CalendarHeaderRow(
         ) {
             PinkText(
                 "$label $caret",
-                style = PinkType.stat.copy(fontWeight = FontWeight.Bold),
+                style = CalStatBold,
                 color = c.accentDeep,
                 maxLines = 1,
             )
@@ -456,6 +478,7 @@ private fun CalendarMonthGrid(
     }
     val leadingBlanks = remember(displayedMonth) { displayedMonth.atDay(1).dayOfWeek.value - 1 }
     val daysInMonth = remember(displayedMonth) { displayedMonth.lengthOfMonth() }
+    val dayDates = remember(displayedMonth) { Array(daysInMonth) { displayedMonth.atDay(it + 1) } }
     val rows = remember(leadingBlanks, daysInMonth) { (leadingBlanks + daysInMonth + 6) / 7 }
 
     Column(
@@ -485,7 +508,7 @@ private fun CalendarMonthGrid(
                 for (col in 0 until 7) {
                     val dayNum = row * 7 + col - leadingBlanks + 1
                     if (dayNum in 1..daysInMonth) {
-                        val date = displayedMonth.atDay(dayNum)
+                        val date = dayDates[dayNum - 1]
                         CalendarDayCell(
                             dayNumber = dayNum,
                             selected = date == selectedDate,
@@ -531,10 +554,7 @@ private fun CalendarDayCell(
         Box(circle, contentAlignment = Alignment.Center) {
             PinkText(
                 dayNumber.toString(),
-                style = PinkType.subhead.copy(
-                    fontFeatureSettings = "tnum",
-                    fontWeight = if (selected || isToday) FontWeight.Bold else FontWeight.Medium,
-                ),
+                style = if (selected || isToday) CalDayBold else CalDayMedium,
                 color = when {
                     selected -> c.onAccent
                     !enabled -> c.textTertiary.copy(alpha = 0.42f)
@@ -572,7 +592,6 @@ private fun MonthYearSwitcher(
         val idx = years.indexOf(displayedMonth.year)
         if (idx >= 0) yearState.scrollToItem((idx - 2).coerceAtLeast(0))
     }
-    val months = remember { (1..12).map(Month::of) }
 
     Column(Modifier.fillMaxWidth()) {
         PinkText(stringResource(R.string.cal_year_label).uppercase(), style = PinkType.caption, color = c.textTertiary)
@@ -585,14 +604,14 @@ private fun MonthYearSwitcher(
             items(years, key = { it }) { year ->
                 val active = year == displayedMonth.year
                 Box(
-                    Modifier.pressScaleClickable(shape = RoundedCornerShape(12.dp)) { onSelectYear(year) }
+                    Modifier.pressScaleClickable(shape = CalRounded12) { onSelectYear(year) }
                         .background(if (active) c.accent else c.muted)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     PinkText(
                         year.toString(),
-                        style = PinkType.stat.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.Medium),
+                        style = if (active) CalStatBold else CalStatMedium,
                         color = if (active) c.onAccent else c.textPrimary,
                     )
                 }
@@ -604,22 +623,22 @@ private fun MonthYearSwitcher(
         for (row in 0 until 3) {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (col in 0 until 4) {
-                    val month = months[row * 4 + col]
+                    val month = AllMonths[row * 4 + col]
                     val ym = YearMonth.of(displayedMonth.year, month)
                     val enabled = ym.isWithin(minMonth, maxMonth)
                     val selected = month == displayedMonth.month
                     Box(
                         Modifier.weight(1f).height(40.dp)
-                            .pressScaleClickable(enabled = enabled, shape = RoundedCornerShape(12.dp)) {
+                            .pressScaleClickable(enabled = enabled, shape = CalRounded12) {
                                 onSelectMonth(month)
                             }
                             .background(if (selected) c.accentSoft else c.field)
-                            .then(if (selected) Modifier.border(1.dp, c.accent, RoundedCornerShape(12.dp)) else Modifier),
+                            .then(if (selected) Modifier.border(1.dp, c.accent, CalRounded12) else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
                         PinkText(
                             month.getDisplayName(JavaTextStyle.SHORT, locale),
-                            style = PinkType.footnote.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+                            style = if (selected) CalFootnoteBold else CalFootnoteMedium,
                             color = when {
                                 !enabled -> c.textTertiary.copy(alpha = 0.42f)
                                 selected -> c.accentDeep
@@ -659,7 +678,7 @@ private fun CalendarActionRow(
                 ) {
                     PinkText(
                         stringResource(R.string.cal_today),
-                        style = PinkType.footnote.copy(fontWeight = FontWeight.SemiBold),
+                        style = CalFootnoteSemiBold,
                         color = c.accentDeep,
                     )
                 }
@@ -691,7 +710,7 @@ private fun CalendarActionRow(
             ) {
                 PinkText(
                     stringResource(R.string.cal_done),
-                    style = PinkType.footnote.copy(fontWeight = FontWeight.Bold),
+                    style = CalFootnoteBold,
                     color = if (doneEnabled) c.onAccent else c.textTertiary,
                 )
             }

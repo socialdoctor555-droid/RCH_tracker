@@ -49,6 +49,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
+private val PaletteItemShape = RoundedCornerShape(12.dp)
+private val PaletteActiveCaption = PinkType.caption.copy(fontWeight = FontWeight.SemiBold)
+private val PaletteNormalCaption = PinkType.caption.copy(fontWeight = FontWeight.Normal)
+
 private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
     is FragmentActivity -> this
     is ContextWrapper -> baseContext.findFragmentActivity()
@@ -188,9 +192,11 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
             if (pickingForSetup) {
                 pendingFolderUri = uri.toString()
             } else {
-                container.autoBackup.updateFolder(uri)
-                autoStatusError = false
-                autoStatusMsg = folderUpdatedText
+                settingsScope.launch {
+                    withContext(Dispatchers.IO) { container.autoBackup.updateFolder(uri) }
+                    autoStatusError = false
+                    autoStatusMsg = folderUpdatedText
+                }
             }
         }
         pickingForSetup = false
@@ -211,13 +217,13 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
             row {
                 Box(Modifier.padding(12.dp)) {
                     val modes = ThemeMode.entries
+                    val tLight = stringResource(R.string.theme_light)
+                    val tGrey = stringResource(R.string.theme_grey_black)
+                    val tDark = stringResource(R.string.theme_dark)
+                    val tSys = stringResource(R.string.theme_system)
+                    val themeOptions = remember(tLight, tGrey, tDark, tSys) { listOf(tLight, tGrey, tDark, tSys) }
                     CupertinoSegmentedControl(
-                        options = listOf(
-                            stringResource(R.string.theme_light),
-                            stringResource(R.string.theme_grey_black),
-                            stringResource(R.string.theme_dark),
-                            stringResource(R.string.theme_system),
-                        ),
+                        options = themeOptions,
                         selected = modes.indexOf(themeStore.mode),
                         onSelect = { themeStore.mode = modes[it] },
                     )
@@ -361,7 +367,7 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
             }
             if (autoState.isConfigured) {
                 row {
-                    val nowMs = System.currentTimeMillis()
+                    val nowMs = remember(autoState.lastBackupAt, autoState.lastError) { System.currentTimeMillis() }
                     val lastLine = if (autoState.lastBackupAt > 0L) {
                         stringResource(
                             R.string.auto_backup_status_last,
@@ -598,11 +604,11 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
             onDismiss = { if (!savingRec) showRecoveryEdit = false },
             title = stringResource(R.string.pin_recovery_setup_title),
         ) {
+            val recTabQ = stringResource(R.string.pin_recovery_tab_question)
+            val recTabNone = stringResource(R.string.pin_recovery_tab_none)
+            val recTabOptions = remember(recTabQ, recTabNone) { listOf(recTabQ, recTabNone) }
             CupertinoSegmentedControl(
-                options = listOf(
-                    stringResource(R.string.pin_recovery_tab_question),
-                    stringResource(R.string.pin_recovery_tab_none),
-                ),
+                options = recTabOptions,
                 selected = tab,
                 onSelect = { tab = it },
             )
@@ -717,10 +723,12 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
             CupertinoButton(
                 stringResource(R.string.pin_remove_btn),
                 {
-                    container.pin.clearPin()
                     showRemovePinConfirm = false
-                    autoStatusError = false
-                    autoStatusMsg = pinRemovedText
+                    settingsScope.launch {
+                        withContext(Dispatchers.IO) { container.pin.clearPin() }
+                        autoStatusError = false
+                        autoStatusMsg = pinRemovedText
+                    }
                 },
                 Modifier.weight(1f),
                 ButtonKind.DESTRUCTIVE,
@@ -784,12 +792,21 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
                     text = stringResource(R.string.auto_backup_enable_btn),
                     onClick = {
                         val uri = chosenUri ?: return@CupertinoButton
-                        container.autoBackup.configure(uri, setupPass.toCharArray(), notificationsEnabled = true)
+                        val chars = setupPass.toCharArray()
                         closeSetup()
                         ensureNotifPermission()
-                        model.runAutoBackup { ok ->
-                            autoStatusError = !ok
-                            autoStatusMsg = if (ok) updatedText else failedText
+                        settingsScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    container.autoBackup.configure(uri, chars, notificationsEnabled = true)
+                                }
+                            } finally {
+                                chars.fill('\u0000')
+                            }
+                            model.runAutoBackup { ok ->
+                                autoStatusError = !ok
+                                autoStatusMsg = if (ok) updatedText else failedText
+                            }
                         }
                     },
                     modifier = Modifier.weight(1f),
@@ -836,10 +853,17 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
                 CupertinoButton(
                     text = stringResource(R.string.action_save),
                     onClick = {
-                        container.autoBackup.updatePassword(newPass.toCharArray())
+                        val chars = newPass.toCharArray()
                         closePass()
-                        autoStatusError = false
-                        autoStatusMsg = passwordUpdatedText
+                        settingsScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { container.autoBackup.updatePassword(chars) }
+                            } finally {
+                                chars.fill('\u0000')
+                            }
+                            autoStatusError = false
+                            autoStatusMsg = passwordUpdatedText
+                        }
                     },
                     modifier = Modifier.weight(1f),
                     kind = ButtonKind.PRIMARY,
@@ -915,7 +939,7 @@ private fun PalettePickerRow(selected: AppPalette, onSelect: (AppPalette) -> Uni
                 val label = stringResource(palette.labelRes())
                 Column(
                     Modifier.weight(1f)
-                        .pressScaleClickable(shape = RoundedCornerShape(12.dp), onClickLabel = label) {
+                        .pressScaleClickable(shape = PaletteItemShape, onClickLabel = label) {
                             onSelect(palette)
                         }
                         .padding(vertical = 4.dp),
@@ -943,9 +967,7 @@ private fun PalettePickerRow(selected: AppPalette, onSelect: (AppPalette) -> Uni
                     }
                     PinkText(
                         label,
-                        style = PinkType.caption.copy(
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
+                        style = if (active) PaletteActiveCaption else PaletteNormalCaption,
                         color = if (active) colors.accentDeep else colors.textSecondary,
                         maxLines = 1,
                         textAlign = TextAlign.Center,

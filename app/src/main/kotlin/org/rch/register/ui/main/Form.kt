@@ -32,8 +32,11 @@ fun LocalDate.show(): String = format(dateFormat)
 fun pretty(value: Any) = value.toString().replace('_', ' ')
 inline fun <reified T : Enum<T>> options() = enumValues<T>().map { it.name to pretty(it) }
 val yesNo = listOf("true" to "Yes", "false" to "No")
+private val ErrorRowShape = RoundedCornerShape(12.dp)
+private val ErrorStatStyle = PinkType.stat.copy(fontWeight = FontWeight.SemiBold)
 
 /** Field keys match entity property names. [errors] holds per-field dark-red validation highlights. */
+@Stable
 class Form(val values: SnapshotStateMap<String, String>) {
     var bad = false
     val errors: SnapshotStateMap<String, String> = mutableStateMapOf()
@@ -80,6 +83,7 @@ class Form(val values: SnapshotStateMap<String, String>) {
     fun Input(k: String, label: Int, type: KeyboardType = KeyboardType.Text) {
         val labelText = stringResource(label)
         labels[k] = labelText
+        val kb = remember(type) { KeyboardOptions(keyboardType = type) }
         CupertinoTextField(
             value = values[k].orEmpty(),
             onValueChange = {
@@ -89,7 +93,7 @@ class Form(val values: SnapshotStateMap<String, String>) {
             label = labelText,
             inline = true,
             error = errors[k],
-            keyboardOptions = KeyboardOptions(keyboardType = type),
+            keyboardOptions = kb,
         )
     }
 
@@ -109,9 +113,11 @@ class Form(val values: SnapshotStateMap<String, String>) {
     ) {
         val labelText = stringResource(label)
         labels[k] = labelText
+        val raw = values[k]
+        val parsedDate = remember(raw) { peekDate(k) }
         CupertinoDateFieldRow(
             label = labelText,
-            value = peekDate(k),
+            value = parsedDate,
             onValueChange = { picked ->
                 if (picked == null) values.remove(k) else values[k] = picked.show()
                 errors.remove(k)
@@ -145,21 +151,21 @@ class Form(val values: SnapshotStateMap<String, String>) {
         var open by remember { mutableStateOf(false) }
         val title = stringResource(label)
         labels[k] = title
-        val current = items.firstOrNull { it.first == text(k) }?.second
+        val currentKey = text(k)
+        val current = remember(currentKey, items) { items.firstOrNull { it.first == currentKey }?.second }
         val err = errors[k]
         val colors = Pink.colors
         val errTone = colors.fieldError
 
         if (err != null) {
-            val shape = RoundedCornerShape(12.dp)
             Column(Modifier.fillMaxWidth()) {
                 Row(
                     Modifier.fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .clip(shape)
+                        .clip(ErrorRowShape)
                         .background(errTone.fill)
-                        .border(1.5.dp, errTone.ink, shape)
-                        .pressScaleClickable(pressedScale = 0.985f, shape = shape, onClick = { open = true })
+                        .border(1.5.dp, errTone.ink, ErrorRowShape)
+                        .pressScaleClickable(pressedScale = 0.985f, shape = ErrorRowShape, onClick = { open = true })
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 8.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -169,7 +175,7 @@ class Form(val values: SnapshotStateMap<String, String>) {
                     PinkText(
                         current ?: stringResource(R.string.f_none_selected),
                         Modifier.widthIn(max = 200.dp),
-                        PinkType.stat.copy(fontWeight = FontWeight.SemiBold),
+                        ErrorStatStyle,
                         errTone.ink,
                         textAlign = TextAlign.End,
                     )

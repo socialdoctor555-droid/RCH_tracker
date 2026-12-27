@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +49,16 @@ import org.rch.register.ui.viewmodel.DashboardExtras
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val CardShape22 = RoundedCornerShape(22.dp)
+private val RowShapeTop = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+private val RowShapeBottom = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+private val BannerShape = RoundedCornerShape(18.dp)
+private val FabShape = RoundedCornerShape(26.dp)
+private val KpiBadgeBorderShape = RoundedCornerShape(12.dp)
+private val ListFootnoteTnum = PinkType.footnote.copy(fontFeatureSettings = "tnum")
+private val ListCaptionTnum = PinkType.caption.copy(fontFeatureSettings = "tnum")
+private val ListCaptionSemiBold = PinkType.caption.copy(fontWeight = FontWeight.SemiBold)
 
 fun Kpi.label(): Int = when (this) {
     Kpi.ANC_DUE -> R.string.kpi_anc_due
@@ -102,6 +113,7 @@ fun Dashboard(
     onDismissBackupBanner: () -> Unit = {},
 ) {
     val model: DashboardViewModel = viewModel(factory = ViewModels.dashboard(container))
+    val today by model.today.collectAsStateWithLifecycle()
     val query by model.query.collectAsStateWithLifecycle()
     val results by model.results.collectAsStateWithLifecycle()
     val counts by model.counts.collectAsStateWithLifecycle()
@@ -113,7 +125,7 @@ fun Dashboard(
     val collapsed by remember {
         derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 90 }
     }
-    val date = remember { LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM")) }
+    val date = remember(today) { today.format(DateTimeFormatter.ofPattern("EEE, d MMM")) }
 
     val menuButton: @Composable () -> Unit = {
         if (showMenu) CircleIconButton(R.drawable.ic_menu, stringResource(R.string.menu), onMenu)
@@ -132,11 +144,10 @@ fun Dashboard(
                 start = side, end = side,
                 bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "header") {
+            item(key = "header", contentType = "header") {
                 Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp),
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -161,30 +172,36 @@ fun Dashboard(
                     settingsButton()
                 }
             }
-            item(key = "search") {
+            item(key = "search", contentType = "search") {
                 CupertinoSearchBar(
                     query, { model.query.value = it }, stringResource(R.string.search_hint),
-                    Modifier.widthIn(max = 680.dp),
+                    Modifier.widthIn(max = 680.dp).padding(bottom = 12.dp),
                 )
             }
             if (query.isNotBlank()) {
-                if (results.isEmpty()) item(key = "no-results") { EmptyNote(stringResource(R.string.search_no_match)) }
-                else womanRows(container, results, areaNames, onWoman)
+                if (results.isEmpty()) item(key = "no-results", contentType = "empty") {
+                    EmptyNote(stringResource(R.string.search_no_match))
+                } else {
+                    womanRows(container, results, areaNames, onWoman)
+                }
             } else {
                 if (showBackupBanner) {
-                    item(key = "auto-backup-banner") {
-                        AutoBackupBanner(
-                            state = autoBackupState,
-                            backingUp = backingUpNow,
-                            onBackupNow = onBackupNow,
-                            onOpenSettings = onSettings,
-                            onDismiss = onDismissBackupBanner,
-                        )
+                    item(key = "auto-backup-banner", contentType = "banner") {
+                        Box(Modifier.padding(bottom = 12.dp)) {
+                            AutoBackupBanner(
+                                state = autoBackupState,
+                                backingUp = backingUpNow,
+                                onBackupNow = onBackupNow,
+                                onOpenSettings = onSettings,
+                                onDismiss = onDismissBackupBanner,
+                            )
+                        }
                     }
                 }
-                item(key = "kpis") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Kpi.entries.chunked(columns).forEach { group ->
+                item(key = "kpis", contentType = "kpis") {
+                    val groups = remember(columns) { Kpi.entries.chunked(columns) }
+                    Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        groups.forEach { group ->
                             Row(
                                 Modifier.height(IntrinsicSize.Min),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -197,14 +214,16 @@ fun Dashboard(
                         }
                     }
                 }
-                item(key = "extras") {
-                    ExtrasSection(
-                        extras = extras,
-                        onOpenRegistered = { extrasSheet = "reg" },
-                        onOpenDelivered = { extrasSheet = "del" },
-                    )
+                item(key = "extras", contentType = "extras") {
+                    Box(Modifier.padding(bottom = 12.dp)) {
+                        ExtrasSection(
+                            extras = extras,
+                            onOpenRegistered = { extrasSheet = "reg" },
+                            onOpenDelivered = { extrasSheet = "del" },
+                        )
+                    }
                 }
-                if (attention.isNotEmpty()) item(key = "attention") {
+                if (attention.isNotEmpty()) item(key = "attention", contentType = "attention") {
                     val header = stringResource(R.string.needs_attention)
                     InsetGroupedSection(Modifier.padding(top = 8.dp), header) {
                         attention.forEach { entry ->
@@ -215,7 +234,7 @@ fun Dashboard(
                             }
                         }
                     }
-                } else if (areas.isNotEmpty()) item(key = "area-shortcuts") {
+                } else if (areas.isNotEmpty()) item(key = "area-shortcuts", contentType = "areas") {
                     AreaShortcuts(areas, onArea)
                 }
             }
@@ -229,11 +248,10 @@ fun Dashboard(
         }
 
         val accent = Pink.colors.accent
-        val shape = RoundedCornerShape(26.dp)
         Row(
             Modifier.align(Alignment.BottomEnd).navigationBarsPadding().imePadding().padding(20.dp)
-                .shadow(8.dp, shape, ambientColor = accent, spotColor = accent)
-                .pressScaleClickable(shape = shape, onClick = onRegister)
+                .shadow(8.dp, FabShape, ambientColor = accent, spotColor = accent)
+                .pressScaleClickable(shape = FabShape, onClick = onRegister)
                 .background(accent).heightIn(min = 52.dp).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -265,8 +283,7 @@ private fun AutoBackupBanner(
     onDismiss: () -> Unit,
 ) {
     val c = Pink.colors
-    val shape = RoundedCornerShape(18.dp)
-    val nowMs = System.currentTimeMillis()
+    val nowMs = remember(state.lastBackupAt, state.lastError) { System.currentTimeMillis() }
     val tone = if (state.lastError) c.highRisk else c.noRisk
     val icon = if (state.lastError) R.drawable.ic_warning else R.drawable.ic_check
     val title = when {
@@ -290,13 +307,13 @@ private fun AutoBackupBanner(
 
     Row(
         Modifier.fillMaxWidth()
-            .pressScaleClickable(pressedScale = 0.985f, shape = shape, onClick = onOpenSettings)
+            .pressScaleClickable(pressedScale = 0.985f, shape = BannerShape, onClick = onOpenSettings)
             .background(c.surface)
             .border(
                 width = if (state.lastError) 1.dp else 0.5.dp,
                 color = if (state.lastError) c.highRisk.ink.copy(alpha = 0.45f)
                 else if (c.isDark) c.hairline else tone.ink.copy(alpha = 0.22f),
-                shape = shape,
+                shape = BannerShape,
             )
             .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -307,7 +324,7 @@ private fun AutoBackupBanner(
             PinkText(title, style = PinkType.subhead, color = if (state.lastError) c.highRisk.ink else c.textPrimary)
             PinkText(
                 subtitle,
-                style = PinkType.caption.copy(fontFeatureSettings = "tnum"),
+                style = ListCaptionTnum,
                 color = c.textSecondary,
                 maxLines = 2,
             )
@@ -340,7 +357,7 @@ private fun AutoBackupBanner(
             }
             PinkText(
                 text = backupNowLabel,
-                style = PinkType.caption.copy(fontWeight = FontWeight.SemiBold),
+                style = ListCaptionSemiBold,
                 color = actionTone.ink,
                 maxLines = 1,
             )
@@ -430,11 +447,11 @@ private fun ExtrasBreakdownSheet(
             Pill(stringResource(R.string.extras_pill_period, "${now.year}", thisYearCount), c.pnc)
         }
 
+        val monthlyLabel = stringResource(R.string.extras_monthly)
+        val yearlyLabel = stringResource(R.string.extras_yearly)
+        val periodOptions = remember(monthlyLabel, yearlyLabel) { listOf(monthlyLabel, yearlyLabel) }
         CupertinoSegmentedControl(
-            options = listOf(
-                stringResource(R.string.extras_monthly),
-                stringResource(R.string.extras_yearly),
-            ),
+            options = periodOptions,
             selected = periodTab,
             onSelect = { periodTab = it },
         )
@@ -493,10 +510,9 @@ private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Uni
     val colors = Pink.colors
     val tone = kpi.tone()
     val active = count > 0
-    val shape = RoundedCornerShape(22.dp)
     Column(
-        modifier.pressScaleClickable(shape = shape, onClick = onClick).background(colors.surface)
-            .border(if (active) 1.dp else 0.5.dp, if (active) tone.ink.copy(alpha = 0.4f) else if (colors.isDark) colors.hairline else colors.surface, shape)
+        modifier.pressScaleClickable(shape = CardShape22, onClick = onClick).background(colors.surface)
+            .border(if (active) 1.dp else 0.5.dp, if (active) tone.ink.copy(alpha = 0.4f) else if (colors.isDark) colors.hairline else colors.surface, CardShape22)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -504,7 +520,7 @@ private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Uni
             IconBadge(
                 kpi.icon(),
                 tone,
-                modifier = if (colors.isDark) Modifier.border(0.75.dp, tone.ink.copy(alpha = 0.3f), RoundedCornerShape(12.dp)) else Modifier,
+                modifier = if (colors.isDark) Modifier.border(0.75.dp, tone.ink.copy(alpha = 0.3f), KpiBadgeBorderShape) else Modifier,
                 size = 38.dp,
             )
             Spacer(Modifier.weight(1f))
@@ -527,7 +543,7 @@ private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Uni
 @Composable
 private fun AreaShortcuts(areas: List<AreaEntity>, onArea: (Long) -> Unit) {
     val c = Pink.colors
-    val areaTones = listOf(c.ancDue, c.deliveryDue, c.hbnc, c.pnc, c.ancMissed, c.noRisk)
+    val areaTones = remember(c) { listOf(c.ancDue, c.deliveryDue, c.hbnc, c.pnc, c.ancMissed, c.noRisk) }
     InsetGroupedSection(Modifier.padding(top = 8.dp), stringResource(R.string.areas_header)) {
         areas.forEachIndexed { index, area ->
             val iconTone = areaTones[index % areaTones.size]
@@ -546,26 +562,37 @@ private fun AreaShortcuts(areas: List<AreaEntity>, onArea: (Long) -> Unit) {
 @Composable
 private fun EmptyNote(text: String) {
     Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Pink.colors.surface).padding(24.dp),
+        Modifier.fillMaxWidth().clip(CardShape22).background(Pink.colors.surface).padding(24.dp),
         contentAlignment = Alignment.Center,
     ) { PinkText(text, color = Pink.colors.textSecondary) }
 }
 
-/** Lazy rows that still look like one inset grouped section. */
+private fun groupedRowShape(index: Int, lastIndex: Int) = when {
+    index == 0 && index == lastIndex -> CardShape22
+    index == 0 -> RowShapeTop
+    index == lastIndex -> RowShapeBottom
+    else -> RectangleShape
+}
+
+/** Lazily virtualized rows styled identically to a single inset grouped section. */
 private fun androidx.compose.foundation.lazy.LazyListScope.womanRows(
     container: AppContainer,
     women: List<PwSummary>,
     areaNames: Map<Long, String>,
     onWoman: (Long) -> Unit,
 ) {
-    item(key = "rows") {
-        // A single item keeps the parent's 12 dp spacing from splitting the group.
-        InsetGroupedSection {
-            women.forEach { item ->
-                row(68.dp) {
-                    WomanRow(container, item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
-                }
-            }
+    val lastIndex = women.lastIndex
+    itemsIndexed(
+        items = women,
+        key = { _, item -> item.woman.id },
+        contentType = { _, _ -> "woman_row" },
+    ) { index, item ->
+        val rowShape = groupedRowShape(index, lastIndex)
+        Column(
+            Modifier.fillMaxWidth().clip(rowShape).background(Pink.colors.surface),
+        ) {
+            if (index > 0) Hairline(startInset = 68.dp)
+            WomanRow(container, item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
         }
     }
 }
@@ -606,10 +633,11 @@ fun FilteredList(
     }
     val state = rememberLazyListState()
     val collapsed by remember { derivedStateOf { state.firstVisibleItemIndex > 0 } }
-    val filters = listOf(
-        stringResource(R.string.filter_all), stringResource(R.string.filter_risk),
-        stringResource(R.string.filter_due), stringResource(R.string.filter_missed),
-    )
+    val fAll = stringResource(R.string.filter_all)
+    val fRisk = stringResource(R.string.filter_risk)
+    val fDue = stringResource(R.string.filter_due)
+    val fMissed = stringResource(R.string.filter_missed)
+    val filters = remember(fAll, fRisk, fDue, fMissed) { listOf(fAll, fRisk, fDue, fMissed) }
 
     Column(modifier.fillMaxSize()) {
         CupertinoTopBar(
@@ -635,11 +663,15 @@ fun FilteredList(
                 }
                 if (shown.isEmpty()) item(key = "empty") { EmptyNote(stringResource(R.string.empty_list)) }
                 // Lazy: an area can hold hundreds of records.
-                itemsIndexed(shown, key = { _, item -> item.woman.id }) { index, item ->
-                    val top = if (index == 0) 22.dp else 0.dp
-                    val bottom = if (index == shown.lastIndex) 22.dp else 0.dp
+                val lastIndex = shown.lastIndex
+                itemsIndexed(
+                    items = shown,
+                    key = { _, item -> item.woman.id },
+                    contentType = { _, _ -> "woman_row" },
+                ) { index, item ->
+                    val rowShape = groupedRowShape(index, lastIndex)
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom))
+                        Modifier.fillMaxWidth().clip(rowShape)
                             .background(Pink.colors.surface),
                     ) {
                         if (index > 0) Hairline(startInset = 68.dp)
@@ -664,11 +696,12 @@ private fun WomanRow(container: AppContainer, item: PwSummary, areaName: String,
         PwStatus.MIGRATED_OUT -> stringResource(R.string.status_migrated)
         PwStatus.CLOSED -> stringResource(R.string.status_closed)
     }
-    val info = stringResource(R.string.row_info, woman.husbandOrGuardianName, item.weeks)
-    val subtitle = listOf(
-        if (progress == null) info else "${woman.husbandOrGuardianName} · $progress",
-        areaName,
-    ).filter { it.isNotBlank() }.joinToString(" · ")
+    val info = if (progress == null) {
+        stringResource(R.string.row_info, woman.husbandOrGuardianName, item.weeks)
+    } else {
+        "${woman.husbandOrGuardianName} · $progress"
+    }
+    val subtitle = if (areaName.isNotBlank()) "$info · $areaName" else info
 
     Row(
         Modifier.fillMaxWidth().pressScaleClickable(pressedScale = 0.985f, onClick = onClick)
@@ -684,7 +717,7 @@ private fun WomanRow(container: AppContainer, item: PwSummary, areaName: String,
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             PinkText(woman.name, style = PinkType.headline)
             PinkText(
-                subtitle, style = PinkType.footnote.copy(fontFeatureSettings = "tnum"),
+                subtitle, style = ListFootnoteTnum,
                 color = colors.textSecondary,
             )
             FlowRow(
@@ -700,9 +733,10 @@ private fun WomanRow(container: AppContainer, item: PwSummary, areaName: String,
                 if (item.hbncDueBabies > 0) Pill(stringResource(R.string.badge_hbnc), colors.hbnc)
             }
             if (item.highRisk && item.riskReasons.isNotEmpty()) {
+                val reasonsText = remember(item.riskReasons) { item.riskReasons.joinToString(" · ") }
                 PinkText(
-                    item.riskReasons.joinToString(" · "),
-                    style = PinkType.caption.copy(fontFeatureSettings = "tnum"),
+                    reasonsText,
+                    style = ListCaptionTnum,
                     color = colors.highRisk.ink,
                     maxLines = 2,
                 )

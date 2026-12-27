@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -73,6 +75,26 @@ fun PinkIcon(
     Image(painterResource(icon), contentDescription, modifier.size(size), colorFilter = ColorFilter.tint(tint))
 }
 
+private val PressScaleSpring = spring<Float>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+private val PressTintSpec = tween<Float>(durationMillis = 120)
+private val GroupShape = RoundedCornerShape(22.dp)
+private val SearchBarShape = RoundedCornerShape(14.dp)
+private val SegShape = RoundedCornerShape(12.dp)
+private val SegThumbShape = RoundedCornerShape(9.dp)
+private val BtnShape = RoundedCornerShape(16.dp)
+private val InlineFieldShape = RoundedCornerShape(12.dp)
+private val BoxFieldShape = RoundedCornerShape(14.dp)
+private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+private val PillTextStyle = PinkType.caption.copy(fontFeatureSettings = "tnum")
+private val FootnoteTnumStyle = PinkType.footnote.copy(fontFeatureSettings = "tnum")
+private val ChevronSpring = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
+private val ExpandEnter = expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) + fadeIn()
+private val ShrinkExit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)) + fadeOut()
+private val SegmentSpring = spring<Dp>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
+private val SwitchSpring = spring<Dp>(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium)
+private val SheetEnterSpec = tween<Float>(durationMillis = 140, easing = FastOutSlowInEasing)
+private val SpinnerSpec = infiniteRepeatable<Float>(tween(900, easing = LinearEasing))
+
 /** Spring press-scale with a faint tint, used instead of a ripple. Apply before the background. */
 @Composable
 fun Modifier.pressScaleClickable(
@@ -85,21 +107,33 @@ fun Modifier.pressScaleClickable(
 ): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        if (pressed) pressedScale else 1f,
-        spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+    val scaleState = animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = PressScaleSpring,
         label = "pressScale",
     )
+    val tintAlphaState = animateFloatAsState(
+        targetValue = if (pressed) 0.08f else 0f,
+        animationSpec = PressTintSpec,
+        label = "pressTint",
+    )
     val accent = Pink.colors.accent
-    val tint by animateColorAsState(accent.copy(alpha = if (pressed) 0.08f else 0f), label = "pressTint")
+    val needsClip = shape != RectangleShape
     return this
         .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-            this.shape = shape
-            clip = true
+            val s = scaleState.value
+            scaleX = s
+            scaleY = s
+            if (needsClip) {
+                this.shape = shape
+                clip = true
+            }
         }
-        .drawWithContent { drawContent(); drawRect(tint) }
+        .drawWithContent {
+            drawContent()
+            val alpha = tintAlphaState.value
+            if (alpha > 0.001f) drawRect(accent.copy(alpha = alpha))
+        }
         .clickable(source, null, enabled, onClickLabel, role, onClick)
 }
 
@@ -113,7 +147,7 @@ fun Pill(text: String, tone: Tone, modifier: Modifier = Modifier) {
     PinkText(
         text,
         modifier.clip(CircleShape).background(tone.fill).padding(horizontal = 9.dp, vertical = 3.dp),
-        PinkType.caption.copy(fontFeatureSettings = "tnum"),
+        PillTextStyle,
         tone.ink,
         maxLines = 1,
     )
@@ -153,10 +187,9 @@ fun InsetGroupedSection(
             Pink.colors.textSecondary,
         )
         val groupColors = Pink.colors
-        val groupShape = RoundedCornerShape(22.dp)
         Column(
-            Modifier.fillMaxWidth().clip(groupShape).background(groupColors.surface)
-                .then(if (groupColors.isDark) Modifier.border(0.5.dp, groupColors.hairline, groupShape) else Modifier),
+            Modifier.fillMaxWidth().clip(GroupShape).background(groupColors.surface)
+                .then(if (groupColors.isDark) Modifier.border(0.5.dp, groupColors.hairline, GroupShape) else Modifier),
         ) {
             rows.forEachIndexed { index, (inset, row) ->
                 if (index > 0) Hairline(startInset = inset)
@@ -182,20 +215,19 @@ fun CollapsibleGroupedSection(
     if (rows.isEmpty()) return
     val colors = Pink.colors
     val errTone = colors.fieldError
-    val shape = RoundedCornerShape(22.dp)
-    val chevronAngle by animateFloatAsState(
+    val chevronAngleState = animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = ChevronSpring,
         label = "sectionChevron",
     )
     val borderMod = when {
-        hasError -> Modifier.border(1.5.dp, errTone.ink, shape)
-        colors.isDark -> Modifier.border(0.5.dp, colors.hairline, shape)
+        hasError -> Modifier.border(1.5.dp, errTone.ink, GroupShape)
+        colors.isDark -> Modifier.border(0.5.dp, colors.hairline, GroupShape)
         else -> Modifier
     }
 
     Column(
-        modifier.fillMaxWidth().clip(shape).background(colors.surface).then(borderMod),
+        modifier.fillMaxWidth().clip(GroupShape).background(colors.surface).then(borderMod),
     ) {
         Row(
             Modifier.fillMaxWidth()
@@ -222,15 +254,15 @@ fun CollapsibleGroupedSection(
             PinkIcon(
                 icon = R.drawable.ic_chevron_right,
                 contentDescription = null,
-                modifier = Modifier.graphicsLayer { rotationZ = chevronAngle },
+                modifier = Modifier.graphicsLayer { rotationZ = chevronAngleState.value },
                 tint = if (hasError) errTone.ink else colors.textTertiary,
                 size = 16.dp,
             )
         }
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-            exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)) + fadeOut(),
+            enter = ExpandEnter,
+            exit = ShrinkExit,
         ) {
             Column(Modifier.fillMaxWidth()) {
                 Hairline()
@@ -265,7 +297,7 @@ fun GroupedRow(
         Column(Modifier.weight(1f)) {
             PinkText(title)
             if (subtitle != null) PinkText(
-                subtitle, style = PinkType.footnote.copy(fontFeatureSettings = "tnum"),
+                subtitle, style = FootnoteTnumStyle,
                 color = Pink.colors.textSecondary,
             )
         }
@@ -297,7 +329,7 @@ fun CupertinoSearchBar(
         cursorBrush = SolidColor(colors.accent),
         decorationBox = { field ->
             Row(
-                Modifier.clip(RoundedCornerShape(14.dp)).background(colors.muted)
+                Modifier.clip(SearchBarShape).background(colors.muted)
                     .heightIn(min = 46.dp).padding(start = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -330,22 +362,22 @@ fun CupertinoSegmentedControl(
 ) {
     if (options.isEmpty()) return
     val colors = Pink.colors
-    val segShape = RoundedCornerShape(12.dp)
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(44.dp).clip(segShape)
+        modifier.fillMaxWidth().height(44.dp).clip(SegShape)
             .background(colors.track)
-            .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, segShape) else Modifier)
+            .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, SegShape) else Modifier)
             .padding(3.dp),
     ) {
         val width = maxWidth / options.size
-        val offset by animateDpAsState(
+        val offsetState = animateDpAsState(
             width * selected.coerceIn(0, options.lastIndex),
-            spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+            SegmentSpring,
             label = "segment",
         )
         Box(
-            Modifier.offset(x = offset).width(width).fillMaxHeight()
-                .shadow(2.dp, RoundedCornerShape(9.dp)).clip(RoundedCornerShape(9.dp))
+            Modifier.offset { IntOffset(offsetState.value.roundToPx(), 0) }
+                .width(width).fillMaxHeight()
+                .shadow(2.dp, SegThumbShape).clip(SegThumbShape)
                 .background(if (colors.isDark) colors.pressed else colors.surface),
         )
         Row(Modifier.fillMaxSize()) {
@@ -379,10 +411,10 @@ fun CupertinoSwitch(
     enabled: Boolean = true,
 ) {
     val colors = Pink.colors
-    val track by animateColorAsState(if (checked) colors.accent else colors.switchOff, label = "switchTrack")
-    val thumb by animateDpAsState(
+    val trackState = animateColorAsState(if (checked) colors.accent else colors.switchOff, label = "switchTrack")
+    val thumbState = animateDpAsState(
         if (checked) 23.dp else 3.dp,
-        spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+        SwitchSpring,
         label = "switchThumb",
     )
     Box(
@@ -395,10 +427,11 @@ fun CupertinoSwitch(
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
-            .size(width = 50.dp, height = 30.dp).clip(CircleShape).background(track),
+            .size(width = 50.dp, height = 30.dp).clip(CircleShape)
+            .drawBehind { drawRect(trackState.value) },
     ) {
         Box(
-            Modifier.offset(x = thumb, y = 3.dp).size(24.dp)
+            Modifier.offset { IntOffset(thumbState.value.roundToPx(), 3.dp.roundToPx()) }.size(24.dp)
                 .shadow(3.dp, CircleShape).background(Color.White, CircleShape),
         )
     }
@@ -421,12 +454,11 @@ fun CupertinoButton(
         ButtonKind.SOFT -> Tone(colors.accentDeep, colors.accentSoft)
         ButtonKind.DESTRUCTIVE -> colors.highRisk
     }
-    val btnShape = RoundedCornerShape(16.dp)
     Row(
         modifier.graphicsLayer { alpha = if (enabled) 1f else 0.45f }
-            .pressScaleClickable(enabled = enabled, shape = btnShape, onClick = onClick)
+            .pressScaleClickable(enabled = enabled, shape = BtnShape, onClick = onClick)
             .background(tone.fill)
-            .then(if (colors.isDark && kind == ButtonKind.SOFT) Modifier.border(0.5.dp, colors.hairline, btnShape) else Modifier)
+            .then(if (colors.isDark && kind == ButtonKind.SOFT) Modifier.border(0.5.dp, colors.hairline, BtnShape) else Modifier)
             .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -499,11 +531,10 @@ fun CupertinoTextField(
             }
             Column {
                 if (inline) {
-                    val shape = RoundedCornerShape(12.dp)
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
-                            .clip(shape).background(rowFill)
-                            .border(1.5.dp, ring, shape)
+                            .clip(InlineFieldShape).background(rowFill)
+                            .border(1.5.dp, ring, InlineFieldShape)
                             .heightIn(min = 44.dp).padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -523,9 +554,9 @@ fun CupertinoTextField(
                         if (hasError) errTone.ink else colors.textSecondary,
                     )
                     Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        Modifier.fillMaxWidth().clip(BoxFieldShape)
                             .background(if (hasError) errTone.fill else colors.field)
-                            .border(1.5.dp, ring, RoundedCornerShape(14.dp))
+                            .border(1.5.dp, ring, BoxFieldShape)
                             .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) { input(Modifier.fillMaxWidth()) }
@@ -549,10 +580,9 @@ fun CupertinoSheet(
 ) {
     if (!visible) return
     val colors = Pink.colors
-    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val enterProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        enterProgress.animateTo(1f, tween(durationMillis = 140, easing = FastOutSlowInEasing))
+        enterProgress.animateTo(1f, SheetEnterSpec)
     }
     Dialog(
         onDismissRequest = onDismiss,
@@ -560,7 +590,7 @@ fun CupertinoSheet(
     ) {
         Box(
             Modifier.fillMaxSize()
-                .background(colors.scrim.copy(alpha = colors.scrim.alpha * enterProgress.value))
+                .drawBehind { drawRect(colors.scrim.copy(alpha = colors.scrim.alpha * enterProgress.value)) }
                 .pointerInput(Unit) { detectTapGestures { onDismiss() } },
         ) {
             Column(
@@ -570,9 +600,9 @@ fun CupertinoSheet(
                         alpha = enterProgress.value
                     }
                     .statusBarsPadding().widthIn(max = 640.dp).fillMaxWidth()
-                    .clip(sheetShape)
+                    .clip(SheetShape)
                     .background(colors.surface)
-                    .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, sheetShape) else Modifier)
+                    .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, SheetShape) else Modifier)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .navigationBarsPadding().imePadding()
                     .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
@@ -604,17 +634,18 @@ fun CupertinoTopBar(
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = Pink.colors
-    val fill by animateColorAsState(
+    val fillState = animateColorAsState(
         if (collapsed) colors.surface.copy(alpha = 0.94f) else colors.canvas.copy(alpha = 0f),
         label = "barFill",
     )
-    val titleAlpha by animateFloatAsState(if (collapsed) 1f else 0f, label = "barTitle")
-    Column(modifier.fillMaxWidth().background(fill).statusBarsPadding()) {
+    val titleAlphaState = animateFloatAsState(if (collapsed) 1f else 0f, label = "barTitle")
+    Column(modifier.fillMaxWidth().drawBehind { drawRect(fillState.value) }.statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp)) {
             Box(Modifier.align(Alignment.CenterStart)) { leading() }
             PinkText(
                 title,
-                Modifier.align(Alignment.Center).padding(horizontal = 96.dp).graphicsLayer { alpha = titleAlpha },
+                Modifier.align(Alignment.Center).padding(horizontal = 96.dp)
+                    .graphicsLayer { alpha = titleAlphaState.value },
                 PinkType.headline,
                 maxLines = 1,
             )
@@ -652,16 +683,17 @@ fun CircleIconButton(
 
 @Composable
 fun CupertinoSpinner(modifier: Modifier = Modifier, size: Dp = 32.dp) {
-    val step by rememberInfiniteTransition(label = "spinner").animateFloat(
-        0f, 8f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "spinnerStep",
+    val stepState = rememberInfiniteTransition(label = "spinner").animateFloat(
+        0f, 8f, SpinnerSpec, label = "spinnerStep",
     )
     val color = Pink.colors.accent
     Canvas(modifier.size(size)) {
+        val stepInt = stepState.value.toInt()
         val radius = this.size.minDimension / 2
         repeat(8) { i ->
             rotate(i * 45f) {
                 drawLine(
-                    color.copy(alpha = 0.2f + 0.1f * ((i - step.toInt() + 8) % 8)),
+                    color.copy(alpha = 0.2f + 0.1f * ((i - stepInt + 8) % 8)),
                     Offset(center.x, center.y - radius * 0.9f),
                     Offset(center.x, center.y - radius * 0.45f),
                     strokeWidth = radius * 0.17f,

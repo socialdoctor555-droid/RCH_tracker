@@ -32,6 +32,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        app.container.refreshTodayIfInitialized()
         if (!app.pin.isEnabled) {
             app.unlocked = true
             if (app.unlockSession == 0 ||
@@ -54,7 +55,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val themeStore = ThemeStore(applicationContext)
+        val themeStore = app.container.themeStore
         setContent {
             PinkTheme(themeStore) {
                 val colors = Pink.colors
@@ -89,10 +90,16 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                         } else {
-                            var opened by remember { mutableStateOf<Boolean?>(null) }
-                            LaunchedEffect(Unit) {
-                                opened = withContext(Dispatchers.IO) {
-                                    runCatching { app.database.openHelper.writableDatabase }.isSuccess
+                            var opened by remember(app.dataEpoch) {
+                                mutableStateOf<Boolean?>(if (app.container.dbOpened) true else null)
+                            }
+                            LaunchedEffect(app.dataEpoch, opened) {
+                                if (opened == null) {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        runCatching { app.database.openHelper.writableDatabase }.isSuccess
+                                    }
+                                    if (ok) app.container.dbOpened = true
+                                    opened = ok
                                 }
                             }
                             when (opened) {

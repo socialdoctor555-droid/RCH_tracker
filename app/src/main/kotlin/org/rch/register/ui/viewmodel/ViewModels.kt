@@ -71,66 +71,135 @@ private fun urgency(s: PwSummary): Int {
         (if (s.ancDue) 1 else 0)
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class DashboardViewModel(repository: RegisterRepository) : BaseViewModel() {
+    val today: StateFlow<LocalDate> = repository.today
     val query = MutableStateFlow("")
-    val results = query.flatMapLatest { repository.search(it) }.state(emptyList())
+    val results = query
+        .debounce { if (it.isBlank()) 0L else 120L }
+        .distinctUntilChanged()
+        .flatMapLatest { repository.search(it) }
+        .distinctUntilChanged()
+        .state(emptyList())
     val counts = repository.summaries
         .map { list -> Kpi.entries.associateWith { kpi -> list.sumOf(kpi.count) } }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
         .state(emptyMap())
-    val extras = repository.summaries
-        .map { list ->
-            val now = LocalDate.now()
-            val thisMonth = YearMonth.from(now)
-            val thisYear = now.year
-            val delivered = list.filter { it.isDelivered }
-            val deliveredDates = delivered.mapNotNull { it.deliveryDate ?: it.woman.statusChangedDate }
-            DashboardExtras(
-                totalRegistered = list.size,
-                registeredThisMonth = list.count { YearMonth.from(it.woman.registrationDate) == thisMonth },
-                registeredThisYear = list.count { it.woman.registrationDate.year == thisYear },
-                registeredByMonth = list.groupingBy { YearMonth.from(it.woman.registrationDate) }
-                    .eachCount()
-                    .entries
-                    .sortedByDescending { it.key }
-                    .map { MonthCount(it.key, it.value) },
-                registeredByYear = list.groupingBy { it.woman.registrationDate.year }
-                    .eachCount()
-                    .entries
-                    .sortedByDescending { it.key }
-                    .map { YearCount(it.key, it.value) },
-                totalDelivered = delivered.size,
-                deliveredThisMonth = deliveredDates.count { YearMonth.from(it) == thisMonth },
-                deliveredThisYear = deliveredDates.count { it.year == thisYear },
-                deliveredByMonth = deliveredDates.groupingBy { YearMonth.from(it) }
-                    .eachCount()
-                    .entries
-                    .sortedByDescending { it.key }
-                    .map { MonthCount(it.key, it.value) },
-                deliveredByYear = deliveredDates.groupingBy { it.year }
-                    .eachCount()
-                    .entries
-                    .sortedByDescending { it.key }
-                    .map { YearCount(it.key, it.value) },
-            )
+    val extras = combine(repository.summaries, repository.today) { list, now ->
+        val thisMonth = YearMonth.from(now)
+        val thisYear = now.year
+        var regThisMonth = 0
+        var regThisYear = 0
+        var totalDel = 0
+        var delThisMonth = 0
+        var delThisYear = 0
+        val regByMonth = HashMap<YearMonth, Int>()
+        val regByYear = HashMap<Int, Int>()
+        val delByMonth = HashMap<YearMonth, Int>()
+        val delByYear = HashMap<Int, Int>()
+
+        for (item in list) {
+            val regDate = item.woman.registrationDate
+            val regYm = YearMonth.from(regDate)
+            val regY = regDate.year
+            if (regYm == thisMonth) regThisMonth++
+            if (regY == thisYear) regThisYear++
+            regByMonth[regYm] = (regByMonth[regYm] ?: 0) + 1
+            regByYear[regY] = (regByYear[regY] ?: 0) + 1
+
+            if (item.isDelivered) {
+                totalDel++
+                val d = item.deliveryDate ?: item.woman.statusChangedDate
+                if (d != null) {
+                    val delYm = YearMonth.from(d)
+                    val delY = d.year
+                    if (delYm == thisMonth) delThisMonth++
+                    if (delY == thisYear) delThisYear++
+                    delByMonth[delYm] = (delByMonth[delYm] ?: 0) + 1
+                    delByYear[delY] = (delByYear[delY] ?: 0) + 1
+                }
+            }
         }
+        DashboardExtras(
+            totalRegistered = list.size,
+            registeredThisMonth = regThisMonth,
+            registeredThisYear = regThisYear,
+            registeredByMonth = regByMonth.entries.sortedByDescending { it.key }.map { MonthCount(it.key, it.value) },
+            registeredByYear = regByYear.entries.sortedByDescending { it.key }.map { YearCount(it.key, it.value) },
+            totalDelivered = totalDel,
+            deliveredThisMonth = delThisMonth,
+            deliveredThisYear = delThisYear,
+            deliveredByMonth = delByMonth.entries.sortedByDescending { it.key }.map { MonthCount(it.key, it.value) },
+            deliveredByYear = delByYear.entries.sortedByDescending { it.key }.map { YearCount(it.key, it.value) },
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
         .state(DashboardExtras())
     val attention = combine(repository.summaries, repository.areas) { list, areas ->
-        val names = areas.associate { it.id to it.name }
+        val names = HashMap<Long, String>(areas.size * 2).apply {
+            for (a in areas) put(a.id, a.name)
+        }
         list.filter { urgency(it) > 0 }
             .sortedByDescending(::urgency)
             .take(5)
             .map { AttentionItem(it, names[it.woman.areaId].orEmpty()) }
-    }.state(emptyList())
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .state(emptyList())
 }
 
 class AreaViewModel(private val repository: RegisterRepository) : BaseViewModel() {
-    val areas = repository.areas.state(emptyList())
+    val areas: StateFlow<List<AreaEntity>> = repository.areas
     val womenPerArea = repository.summaries
         .map { list -> list.groupingBy { it.woman.areaId }.eachCount() }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
         .state(emptyMap())
     fun save(area: AreaEntity, onDone: () -> Unit) = action(onDone) { repository.saveArea(area) }
     fun delete(area: AreaEntity) = action { repository.deleteArea(area) }
+}
+
+private sealed interface ExtraFilterMatcher {
+    fun matches(item: PwSummary): Boolean
+    data object All : ExtraFilterMatcher { override fun matches(item: PwSummary) = true }
+    data object DeliveredAll : ExtraFilterMatcher { override fun matches(item: PwSummary) = item.isDelivered }
+    data class RegMonth(val ym: YearMonth?) : ExtraFilterMatcher {
+        override fun matches(item: PwSummary) = ym != null && YearMonth.from(item.woman.registrationDate) == ym
+    }
+    data class RegYear(val year: Int?) : ExtraFilterMatcher {
+        override fun matches(item: PwSummary) = year != null && item.woman.registrationDate.year == year
+    }
+    data class DelMonth(val ym: YearMonth?) : ExtraFilterMatcher {
+        override fun matches(item: PwSummary): Boolean {
+            if (!item.isDelivered || ym == null) return false
+            val d = item.deliveryDate ?: item.woman.statusChangedDate
+            return d != null && YearMonth.from(d) == ym
+        }
+    }
+    data class DelYear(val year: Int?) : ExtraFilterMatcher {
+        override fun matches(item: PwSummary): Boolean {
+            if (!item.isDelivered || year == null) return false
+            val d = item.deliveryDate ?: item.woman.statusChangedDate
+            return d != null && d.year == year
+        }
+    }
+}
+
+private fun parseExtraFilter(filter: String?): ExtraFilterMatcher = when {
+    filter == null || filter == "reg:all" -> ExtraFilterMatcher.All
+    filter.startsWith("reg:month:") -> ExtraFilterMatcher.RegMonth(
+        runCatching { YearMonth.parse(filter.removePrefix("reg:month:")) }.getOrNull(),
+    )
+    filter.startsWith("reg:year:") -> ExtraFilterMatcher.RegYear(filter.removePrefix("reg:year:").toIntOrNull())
+    filter == "del:all" -> ExtraFilterMatcher.DeliveredAll
+    filter.startsWith("del:month:") -> ExtraFilterMatcher.DelMonth(
+        runCatching { YearMonth.parse(filter.removePrefix("del:month:")) }.getOrNull(),
+    )
+    filter.startsWith("del:year:") -> ExtraFilterMatcher.DelYear(filter.removePrefix("del:year:").toIntOrNull())
+    else -> ExtraFilterMatcher.All
 }
 
 /** Pass an area id, a KPI, or an extras filter ("reg:all", "reg:month:YYYY-MM", "reg:year:YYYY", "del:all", "del:month:YYYY-MM", "del:year:YYYY"). */
@@ -140,44 +209,22 @@ class PwListViewModel(
     kpi: Kpi?,
     extraFilter: String? = null,
 ) : BaseViewModel() {
-    val women = repository.summaries.map { list ->
-        list.filter { item ->
-            (areaId == null || item.woman.areaId == areaId) &&
-                (kpi == null || kpi.count(item) > 0) &&
-                matchesExtra(item, extraFilter)
+    private val matcher = parseExtraFilter(extraFilter)
+    val women = repository.summaries
+        .map { list ->
+            list.filter { item ->
+                (areaId == null || item.woman.areaId == areaId) &&
+                    (kpi == null || kpi.count(item) > 0) &&
+                    matcher.matches(item)
+            }
         }
-    }.state(emptyList())
-
-    private fun matchesExtra(item: PwSummary, filter: String?): Boolean {
-        if (filter == null) return true
-        return when {
-            filter == "reg:all" -> true
-            filter.startsWith("reg:month:") -> {
-                val ym = runCatching { YearMonth.parse(filter.removePrefix("reg:month:")) }.getOrNull()
-                ym != null && YearMonth.from(item.woman.registrationDate) == ym
-            }
-            filter.startsWith("reg:year:") -> {
-                val yr = filter.removePrefix("reg:year:").toIntOrNull()
-                yr != null && item.woman.registrationDate.year == yr
-            }
-            filter == "del:all" -> item.isDelivered
-            filter.startsWith("del:month:") -> {
-                val ym = runCatching { YearMonth.parse(filter.removePrefix("del:month:")) }.getOrNull()
-                val d = item.deliveryDate ?: item.woman.statusChangedDate
-                item.isDelivered && ym != null && d != null && YearMonth.from(d) == ym
-            }
-            filter.startsWith("del:year:") -> {
-                val yr = filter.removePrefix("del:year:").toIntOrNull()
-                val d = item.deliveryDate ?: item.woman.statusChangedDate
-                item.isDelivered && yr != null && d != null && d.year == yr
-            }
-            else -> true
-        }
-    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .state(emptyList())
 }
 
 class PwFormViewModel(private val repository: RegisterRepository) : BaseViewModel() {
-    val areas = repository.areas.state(emptyList())
+    val areas: StateFlow<List<AreaEntity>> = repository.areas
     fun save(
         woman: PregnantWomanEntity,
         aadhaar: String?,
@@ -197,7 +244,8 @@ class PwFormViewModel(private val repository: RegisterRepository) : BaseViewMode
 }
 
 class PwDetailViewModel(private val repository: RegisterRepository, pwId: Long) : BaseViewModel() {
-    val detail = repository.detail(pwId).state(null)
+    val today: StateFlow<LocalDate> = repository.today
+    val detail = repository.detail(pwId).distinctUntilChanged().state(null)
     private val _aadhaar = MutableStateFlow<String?>(null)
     val aadhaar = _aadhaar.asStateFlow()
     private val woman get() = checkNotNull(detail.value).woman

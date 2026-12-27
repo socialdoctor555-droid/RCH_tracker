@@ -32,6 +32,10 @@ import org.rch.register.ui.viewmodel.PwDetailViewModel
 import org.rch.register.ui.viewmodel.ViewModels
 import java.time.LocalDate
 
+private val DetailCardShape = RoundedCornerShape(22.dp)
+private val RiskBoxShape = RoundedCornerShape(14.dp)
+private val RiskChipStyle = PinkType.caption.copy(fontFeatureSettings = "tnum")
+
 @Composable
 private fun dueTone(state: DueState): Tone {
     val c = Pink.colors
@@ -57,6 +61,7 @@ private fun GroupScope.detailLine(label: Int, value: Any?) {
 @Composable
 fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack: () -> Unit) {
     val model: PwDetailViewModel = viewModel(key = "pw-$pwId", factory = ViewModels.detail(container, pwId))
+    val today by model.today.collectAsStateWithLifecycle()
     val detail by model.detail.collectAsStateWithLifecycle()
     val aadhaar by model.aadhaar.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
@@ -64,7 +69,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
     var page by rememberSaveable { mutableStateOf("") }
     var statusSheet by remember { mutableStateOf(false) }
     var pendingStatus by remember { mutableStateOf<PwStatus?>(null) }
-    var statusDate by remember { mutableStateOf(LocalDate.now()) }
+    var statusDate by remember { mutableStateOf(today) }
     var statusNotes by remember { mutableStateOf("") }
     var shown by remember { mutableStateOf(false) }
     var profileSheet by remember { mutableStateOf(false) }
@@ -96,8 +101,8 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
             FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding()) {
             // Header card
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.surface)
-                    .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, RoundedCornerShape(22.dp)) else Modifier)
+                Modifier.fillMaxWidth().clip(DetailCardShape).background(colors.surface)
+                    .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, DetailCardShape) else Modifier)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -149,9 +154,9 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                 if (d.risk.isHighRisk && d.risk.reasons.isNotEmpty()) {
                     Column(
                         Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RiskBoxShape)
                             .background(colors.highRisk.fill)
-                            .border(0.5.dp, colors.highRisk.ink.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                            .border(0.5.dp, colors.highRisk.ink.copy(alpha = 0.25f), RiskBoxShape)
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -170,7 +175,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                                     Modifier.clip(CircleShape)
                                         .background(colors.surface.copy(alpha = if (colors.isDark) 0.55f else 0.85f))
                                         .padding(horizontal = 8.dp, vertical = 3.dp),
-                                    PinkType.caption.copy(fontFeatureSettings = "tnum"),
+                                    RiskChipStyle,
                                     colors.highRisk.ink,
                                     maxLines = 1,
                                 )
@@ -201,12 +206,12 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                 }
             }
 
+            val tProfile = stringResource(S.f_tab_profile)
+            val tAnc = stringResource(S.f_tab_anc)
+            val tAfter = stringResource(S.f_tab_after)
+            val tabOptions = remember(tProfile, tAnc, tAfter) { listOf(tProfile, tAnc, tAfter) }
             CupertinoSegmentedControl(
-                options = listOf(
-                    stringResource(S.f_tab_profile),
-                    stringResource(S.f_tab_anc),
-                    stringResource(S.f_tab_after),
-                ),
+                options = tabOptions,
                 selected = tab,
                 onSelect = { tab = it; shown = false },
             )
@@ -266,10 +271,11 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                             }
                         }
                         if (d.risk.reasons.isNotEmpty()) {
+                            val riskSummary = d.risk.reasons.joinToString(" · ")
                             row {
                                 GroupedRow(
                                     title = stringResource(S.f_risk_reasons),
-                                    subtitle = d.risk.reasons.joinToString(" · "),
+                                    subtitle = riskSummary,
                                     showChevron = false,
                                 )
                             }
@@ -305,6 +311,15 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                 }
 
                 1 -> {
+                    val tdSummary = remember(d.visits) {
+                        val recorded = d.visits
+                            .filter { it.tdDoseGiven != TdDose.NONE }
+                            .map { v -> "${pretty(v.tdDoseGiven)} · ${(v.tdDate ?: v.visitDate).displayDate()}" }
+                        val complete = d.visits.any { it.tdDoseGiven == TdDose.TD_2 || it.tdDoseGiven == TdDose.TD_BOOSTER } ||
+                            d.visits.count { it.tdDoseGiven == TdDose.TD_1 || it.tdDoseGiven == TdDose.TD_2 } >= 2
+                        recorded to complete
+                    }
+                    val (recordedTd, tdComplete) = tdSummary
                     InsetGroupedSection(header = stringResource(S.sec_anc_schedule)) {
                         d.weightGainKg?.let { gain ->
                             row {
@@ -315,11 +330,6 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                                 )
                             }
                         }
-                        val recordedTd = d.visits
-                            .filter { it.tdDoseGiven != TdDose.NONE }
-                            .map { v -> "${pretty(v.tdDoseGiven)} · ${(v.tdDate ?: v.visitDate).displayDate()}" }
-                        val tdComplete = d.visits.any { it.tdDoseGiven == TdDose.TD_2 || it.tdDoseGiven == TdDose.TD_BOOSTER } ||
-                            d.visits.count { it.tdDoseGiven == TdDose.TD_1 || it.tdDoseGiven == TdDose.TD_2 } >= 2
                         row {
                             GroupedRow(
                                 title = stringResource(S.f_td_vaccination),
@@ -360,7 +370,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
 
                     if (d.visits.isEmpty()) {
                         Box(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                            Modifier.fillMaxWidth().clip(DetailCardShape)
                                 .background(colors.surface).padding(20.dp),
                             contentAlignment = Alignment.Center,
                         ) { PinkText(stringResource(R.string.no_visits_yet), color = colors.textSecondary) }
@@ -391,7 +401,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                     val delivery = d.delivery
                     if (delivery == null) {
                         Box(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                            Modifier.fillMaxWidth().clip(DetailCardShape)
                                 .background(colors.surface).padding(20.dp),
                             contentAlignment = Alignment.Center,
                         ) { PinkText(stringResource(R.string.no_delivery_yet), color = colors.textSecondary) }
@@ -407,7 +417,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                     if (d.pnc.isNotEmpty()) {
                         InsetGroupedSection(header = stringResource(S.sec_pnc_schedule)) {
                             d.pnc.forEach { v ->
-                                val state = container.rules.followUpState(v.status, v.scheduledDate, LocalDate.now())
+                                val state = container.rules.followUpState(v.status, v.scheduledDate, today)
                                 row {
                                     GroupedRow(
                                         title = "PNC Day ${v.dayNumber}",
@@ -423,7 +433,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                     delivery?.babies.orEmpty().forEach { record ->
                         InsetGroupedSection(header = "${record.baby.label} · ${pretty(record.baby.outcomeType)}") {
                             record.visits.forEach { v ->
-                                val state = container.rules.followUpState(v.status, v.scheduledDate, LocalDate.now())
+                                val state = container.rules.followUpState(v.status, v.scheduledDate, today)
                                 row {
                                     val sub = listOfNotNull(
                                         v.actualVisitDate?.displayDate() ?: v.scheduledDate.displayDate(),
@@ -454,10 +464,13 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
     )
 
     // Status picker sheet
-    val current = if (d.delivery == null) PwStatus.ACTIVE_ANC else PwStatus.DELIVERED_PNC_HBNC
-    val ending = if (d.delivery == null) listOf(PwStatus.ABORTION, PwStatus.MIGRATED_OUT, PwStatus.CLOSED)
-    else listOf(PwStatus.MIGRATED_OUT, PwStatus.CLOSED)
-    val choices = (ending + current).filter { it != w.status }
+    val hasDelivery = d.delivery != null
+    val choices = remember(hasDelivery, w.status) {
+        val current = if (!hasDelivery) PwStatus.ACTIVE_ANC else PwStatus.DELIVERED_PNC_HBNC
+        val ending = if (!hasDelivery) listOf(PwStatus.ABORTION, PwStatus.MIGRATED_OUT, PwStatus.CLOSED)
+        else listOf(PwStatus.MIGRATED_OUT, PwStatus.CLOSED)
+        (ending + current).filter { it != w.status }
+    }
 
     CupertinoSheet(visible = statusSheet, onDismiss = { statusSheet = false }, title = stringResource(S.f_change_status)) {
         InsetGroupedSection {
@@ -465,7 +478,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                 row {
                     GroupedRow(title = pretty(status)) {
                         statusSheet = false
-                        statusDate = LocalDate.now()
+                        statusDate = today
                         statusNotes = ""
                         pendingStatus = status
                     }
@@ -489,7 +502,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                         onValueChange = { if (it != null) statusDate = it },
                         optional = false,
                         minDate = w.lmpDate,
-                        maxDate = LocalDate.now(),
+                        maxDate = today,
                     )
                 }
                 row {

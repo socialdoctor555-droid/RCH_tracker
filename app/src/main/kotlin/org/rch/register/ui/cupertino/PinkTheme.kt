@@ -187,10 +187,20 @@ enum class AppPalette(
         darkOnAccent = Color(0xFF240E02),
     );
 
+    private val pitchBlackColors by lazy { buildColors(SurfaceTone.PITCH_BLACK) }
+    private val greyBlackColors by lazy { buildColors(SurfaceTone.GREY_BLACK) }
+    private val lightColors by lazy { buildColors(SurfaceTone.LIGHT) }
+
     fun colors(dark: Boolean): PinkColors =
         colors(if (dark) SurfaceTone.PITCH_BLACK else SurfaceTone.LIGHT)
 
     fun colors(surfaceTone: SurfaceTone): PinkColors = when (surfaceTone) {
+        SurfaceTone.PITCH_BLACK -> pitchBlackColors
+        SurfaceTone.GREY_BLACK -> greyBlackColors
+        SurfaceTone.LIGHT -> lightColors
+    }
+
+    private fun buildColors(surfaceTone: SurfaceTone): PinkColors = when (surfaceTone) {
         SurfaceTone.PITCH_BLACK -> PinkColors(
             isDark = true,
             canvas = Color(0xFF000000),
@@ -343,15 +353,20 @@ fun PinkTheme(store: ThemeStore, content: @Composable () -> Unit) {
         ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) SurfaceTone.GREY_BLACK else SurfaceTone.LIGHT
     }
     val colors = store.palette.colors(surfaceTone)
+    val selectionColors = remember(colors) {
+        TextSelectionColors(colors.accent, colors.accent.copy(alpha = 0.3f))
+    }
     CompositionLocalProvider(
         LocalPinkColors provides colors,
         LocalThemeStore provides store,
-        LocalTextSelectionColors provides TextSelectionColors(colors.accent, colors.accent.copy(alpha = 0.3f)),
+        LocalTextSelectionColors provides selectionColors,
         content = content,
     )
 }
 
+private val DarkFieldError = Tone(Color(0xFFFCA5A5), Color(0xFF2B0B0E))
+private val LightFieldError = Tone(Color(0xFF991B1B), Color(0xFFFEE2E2))
+
 /** Dark red highlight for missing or invalid form fields when Save is pressed. */
 val PinkColors.fieldError: Tone
-    get() = if (isDark) Tone(Color(0xFFFCA5A5), Color(0xFF2B0B0E))
-    else Tone(Color(0xFF991B1B), Color(0xFFFEE2E2))
+    get() = if (isDark) DarkFieldError else LightFieldError

@@ -50,6 +50,13 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val DRAWER_WIDTH = 300.dp
+private val DrawerSpring = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
+private val DialogCardShape = RoundedCornerShape(26.dp)
+private val SidebarShape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp)
+private val LogoShape = RoundedCornerShape(12.dp)
+private val SidebarAreaShape = RoundedCornerShape(18.dp)
+private val SidebarRowShape = RoundedCornerShape(14.dp)
+private val SidebarCountStyle = PinkType.caption.copy(fontFeatureSettings = "tnum")
 
 /** Routes: home, areas, settings, area:<id>, kpi:<name>. */
 @Composable
@@ -89,17 +96,14 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
     fun setDrawer(open: Boolean) {
         drawerOpen = open
         scope.launch {
-            progress.animateTo(
-                if (open) 1f else 0f,
-                spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
-            )
+            progress.animateTo(if (open) 1f else 0f, DrawerSpring)
         }
     }
     fun go(target: String) {
         route = target
         setDrawer(false)
     }
-    val openWoman: (Long) -> Unit = { route = "pw:$it" }
+    val openWoman: (Long) -> Unit = remember { { id -> route = "pw:$id" } }
     BackHandler(route != "home" || drawerOpen) { if (drawerOpen) setDrawer(false) else go("home") }
 
     val kpi = if (route.startsWith("kpi:")) Kpi.valueOf(route.removePrefix("kpi:")) else null
@@ -248,7 +252,6 @@ private fun AutoBackupPromptDialog(
     onContinue: () -> Unit,
 ) {
     val c = Pink.colors
-    val cardShape = RoundedCornerShape(26.dp)
     Dialog(
         onDismissRequest = { if (!running) onContinue() },
         properties = DialogProperties(
@@ -263,8 +266,8 @@ private fun AutoBackupPromptDialog(
         ) {
             Column(
                 Modifier.widthIn(max = 380.dp).fillMaxWidth()
-                    .clip(cardShape).background(c.surface)
-                    .then(if (c.isDark) Modifier.border(0.5.dp, c.hairline, cardShape) else Modifier)
+                    .clip(DialogCardShape).background(c.surface)
+                    .then(if (c.isDark) Modifier.border(0.5.dp, c.hairline, DialogCardShape) else Modifier)
                     .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -336,10 +339,9 @@ private fun Sidebar(
     onGo: (String) -> Unit,
 ) {
     val colors = Pink.colors
-    val shape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp)
     Column(
-        modifier.fillMaxHeight().shadow(if (colors.isDark) 0.dp else 8.dp, shape).clip(shape).background(colors.surface)
-            .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, shape) else Modifier)
+        modifier.fillMaxHeight().shadow(if (colors.isDark) 0.dp else 8.dp, SidebarShape).clip(SidebarShape).background(colors.surface)
+            .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, SidebarShape) else Modifier)
             // Taps on empty space must not reach the scrim behind.
             .pointerInput(Unit) { detectTapGestures { } }
             .statusBarsPadding().navigationBarsPadding()
@@ -351,13 +353,12 @@ private fun Sidebar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val logoShape = RoundedCornerShape(12.dp)
             Image(
                 painter = painterResource(R.drawable.ic_app_logo),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(44.dp).clip(logoShape)
-                    .border(0.5.dp, colors.hairline, logoShape),
+                modifier = Modifier.size(44.dp).clip(LogoShape)
+                    .border(0.5.dp, colors.hairline, LogoShape),
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PinkText(stringResource(R.string.app_short_name), style = PinkType.title)
@@ -371,10 +372,9 @@ private fun Sidebar(
             PinkType.caption, colors.textSecondary,
         )
         if (areas.isNotEmpty()) {
-            val areaShape = RoundedCornerShape(18.dp)
             Column(
-                Modifier.fillMaxWidth().clip(areaShape).background(colors.canvas)
-                    .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, areaShape) else Modifier),
+                Modifier.fillMaxWidth().clip(SidebarAreaShape).background(colors.canvas)
+                    .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, SidebarAreaShape) else Modifier),
             ) {
                 areas.forEachIndexed { index, area ->
                     if (index > 0) Hairline(startInset = 50.dp)
@@ -404,7 +404,7 @@ private fun SidebarRow(
     val colors = Pink.colors
     Row(
         Modifier.fillMaxWidth()
-            .pressScaleClickable(role = Role.Tab, shape = RoundedCornerShape(14.dp), onClick = onClick)
+            .pressScaleClickable(role = Role.Tab, shape = SidebarRowShape, onClick = onClick)
             .background(if (selected) colors.accentSoft else colors.accentSoft.copy(alpha = 0f))
             .heightIn(min = 46.dp).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -418,7 +418,7 @@ private fun SidebarRow(
         if (count != null) PinkText(
             "$count",
             Modifier.clip(CircleShape).background(colors.muted).padding(horizontal = 8.dp, vertical = 2.dp),
-            PinkType.caption.copy(fontFeatureSettings = "tnum"), colors.textSecondary,
+            SidebarCountStyle, colors.textSecondary,
         )
     }
 }
