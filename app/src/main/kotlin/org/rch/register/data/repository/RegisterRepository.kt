@@ -29,6 +29,8 @@ class RegisterRepository(
     private val photos: PhotoStore,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val actorNameProvider: () -> String = { "" },
+    private val onLocalChange: () -> Unit = {},
+    private val ensurePhotoLocal: suspend (String) -> Boolean = { false },
 ) {
     private val women = db.pregnantWomanDao()
     private val followUps = db.followUpDao()
@@ -205,6 +207,7 @@ class RegisterRepository(
         )
         if (area.id == 0L) dao.insert(clean.copy(createdAt = now))
         else dao.update(clean)
+        onLocalChange()
     }
 
     suspend fun deleteArea(area: AreaEntity) {
@@ -217,6 +220,7 @@ class RegisterRepository(
                 syncState = SyncState.PENDING_PUSH,
             ),
         )
+        onLocalChange()
     }
 
     /** [aadhaar]: null keeps the stored number, blank clears it. */
@@ -241,6 +245,7 @@ class RegisterRepository(
         replacedPhotos.distinct().filter { it !in kept }.forEach { oldName ->
             withContext(Dispatchers.IO) { runCatching { photos.delete(oldName) } }
         }
+        onLocalChange()
         return id
     }
 
@@ -252,32 +257,38 @@ class RegisterRepository(
         status: PwStatus,
         notes: String,
         date: LocalDate = LocalDate.now(),
-    ) = women.update(
-        woman.copy(
-            status = status,
-            statusReasonNotes = notes,
-            statusChangedDate = date,
-            updatedAt = System.currentTimeMillis(),
-            updatedByName = actorName(),
-            syncState = SyncState.PENDING_PUSH,
-        ),
-    )
-
-    suspend fun saveVisit(woman: PregnantWomanEntity, visit: AncVisitEntity) = db.withTransaction {
-        val lmp = rules.effectiveLmp(woman.lmpDate, woman.eddOverrideDate)
-        val weeks = rules.gestationalWeeks(lmp, visit.visitDate)
-        val dao = db.ancVisitDao()
-        val preservedUuid = if (visit.id != 0L) dao.findById(visit.id)?.recordUuid ?: visit.recordUuid else visit.recordUuid
-        val row = visit.copy(
-            pwId = woman.id,
-            pogWeeksAtVisit = weeks,
-            matchedWindowNumber = rules.windowFor(weeks),
-            recordUuid = preservedUuid,
-            updatedAt = System.currentTimeMillis(),
-            updatedByName = actorName(),
-            syncState = SyncState.PENDING_PUSH,
+    ) {
+        women.update(
+            woman.copy(
+                status = status,
+                statusReasonNotes = notes,
+                statusChangedDate = date,
+                updatedAt = System.currentTimeMillis(),
+                updatedByName = actorName(),
+                syncState = SyncState.PENDING_PUSH,
+            ),
         )
-        if (row.id == 0L) dao.insert(row.copy(visitNumber = dao.nextVisitNumber(woman.id))) else dao.update(row)
+        onLocalChange()
+    }
+
+    suspend fun saveVisit(woman: PregnantWomanEntity, visit: AncVisitEntity) {
+        db.withTransaction {
+            val lmp = rules.effectiveLmp(woman.lmpDate, woman.eddOverrideDate)
+            val weeks = rules.gestationalWeeks(lmp, visit.visitDate)
+            val dao = db.ancVisitDao()
+            val preservedUuid = if (visit.id != 0L) dao.findById(visit.id)?.recordUuid ?: visit.recordUuid else visit.recordUuid
+            val row = visit.copy(
+                pwId = woman.id,
+                pogWeeksAtVisit = weeks,
+                matchedWindowNumber = rules.windowFor(weeks),
+                recordUuid = preservedUuid,
+                updatedAt = System.currentTimeMillis(),
+                updatedByName = actorName(),
+                syncState = SyncState.PENDING_PUSH,
+            )
+            if (row.id == 0L) dao.insert(row.copy(visitNumber = dao.nextVisitNumber(woman.id))) else dao.update(row)
+        }
+        onLocalChange()
     }
 
     suspend fun recordDelivery(
@@ -291,23 +302,30 @@ class RegisterRepository(
             System.currentTimeMillis(),
             actorName(),
         )
+        onLocalChange()
     }
 
-    suspend fun updatePnc(visit: PncVisitEntity) = followUps.updatePnc(
-        visit.copy(
-            updatedAt = System.currentTimeMillis(),
-            updatedByName = actorName(),
-            syncState = SyncState.PENDING_PUSH,
-        ),
-    )
+    suspend fun updatePnc(visit: PncVisitEntity) {
+        followUps.updatePnc(
+            visit.copy(
+                updatedAt = System.currentTimeMillis(),
+                updatedByName = actorName(),
+                syncState = SyncState.PENDING_PUSH,
+            ),
+        )
+        onLocalChange()
+    }
 
-    suspend fun updateHbnc(visit: HbncVisitEntity) = followUps.updateHbnc(
-        visit.copy(
-            updatedAt = System.currentTimeMillis(),
-            updatedByName = actorName(),
-            syncState = SyncState.PENDING_PUSH,
-        ),
-    )
+    suspend fun updateHbnc(visit: HbncVisitEntity) {
+        followUps.updateHbnc(
+            visit.copy(
+                updatedAt = System.currentTimeMillis(),
+                updatedByName = actorName(),
+                syncState = SyncState.PENDING_PUSH,
+            ),
+        )
+        onLocalChange()
+    }
 
     /** [temp] is a camera capture in cacheDir; PhotoStore deletes it. */
     suspend fun importPhoto(temp: File): String = withContext(Dispatchers.IO) { photos.import(temp) }
@@ -352,9 +370,18 @@ class RegisterRepository(
         if (old != null && old !in kept) {
             withContext(Dispatchers.IO) { runCatching { photos.delete(old) } }
         }
+        onLocalChange()
     }
 
     fun cachedThumbnail(name: String): Bitmap? = photos.cachedThumbnail(name)
-    suspend fun loadThumbnail(name: String): Bitmap? = withContext(Dispatchers.IO) { photos.loadThumbnail(name) }
-    suspend fun loadPhoto(name: String): Bitmap? = withContext(Dispatchers.IO) { photos.load(name) }
+
+    suspend fun loadThumbnail(name: String): Bitmap? = withContext(Dispatchers.IO) {
+        if (!photos.exists(name) && !ensurePhotoLocal(name)) return@withContext null
+        runCatching { photos.loadThumbnail(name) }.getOrNull()
+    }
+
+    suspend fun loadPhoto(name: String): Bitmap? = withContext(Dispatchers.IO) {
+        if (!photos.exists(name) && !ensurePhotoLocal(name)) return@withContext null
+        runCatching { photos.load(name) }.getOrNull()
+    }
 }

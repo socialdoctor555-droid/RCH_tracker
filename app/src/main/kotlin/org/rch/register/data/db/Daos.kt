@@ -266,6 +266,14 @@ interface SyncDao {
 
     @Query("SELECT * FROM pregnant_women WHERE id = :id") suspend fun findWomanById(id: Long): PregnantWomanEntity?
     @Query("SELECT * FROM pregnant_women WHERE recordUuid = :uuid") suspend fun findWomanByUuid(uuid: String): PregnantWomanEntity?
+    @Query(
+        """SELECT * FROM pregnant_women
+        WHERE profilePhotoPath = :name OR aadhaarFrontPhotoPath = :name OR aadhaarBackPhotoPath = :name
+        LIMIT 1"""
+    )
+    suspend fun findWomanByPhotoName(name: String): PregnantWomanEntity?
+    @Query("SELECT * FROM anc_visits WHERE usgEncryptedPhotoPath = :name LIMIT 1")
+    suspend fun findAncByPhotoName(name: String): AncVisitEntity?
 
     @Query("SELECT * FROM anc_visits WHERE recordUuid = :uuid") suspend fun findAncByUuid(uuid: String): AncVisitEntity?
     @Query("SELECT * FROM anc_visits WHERE pwId = :pwId AND visitNumber = :visitNumber")

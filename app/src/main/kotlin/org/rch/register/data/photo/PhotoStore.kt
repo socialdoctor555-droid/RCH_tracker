@@ -87,6 +87,8 @@ class PhotoStore(private val context: Context, private val crypto: KeystoreCrypt
         }
     }
 
+    fun exists(name: String): Boolean = runCatching { file(name).exists() }.getOrDefault(false)
+
     fun write(name: String, plain: ByteArray) {
         thumbCache.remove(name)
         file(name).writeBytes(crypto.encrypt(plain))
