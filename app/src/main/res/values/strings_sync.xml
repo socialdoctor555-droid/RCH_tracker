@@ -76,4 +76,60 @@
     <string name="sync_clear_cloud_photos_body">Deletes this mother\'s encrypted ID/profile photo copies from Supabase cloud storage to save free-tier space. Local photos already downloaded on your phone stay intact.</string>
     <string name="sync_clear_cloud_photos_done">Removed %1$d cloud photo copy(s)</string>
     <string name="sync_clear_cloud_photos_none">No cloud photo copies found to remove</string>
+
+    <!-- Phase 5: Self-Service Sub-Centre Creation, Invite Codes, Handover & Auto-Clean -->
+    <string name="sync_tab_signin">Sign in</string>
+    <string name="sync_tab_new_anm">New ANM</string>
+    <string name="sync_tab_join">Join code</string>
+    <string name="sync_new_anm_hint">Create your own private Sub-Centre directly inside the app (no server dashboard needed). You can invite your ASHAs and assign their areas right after signing in.</string>
+    <string name="sync_join_hint">Enter the 8-character invite code shared by your ANM (works for ASHAs and temporary/Co-ANM handover), plus the exact same Sub-Centre sync passphrase.</string>
+    <string name="sync_team_name_label">Sub-Centre / PHC name</string>
+    <string name="sync_team_name_placeholder">e.g., Koduvai Sub-Centre</string>
+    <string name="sync_full_name_label">Your full name</string>
+    <string name="sync_full_name_placeholder">e.g., Meena or Subarna</string>
+    <string name="sync_invite_code_label">Invite code (8 chars)</string>
+    <string name="sync_invite_code_placeholder">e.g., A1B2-C3D4</string>
+    <string name="sync_password_min_label">Create password (6+ chars)</string>
+    <string name="sync_login_id_tip">Use a simple login ID ending in @janani.local (no real email required).</string>
+    <string name="sync_create_subcentre_btn">Create &amp; start</string>
+    <string name="sync_join_subcentre_btn">Join &amp; sync</string>
+
+    <string name="sync_staff_tab_members">Staff</string>
+    <string name="sync_staff_tab_invites">Invites</string>
+    <string name="sync_staff_make_anm">Make ANM</string>
+    <string name="sync_staff_make_asha">Make ASHA</string>
+    <string name="sync_staff_promote_confirm_title">Change role to %1$s?</string>
+    <string name="sync_staff_promote_anm_body">%1$s will get full ANM access across all areas (useful for temporary/Co-ANM handover or transfer). You can switch roles back anytime as long as one active ANM remains.</string>
+    <string name="sync_staff_promote_asha_body">%1$s will switch back to ASHA access (limited to her assigned village area).</string>
+
+    <string name="sync_invite_create_header">Create invite code</string>
+    <string name="sync_invite_role_asha">ASHA invite</string>
+    <string name="sync_invite_role_anm">ANM handover</string>
+    <string name="sync_invite_role_anm_tip">Single-use code for a relieving/temporary ANM or Co-ANM to join this Sub-Centre with full access to all areas and staff.</string>
+    <string name="sync_invite_area_optional">Assigned area (optional)</string>
+    <string name="sync_invite_area_none">Assign later</string>
+    <string name="sync_invite_expiry_label">Valid for</string>
+    <string name="sync_invite_expiry_1d">1 day</string>
+    <string name="sync_invite_expiry_7d">7 days</string>
+    <string name="sync_invite_expiry_14d">14 days</string>
+    <string name="sync_invite_generate_btn">Generate invite code</string>
+    <string name="sync_invite_generated_msg">Invite code ready: %1$s</string>
+    <string name="sync_invite_copy">Copy</string>
+    <string name="sync_invite_copied">Invite code copied</string>
+    <string name="sync_invite_share">Share</string>
+    <string name="sync_invite_share_text">Join %1$s on ANM\'s Janani Sync (%2$s).\nInvite code: %3$s\n\nUse your own login ID/password and enter the Sub-Centre sync passphrase shared separately with you.</string>
+    <string name="sync_invite_list_header">Invite codes</string>
+    <string name="sync_invite_empty">No invite codes created yet.</string>
+    <string name="sync_invite_meta">%1$s · Used %2$d/%3$d</string>
+    <string name="sync_invite_status_active">Active</string>
+    <string name="sync_invite_status_used">Used</string>
+    <string name="sync_invite_status_revoked">Revoked</string>
+    <string name="sync_invite_revoke_btn">Revoke code</string>
+    <string name="sync_invite_revoked_msg">Invite code revoked</string>
+
+    <string name="sync_autoclean_title">Auto-clear cloud photos</string>
+    <string name="sync_autoclean_sub">Delete ASHA-uploaded card photos from cloud after ANM downloads them (saves free 1 GB storage). Turn off if a Co-ANM also needs to download older photos.</string>
+    <string name="sync_manage_staff_sub_v5">Invite ASHAs, assign areas, handover to temp ANM, or revoke a lost phone</string>
+    <string name="sync_signed_out_sub_v5">Sign in, create a new Sub-Centre (ANM), or join with an invite code (ASHA / temp ANM).</string>
+    <string name="sync_sign_in_btn_v5">Set up / Sign in to Team Sync</string>
 </resources>

@@ -20,6 +20,7 @@ data class AuthTokenResult(
 
 open class SyncException(message: String, cause: Throwable? = null) : IOException(message, cause)
 class SyncAuthException(message: String) : SyncException(message)
+class SyncUserExistsException(message: String) : SyncAuthException(message)
 class SyncServerException(val code: Int, message: String) : SyncException(message)
 
 /**
@@ -30,6 +31,45 @@ class SupabaseClient(
     private val config: SyncConfig,
     private val http: OkHttpClient = defaultHttpClient(),
 ) {
+    fun signUpWithPassword(email: String, password: String, fullName: String): AuthTokenResult {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("email", email.trim())
+            .put("password", password)
+            .put("data", JSONObject().put("full_name", fullName.trim()))
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.authBaseUrl}/signup".toHttpUrl()
+        val req = Request.Builder()
+            .url(url)
+            .header("apikey", config.normalizedKey)
+            .post(body)
+            .build()
+        http.newCall(req).execute().use { resp ->
+            val text = resp.body.string()
+            val code = resp.code
+            if (code !in 200..299) {
+                val msg = extractError(text, code)
+                if (code == 422 || msg.contains("already registered", ignoreCase = true) ||
+                    msg.contains("already exists", ignoreCase = true)
+                ) {
+                    throw SyncUserExistsException(msg)
+                }
+                if (code == 401 || code == 403 || code == 400) {
+                    throw SyncAuthException(msg)
+                }
+                throw SyncServerException(code, msg)
+            }
+            val obj = JSONObject(text)
+            if (!obj.has("access_token") || obj.isNull("access_token")) {
+                throw SyncAuthException(
+                    "Account created, but email confirmation is turned ON in Supabase. Turn off 'Confirm email' under Authentication → User Signups.",
+                )
+            }
+            return parseAuthResponse(obj, email.trim())
+        }
+    }
+
     fun signInWithPassword(email: String, password: String): AuthTokenResult {
         ensureConfigured()
         val body = JSONObject()
@@ -90,6 +130,100 @@ class SupabaseClient(
         val req = authedBuilder(url, accessToken).get().build()
         val arr = executeJsonArray(req)
         return List(arr.length()) { idx -> parseStaffProfile(arr.getJSONObject(idx), "") }
+    }
+
+    fun createSubCentreAsAnm(
+        accessToken: String,
+        teamName: String,
+        fullName: String,
+        fallbackEmail: String,
+    ): StaffProfile {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("p_team_name", teamName.trim())
+            .put("p_full_name", fullName.trim())
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/create_subcentre_as_anm".toHttpUrl()
+        val req = authedBuilder(url, accessToken).post(body).build()
+        return parseStaffProfile(executeJsonObject(req), fallbackEmail)
+    }
+
+    fun redeemTeamInvite(
+        accessToken: String,
+        code: String,
+        fullName: String,
+        fallbackEmail: String,
+    ): StaffProfile {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("p_code", InviteCodeHelper.normalize(code))
+            .put("p_full_name", fullName.trim())
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/redeem_team_invite".toHttpUrl()
+        val req = authedBuilder(url, accessToken).post(body).build()
+        return parseStaffProfile(executeJsonObject(req), fallbackEmail)
+    }
+
+    fun createTeamInvite(
+        accessToken: String,
+        role: StaffRole,
+        areaUuid: String?,
+        expiresDays: Int = 7,
+        maxUses: Int = 1,
+    ): TeamInvite {
+        ensureConfigured()
+        val bodyObj = JSONObject()
+            .put("p_role", role.name)
+            .put("p_expires_days", expiresDays)
+            .put("p_max_uses", maxUses)
+        if (role == StaffRole.ASHA && !areaUuid.isNullOrBlank()) {
+            bodyObj.put("p_area_uuid", areaUuid)
+        } else {
+            bodyObj.put("p_area_uuid", JSONObject.NULL)
+        }
+        val url = "${config.restBaseUrl}/rpc/create_team_invite".toHttpUrl()
+        val req = authedBuilder(url, accessToken)
+            .post(bodyObj.toString().toRequestBody(JSON_MEDIA))
+            .build()
+        return parseTeamInvite(executeJsonObject(req))
+    }
+
+    fun fetchTeamInvites(accessToken: String, teamId: String): List<TeamInvite> {
+        ensureConfigured()
+        val url = "${config.restBaseUrl}/team_invites".toHttpUrl().newBuilder()
+            .addQueryParameter("team_id", "eq.$teamId")
+            .addQueryParameter("select", "code,team_id,invite_role,assigned_area_uuid,max_uses,used_count,expires_at,revoked")
+            .addQueryParameter("order", "created_at.desc")
+            .addQueryParameter("limit", "50")
+            .build()
+        val req = authedBuilder(url, accessToken).get().build()
+        val arr = executeJsonArray(req)
+        return List(arr.length()) { idx -> parseTeamInvite(arr.getJSONObject(idx)) }
+    }
+
+    fun revokeTeamInvite(accessToken: String, code: String) {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("p_code", InviteCodeHelper.normalize(code))
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/revoke_team_invite".toHttpUrl()
+        val req = authedBuilder(url, accessToken).post(body).build()
+        executeEmpty(req)
+    }
+
+    fun promoteStaffRole(accessToken: String, targetUserId: String, newRole: StaffRole) {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("p_target_user_id", targetUserId)
+            .put("p_new_role", newRole.name)
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/promote_staff_role".toHttpUrl()
+        val req = authedBuilder(url, accessToken).post(body).build()
+        executeEmpty(req)
     }
 
     fun updateStaffMember(
@@ -269,6 +403,8 @@ class SupabaseClient(
 
     private fun parseStaffProfile(obj: JSONObject, fallbackEmail: String): StaffProfile {
         val teamObj = obj.optJSONObject("teams")
+        val teamName = teamObj?.optString("name")?.takeIf { it.isNotBlank() }
+            ?: obj.optString("team_name", "")
         val roleStr = obj.optString("role", StaffRole.ASHA.name).uppercase()
         val role = runCatching { StaffRole.valueOf(roleStr) }.getOrDefault(StaffRole.ASHA)
         val area = if (obj.isNull("assigned_area_uuid")) null
@@ -277,11 +413,28 @@ class SupabaseClient(
             userId = obj.getString("user_id"),
             email = fallbackEmail,
             teamId = obj.getString("team_id"),
-            teamName = teamObj?.optString("name").orEmpty(),
+            teamName = teamName,
             fullName = obj.optString("full_name", ""),
             role = role,
             assignedAreaUuid = area,
             isActive = obj.optBoolean("is_active", true),
+        )
+    }
+
+    private fun parseTeamInvite(obj: JSONObject): TeamInvite {
+        val roleStr = obj.optString("invite_role", StaffRole.ASHA.name).uppercase()
+        val role = runCatching { StaffRole.valueOf(roleStr) }.getOrDefault(StaffRole.ASHA)
+        val area = if (obj.isNull("assigned_area_uuid")) null
+        else obj.optString("assigned_area_uuid").takeIf { it.isNotBlank() }
+        return TeamInvite(
+            code = obj.getString("code"),
+            teamId = obj.getString("team_id"),
+            inviteRole = role,
+            assignedAreaUuid = area,
+            maxUses = obj.optInt("max_uses", 1),
+            usedCount = obj.optInt("used_count", 0),
+            expiresAt = obj.optString("expires_at", ""),
+            revoked = obj.optBoolean("revoked", false),
         )
     }
 

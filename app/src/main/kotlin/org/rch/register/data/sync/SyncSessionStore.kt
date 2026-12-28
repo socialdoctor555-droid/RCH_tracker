@@ -20,6 +20,17 @@ data class StaffProfile(
     val isActive: Boolean,
 )
 
+data class TeamInvite(
+    val code: String,
+    val teamId: String,
+    val inviteRole: StaffRole,
+    val assignedAreaUuid: String?,
+    val maxUses: Int,
+    val usedCount: Int,
+    val expiresAt: String,
+    val revoked: Boolean,
+)
+
 data class SyncSessionState(
     val isSignedIn: Boolean = false,
     val profile: StaffProfile? = null,
@@ -27,6 +38,7 @@ data class SyncSessionState(
     val teamKeyFingerprint: String = "",
     val lastSyncedAt: Long = 0L,
     val lastError: String? = null,
+    val autoCleanCloudPhotos: Boolean = true,
 )
 
 /**
@@ -64,6 +76,7 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
             teamKeyFingerprint = prefs.getString(K_TEAM_FP, "").orEmpty(),
             lastSyncedAt = prefs.getLong(K_LAST_SYNCED, 0L),
             lastError = prefs.getString(K_LAST_ERROR, null)?.takeIf { it.isNotBlank() },
+            autoCleanCloudPhotos = prefs.getBoolean(K_AUTO_CLEAN_PHOTOS, true),
         )
     }
 
@@ -187,6 +200,11 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
             .apply()
     }
 
+    fun setAutoCleanCloudPhotos(enabled: Boolean) {
+        prefs.edit().putBoolean(K_AUTO_CLEAN_PHOTOS, enabled).apply()
+        refreshState()
+    }
+
     fun signOut() {
         prefs.edit().clear().commit()
         refreshState()
@@ -211,5 +229,6 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
         private const val K_LAST_ERROR = "last_error"
         private const val K_UPLOADED_PHOTOS = "uploaded_photos"
         private const val K_CLEARED_PHOTOS = "cleared_photos"
+        private const val K_AUTO_CLEAN_PHOTOS = "auto_clean_photos"
     }
 }

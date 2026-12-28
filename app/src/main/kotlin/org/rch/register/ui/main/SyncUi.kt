@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import org.rch.register.R
 import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.AreaEntity
+import org.rch.register.data.sync.InviteCodeHelper
 import org.rch.register.data.sync.StaffProfile
 import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.SyncRunState
@@ -183,7 +184,7 @@ fun TeamSyncSettingsSection(
             row(58.dp) {
                 GroupedRow(
                     title = stringResource(R.string.sync_signed_out_title),
-                    subtitle = stringResource(R.string.sync_signed_out_sub),
+                    subtitle = stringResource(R.string.sync_signed_out_sub_v5),
                     icon = R.drawable.ic_sync,
                     iconTone = c.hbnc,
                     showChevron = false,
@@ -192,7 +193,7 @@ fun TeamSyncSettingsSection(
             row {
                 Box(Modifier.padding(12.dp)) {
                     CupertinoButton(
-                        text = stringResource(R.string.sync_sign_in_btn),
+                        text = stringResource(R.string.sync_sign_in_btn_v5),
                         onClick = { showSignIn = true },
                         modifier = Modifier.fillMaxWidth(),
                         kind = ButtonKind.PRIMARY,
@@ -243,10 +244,24 @@ fun TeamSyncSettingsSection(
                 row(58.dp) {
                     GroupedRow(
                         title = stringResource(R.string.sync_manage_staff_title),
-                        subtitle = stringResource(R.string.sync_manage_staff_sub),
+                        subtitle = stringResource(R.string.sync_manage_staff_sub_v5),
                         icon = R.drawable.ic_mother,
                         iconTone = c.deliveryDue,
                         onClick = { showStaffSheet = true },
+                    )
+                }
+                row(58.dp) {
+                    GroupedRow(
+                        title = stringResource(R.string.sync_autoclean_title),
+                        subtitle = stringResource(R.string.sync_autoclean_sub),
+                        showChevron = false,
+                        trailing = {
+                            CupertinoSwitch(
+                                checked = session.autoCleanCloudPhotos,
+                                enabled = !syncing,
+                                onCheckedChange = { container.syncManager.setAutoCleanCloudPhotos(it) },
+                            )
+                        },
                     )
                 }
             }
@@ -368,13 +383,38 @@ private fun TeamSyncSignInSheet(
 ) {
     val c = Pink.colors
     val scope = rememberCoroutineScope()
+    var modeTab by rememberSaveable { mutableStateOf(0) } // 0=Sign in, 1=New ANM, 2=Join code
+    var teamName by rememberSaveable { mutableStateOf("") }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var inviteCode by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passphrase by remember { mutableStateOf("") }
+    var passphraseAgain by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    val tSignIn = stringResource(R.string.sync_tab_signin)
+    val tNewAnm = stringResource(R.string.sync_tab_new_anm)
+    val tJoin = stringResource(R.string.sync_tab_join)
+    val modeOptions = remember(tSignIn, tNewAnm, tJoin) { listOf(tSignIn, tNewAnm, tJoin) }
+
     val syncOkFmt = stringResource(R.string.sync_result_ok)
     val syncFailFmt = stringResource(R.string.sync_result_failed)
+
+    val canSubmit = !busy &&
+        email.contains("@") &&
+        passphrase.length >= 8 &&
+        when (modeTab) {
+            0 -> password.isNotEmpty()
+            1 -> teamName.trim().length >= 2 &&
+                fullName.trim().length >= 2 &&
+                password.length >= 6 &&
+                passphrase == passphraseAgain
+            else -> InviteCodeHelper.isValid(inviteCode) &&
+                fullName.trim().length >= 2 &&
+                password.length >= 6
+        }
 
     CupertinoSheet(
         visible = true,
@@ -382,14 +422,52 @@ private fun TeamSyncSignInSheet(
         title = stringResource(R.string.sync_signin_title),
     ) {
         Column(
-            Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+            Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            CupertinoSegmentedControl(
+                options = modeOptions,
+                selected = modeTab,
+                onSelect = { if (!busy) { modeTab = it; error = null } },
+            )
             PinkText(
-                stringResource(R.string.sync_signin_hint),
+                stringResource(
+                    when (modeTab) {
+                        1 -> R.string.sync_new_anm_hint
+                        2 -> R.string.sync_join_hint
+                        else -> R.string.sync_signin_hint
+                    },
+                ),
                 style = PinkType.footnote,
                 color = c.textSecondary,
             )
+            if (modeTab == 2) {
+                CupertinoTextField(
+                    value = inviteCode,
+                    onValueChange = { inviteCode = it.uppercase(); error = null },
+                    label = stringResource(R.string.sync_invite_code_label),
+                    placeholder = stringResource(R.string.sync_invite_code_placeholder),
+                    enabled = !busy,
+                )
+            }
+            if (modeTab == 1) {
+                CupertinoTextField(
+                    value = teamName,
+                    onValueChange = { teamName = it; error = null },
+                    label = stringResource(R.string.sync_team_name_label),
+                    placeholder = stringResource(R.string.sync_team_name_placeholder),
+                    enabled = !busy,
+                )
+            }
+            if (modeTab == 1 || modeTab == 2) {
+                CupertinoTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it; error = null },
+                    label = stringResource(R.string.sync_full_name_label),
+                    placeholder = stringResource(R.string.sync_full_name_placeholder),
+                    enabled = !busy,
+                )
+            }
             CupertinoTextField(
                 value = email,
                 onValueChange = { email = it; error = null },
@@ -398,10 +476,19 @@ private fun TeamSyncSignInSheet(
                 enabled = !busy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             )
+            if (modeTab == 1 || modeTab == 2) {
+                PinkText(
+                    stringResource(R.string.sync_login_id_tip),
+                    style = PinkType.caption,
+                    color = c.textTertiary,
+                )
+            }
             CupertinoTextField(
                 value = password,
                 onValueChange = { password = it; error = null },
-                label = stringResource(R.string.sync_password_label),
+                label = stringResource(
+                    if (modeTab == 0) R.string.sync_password_label else R.string.sync_password_min_label,
+                ),
                 enabled = !busy,
                 visualTransformation = PasswordVisualTransformation(),
             )
@@ -412,6 +499,15 @@ private fun TeamSyncSignInSheet(
                 enabled = !busy,
                 visualTransformation = PasswordVisualTransformation(),
             )
+            if (modeTab == 1) {
+                CupertinoTextField(
+                    value = passphraseAgain,
+                    onValueChange = { passphraseAgain = it; error = null },
+                    label = stringResource(R.string.sync_passphrase_again),
+                    enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+            }
             PinkText(
                 stringResource(R.string.sync_passphrase_tip),
                 style = PinkType.caption,
@@ -434,18 +530,32 @@ private fun TeamSyncSignInSheet(
                     enabled = !busy,
                 )
                 CupertinoButton(
-                    text = stringResource(R.string.sync_signin_action),
+                    text = stringResource(
+                        when (modeTab) {
+                            1 -> R.string.sync_create_subcentre_btn
+                            2 -> R.string.sync_join_subcentre_btn
+                            else -> R.string.sync_signin_action
+                        },
+                    ),
                     onClick = {
                         busy = true
                         error = null
                         val passChars = passphrase.toCharArray()
                         val em = email.trim()
                         val pw = password
+                        val tName = teamName.trim()
+                        val fName = fullName.trim()
+                        val invCode = inviteCode.trim()
                         scope.launch {
-                            val res = container.syncManager.signIn(em, pw, passChars)
+                            val res = when (modeTab) {
+                                1 -> container.syncManager.createSubCentreAndSignIn(tName, fName, em, pw, passChars)
+                                2 -> container.syncManager.joinWithInviteAndSignIn(invCode, fName, em, pw, passChars)
+                                else -> container.syncManager.signIn(em, pw, passChars)
+                            }
                             if (res.isSuccess) {
                                 password = ""
                                 passphrase = ""
+                                passphraseAgain = ""
                                 val syncRes = container.syncManager.syncNow()
                                 busy = false
                                 if (syncRes.ok) {
@@ -461,13 +571,13 @@ private fun TeamSyncSignInSheet(
                                 }
                             } else {
                                 busy = false
-                                error = res.exceptionOrNull()?.message ?: "Sign in failed."
+                                error = res.exceptionOrNull()?.message ?: "Request failed."
                             }
                         }
                     },
                     modifier = Modifier.weight(1f),
                     kind = ButtonKind.PRIMARY,
-                    enabled = !busy && email.contains("@") && password.isNotEmpty() && passphrase.length >= 8,
+                    enabled = canSubmit,
                 )
             }
         }
@@ -553,15 +663,26 @@ private fun StaffManageSheet(
 ) {
     val c = Pink.colors
     val scope = rememberCoroutineScope()
-    val myUserId = container.syncManager.sessionState.value.profile?.userId
+    val myProfile = container.syncManager.sessionState.value.profile
+    val myUserId = myProfile?.userId
+    val teamName = myProfile?.teamName.orEmpty()
+    var tab by rememberSaveable { mutableStateOf(0) } // 0 = Staff, 1 = Invites
     var staff by remember { mutableStateOf<List<StaffProfile>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var assigningStaff by remember { mutableStateOf<StaffProfile?>(null) }
+    var promotingStaff by remember { mutableStateOf<StaffProfile?>(null) }
+
+    val tMembers = stringResource(R.string.sync_staff_tab_members)
+    val tInvites = stringResource(R.string.sync_staff_tab_invites)
+    val tabOptions = remember(tMembers, tInvites) { listOf(tMembers, tInvites) }
+
     val updatedText = stringResource(R.string.sync_staff_updated)
     val allAreasLabel = stringResource(R.string.sync_staff_all_areas)
     val unassignedLabel = stringResource(R.string.sync_staff_unassigned)
+    val makeAnmLabel = stringResource(R.string.sync_staff_make_anm)
+    val makeAshaLabel = stringResource(R.string.sync_staff_make_asha)
 
     val areaByUuid = remember(areas) { areas.associateBy { it.recordUuid } }
 
@@ -583,59 +704,75 @@ private fun StaffManageSheet(
         onDismiss = onDismiss,
         title = stringResource(R.string.sync_staff_title),
     ) {
-        PinkText(
-            stringResource(R.string.sync_staff_hint),
-            style = PinkType.footnote,
-            color = c.textSecondary,
+        CupertinoSegmentedControl(
+            options = tabOptions,
+            selected = tab,
+            onSelect = { tab = it; statusMsg = null; errorMsg = null },
         )
-        if (loading) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), Alignment.Center) {
-                CupertinoSpinner()
-            }
-        } else if (errorMsg != null) {
-            PinkText(errorMsg.orEmpty(), style = PinkType.footnote, color = c.highRisk.ink)
-            CupertinoButton(stringResource(R.string.auto_backup_retry), { reload() }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
-        } else if (staff.isEmpty()) {
-            PinkText(stringResource(R.string.sync_staff_empty), style = PinkType.footnote, color = c.textSecondary)
+
+        if (tab == 1) {
+            InvitesManageContent(container = container, teamName = teamName, areas = areas)
         } else {
-            Column(
-                Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                InsetGroupedSection {
-                    staff.forEach { member ->
-                        val areaName = when {
-                            member.role == StaffRole.ANM -> allAreasLabel
-                            member.assignedAreaUuid != null ->
-                                areaByUuid[member.assignedAreaUuid]?.name?.let(::displayName)
-                                    ?: member.assignedAreaUuid.take(8)
-                            else -> unassignedLabel
-                        }
-                        row {
-                            Column(
-                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            PinkText(
+                stringResource(R.string.sync_staff_hint),
+                style = PinkType.footnote,
+                color = c.textSecondary,
+            )
+            if (loading) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), Alignment.Center) {
+                    CupertinoSpinner()
+                }
+            } else if (errorMsg != null) {
+                PinkText(errorMsg.orEmpty(), style = PinkType.footnote, color = c.highRisk.ink)
+                CupertinoButton(stringResource(R.string.auto_backup_retry), { reload() }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
+            } else if (staff.isEmpty()) {
+                PinkText(stringResource(R.string.sync_staff_empty), style = PinkType.footnote, color = c.textSecondary)
+            } else {
+                Column(
+                    Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    InsetGroupedSection {
+                        staff.forEach { member ->
+                            val areaName = when {
+                                member.role == StaffRole.ANM -> allAreasLabel
+                                member.assignedAreaUuid != null ->
+                                    areaByUuid[member.assignedAreaUuid]?.name?.let(::displayName)
+                                        ?: member.assignedAreaUuid.take(8)
+                                else -> unassignedLabel
+                            }
+                            row {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        PinkText("${member.fullName} (${member.role.name})", style = PinkType.headline)
-                                        PinkText(areaName, style = PinkType.footnote, color = c.textSecondary)
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            PinkText("${member.fullName} (${member.role.name})", style = PinkType.headline)
+                                            PinkText(areaName, style = PinkType.footnote, color = c.textSecondary)
+                                        }
+                                        Pill(
+                                            stringResource(if (member.isActive) R.string.sync_staff_active else R.string.sync_staff_revoked),
+                                            if (member.isActive) c.noRisk else c.highRisk,
+                                        )
                                     }
-                                    Pill(
-                                        stringResource(if (member.isActive) R.string.sync_staff_active else R.string.sync_staff_revoked),
-                                        if (member.isActive) c.noRisk else c.highRisk,
-                                    )
-                                }
-                                if (member.userId != myUserId) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (member.role == StaffRole.ASHA) {
+                                    if (member.userId != myUserId) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (member.role == StaffRole.ASHA) {
+                                                CupertinoButton(
+                                                    text = stringResource(R.string.sync_staff_assign_area),
+                                                    onClick = { assigningStaff = member },
+                                                    modifier = Modifier.weight(1f),
+                                                    kind = ButtonKind.SOFT,
+                                                )
+                                            }
                                             CupertinoButton(
-                                                text = stringResource(R.string.sync_staff_assign_area),
-                                                onClick = { assigningStaff = member },
+                                                text = if (member.role == StaffRole.ASHA) makeAnmLabel else makeAshaLabel,
+                                                onClick = { promotingStaff = member },
                                                 modifier = Modifier.weight(1f),
                                                 kind = ButtonKind.SOFT,
                                             )
@@ -655,7 +792,7 @@ private fun StaffManageSheet(
                                                     }
                                                 }
                                             },
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.fillMaxWidth(),
                                             kind = if (member.isActive) ButtonKind.DESTRUCTIVE else ButtonKind.SOFT,
                                         )
                                     }
@@ -665,9 +802,52 @@ private fun StaffManageSheet(
                     }
                 }
             }
+            statusMsg?.let { PinkText(it, style = PinkType.footnote, color = c.noRisk.ink) }
         }
-        statusMsg?.let { PinkText(it, style = PinkType.footnote, color = c.noRisk.ink) }
         CupertinoButton(stringResource(R.string.ob_close), onDismiss, Modifier.fillMaxWidth(), ButtonKind.SOFT)
+    }
+
+    promotingStaff?.let { target ->
+        val nextRole = if (target.role == StaffRole.ASHA) StaffRole.ANM else StaffRole.ASHA
+        CupertinoSheet(
+            visible = true,
+            onDismiss = { promotingStaff = null },
+            title = stringResource(R.string.sync_staff_promote_confirm_title, nextRole.name),
+        ) {
+            PinkText(
+                stringResource(
+                    if (nextRole == StaffRole.ANM) R.string.sync_staff_promote_anm_body else R.string.sync_staff_promote_asha_body,
+                    target.fullName,
+                ),
+                style = PinkType.footnote,
+                color = c.textSecondary,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CupertinoButton(
+                    stringResource(R.string.action_cancel),
+                    { promotingStaff = null },
+                    Modifier.weight(1f),
+                    ButtonKind.SOFT,
+                )
+                CupertinoButton(
+                    text = if (nextRole == StaffRole.ANM) makeAnmLabel else makeAshaLabel,
+                    onClick = {
+                        promotingStaff = null
+                        scope.launch {
+                            val res = container.syncManager.promoteStaffRole(target.userId, nextRole)
+                            if (res.isSuccess) {
+                                statusMsg = updatedText
+                                reload()
+                            } else {
+                                errorMsg = res.exceptionOrNull()?.message
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    kind = ButtonKind.PRIMARY,
+                )
+            }
+        }
     }
 
     assigningStaff?.let { target ->
