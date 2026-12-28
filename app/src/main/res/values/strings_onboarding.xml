@@ -15,7 +15,7 @@
     <string name="ob_disc_subtitle">Please read carefully and scroll to the end before accepting.</string>
 
     <string name="ob_disc_h1">1. Independent &amp; Unofficial Application</string>
-    <string name="ob_disc_b1">ANM\'s Janani Sync is NOT a clone, replica, or official version of the Government of India\'s Janani, RCH, or ANMOL applications. Neither the Ministry of Health and Family Welfare (MoHFW), the Government of India (GoI), nor any state health authority is involved in developing, endorsing, or maintaining this application, and no government officials were involved in its development.</string>
+    <string name="ob_disc_b1">e-Maatrini is NOT a clone, replica, or official version of the Government of India\'s Janani, RCH, or ANMOL applications. Neither the Ministry of Health and Family Welfare (MoHFW), the Government of India (GoI), nor any state health authority is involved in developing, endorsing, or maintaining this application, and no government officials were involved in its development.</string>
 
     <string name="ob_disc_h2">2. Strict Confidentiality &amp; Zero Misuse</string>
     <string name="ob_disc_b2">You strictly undertake NOT to disclose, share, publish, or leak any details of pregnant women, newborn babies, family members, medical reports, or identification documents to any third party, on social media, or on messaging platforms, and NOT to use any stored information for personal, commercial, or self-profit purposes.</string>
@@ -47,10 +47,10 @@
     <string name="ob_cred_checkbox">I acknowledge the credits and dedication above.</string>
 
     <!-- Step 3: Simple Offline User Guide -->
-    <string name="ob_guide_title">How to Use ANM\'s Janani Sync</string>
+    <string name="ob_guide_title">How to Use e-Maatrini</string>
     <string name="ob_guide_subtitle">Simple quick-start guide (you can reopen this anytime in Settings)</string>
     <string name="ob_guide_offline_title">Offline-First &amp; End-to-End Encrypted Team Sync</string>
-    <string name="ob_guide_offline_body">ANM\'s Janani Sync saves all pregnant mother and newborn records to your encrypted local database first so fieldwork works with zero mobile signal. When signed in to Team Sync, each ASHA syncs only her assigned village area to the ANM\'s master register, and Aadhaar numbers and card photos are end-to-end encrypted on-device before upload.</string>
+    <string name="ob_guide_offline_body">e-Maatrini saves all pregnant mother and newborn records to your encrypted local database first so fieldwork works with zero mobile signal. When signed in to Team Sync, each ASHA syncs only her assigned village area to the ANM\'s master register, and Aadhaar numbers and card photos are end-to-end encrypted on-device before upload.</string>
 
     <string name="ob_guide_s1_title">1. Create Your Areas First</string>
     <string name="ob_guide_s1_body">Open the left sidebar (tap ☰ on phones; always visible on landscape tablets) and tap \"Add / manage areas\". Add your villages, wards, or sub-centre areas once so every registered mother can be grouped cleanly by area.</string>
@@ -77,7 +77,7 @@
     <string name="settings_help_header">Guide &amp; About</string>
     <string name="ob_disc_view_subtitle">Independent sub-centre sync utility · Legal &amp; privacy terms</string>
     <string name="ob_cred_view_subtitle">Project dedication &amp; acknowledgements</string>
-    <string name="ob_guide_view_subtitle">Usage instructions for ANM\'s Janani Sync</string>
+    <string name="ob_guide_view_subtitle">Usage instructions for e-Maatrini</string>
     <string name="settings_open_guide">User guide &amp; instructions</string>
     <string name="settings_open_guide_sub">How to register mothers, log visits, and manage backups</string>
     <string name="settings_open_disclaimer">Disclaimer &amp; terms</string>

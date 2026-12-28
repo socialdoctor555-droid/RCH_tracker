@@ -117,7 +117,7 @@
     <string name="sync_invite_copy">Copy</string>
     <string name="sync_invite_copied">Invite code copied</string>
     <string name="sync_invite_share">Share</string>
-    <string name="sync_invite_share_text">Join %1$s on ANM\'s Janani Sync (%2$s).\nInvite code: %3$s\n\nUse your own login ID/password and enter the Sub-Centre sync passphrase shared separately with you.</string>
+    <string name="sync_invite_share_text">Join %1$s on e-Maatrini (%2$s).\nInvite code: %3$s\n\nUse your own login ID/password and enter the Sub-Centre sync passphrase shared separately with you.</string>
     <string name="sync_invite_list_header">Invite codes</string>
     <string name="sync_invite_empty">No invite codes created yet.</string>
     <string name="sync_invite_meta">%1$s · Used %2$d/%3$d</string>

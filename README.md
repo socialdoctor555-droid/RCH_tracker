@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="app/src/main/res/drawable-nodpi/ic_app_logo.png" alt="ANM's Janani Logo" width="132" />
+<img src="app/src/main/res/drawable-nodpi/ic_app_logo.png" alt="e-Maatrini Logo" width="132" />
 
-# 🌸 ANM's Janani (`JANANI`)
+# 🌸 e-Maatrini (`JANANI`)
 
-**Journey of Antenatal, Natal and Neonatal Integrated Care**
+**Maternal, Antenatal & Newborn Register**
 
 *A colourful, offline-first Android register built for Auxiliary Nurse Midwives (ANMs) in India to track pregnant women, ANC visits, deliveries, mother PNC, and newborn HBNC care—with zero internet required.*
 
@@ -68,7 +68,7 @@ Switch looks anytime under **Settings → Appearance**—every combination balan
 
 | In-App Sidebar Logo | Adaptive Launcher Art | App Labels |
 | :---: | :---: | :--- |
-| <img src="app/src/main/res/drawable-nodpi/ic_app_logo.png" alt="Sidebar Logo" width="88" /> | <img src="app/src/main/res/drawable-nodpi/ic_launcher_art.webp" alt="Launcher Art" width="88" /> | **Launcher / App Info:** `ANM's Janani`<br>**In-App Header:** `JANANI`<br>**Package:** `org.rch.register` |
+| <img src="app/src/main/res/drawable-nodpi/ic_app_logo.png" alt="Sidebar Logo" width="88" /> | <img src="app/src/main/res/drawable-nodpi/ic_launcher_art.webp" alt="Launcher Art" width="88" /> | **Launcher / App Info:** `e-Maatrini`<br>**In-App Header:** `JANANI`<br>**Package:** `org.rch.register` |
 
 ### 6 Accent Palettes + 4 Surface Modes
 
@@ -189,7 +189,7 @@ No Gradle wrapper (`gradlew`) is committed—**GitHub Actions** installs Gradle 
 
 1. Push commits to `main`.
 2. Open the **Actions** tab on GitHub and open the latest **Android build** run.
-3. Download the **`janani-apk`** artifact and install the APK on Android.
+3. Download the **`e-maatrini-apk`** artifact and install the APK on Android.
 
 ### Release Signing (Set Up Before Real Data)
 

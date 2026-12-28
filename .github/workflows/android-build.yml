@@ -160,7 +160,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v5
         with:
-          name: janani-sync-apk
+          name: e-maatrini-apk
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
       - name: Attach signed Sync APK to GitHub Release
@@ -171,13 +171,13 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
           test -n "$APK"
-          RELEASE_APK="$RUNNER_TEMP/ANMs-Janani-Sync-${TAG}.apk"
+          RELEASE_APK="$RUNNER_TEMP/e-Maatrini-${TAG}.apk"
           cp "$APK" "$RELEASE_APK"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$RELEASE_APK" --clobber
           else
-            ARGS=(--title "ANM's Janani Sync ${TAG}" --generate-notes)
+            ARGS=(--title "e-Maatrini ${TAG}" --generate-notes)
             if [[ "$TAG" == *-beta* ]] || [[ "$TAG" == *-rc* ]] || [[ "$TAG" == *-alpha* ]]; then
               ARGS+=(--prerelease)
             fi

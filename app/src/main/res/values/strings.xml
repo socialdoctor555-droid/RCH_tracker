@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">ANM\'s Janani Sync</string>
-    <string name="app_short_name">JANANI Sync</string>
-    <string name="app_full_name">Journey of Antenatal, Natal and Neonatal Integrated Care</string>
+    <string name="app_name">e-Maatrini</string>
+    <string name="app_short_name">e-Maatrini</string>
+    <string name="app_full_name">Maternal, Antenatal &amp; Newborn Register</string>
     <string name="phase_one_ready">Setup complete. Screens arrive in later phases.</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
