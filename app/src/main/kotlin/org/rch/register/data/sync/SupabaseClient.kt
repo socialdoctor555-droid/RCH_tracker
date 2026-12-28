@@ -19,7 +19,7 @@ data class AuthTokenResult(
 )
 
 open class SyncException(message: String, cause: Throwable? = null) : IOException(message, cause)
-class SyncAuthException(message: String) : SyncException(message)
+open class SyncAuthException(message: String) : SyncException(message)
 class SyncUserExistsException(message: String) : SyncAuthException(message)
 class SyncServerException(val code: Int, message: String) : SyncException(message)
 
