@@ -165,6 +165,7 @@ fun TeamSyncSettingsSection(
     val syncOkFmt = stringResource(R.string.sync_result_ok)
     val syncFailFmt = stringResource(R.string.sync_result_failed)
     val passphraseSavedFmt = stringResource(R.string.sync_passphrase_saved)
+    val nowMs = remember(session.lastSyncedAt, runState) { System.currentTimeMillis() }
 
     InsetGroupedSection(header = stringResource(R.string.sync_settings_header)) {
         if (!container.syncConfig.isConfigured) {
@@ -177,7 +178,7 @@ fun TeamSyncSettingsSection(
                     showChevron = false,
                 )
             }
-        } else if (!session.isSignedIn) {
+        } else if (!session.isSignedIn || session.profile == null) {
             row(58.dp) {
                 GroupedRow(
                     title = stringResource(R.string.sync_signed_out_title),
@@ -199,8 +200,7 @@ fun TeamSyncSettingsSection(
                 }
             }
         } else {
-            val profile = session.profile!!
-            val nowMs = remember(session.lastSyncedAt, runState) { System.currentTimeMillis() }
+            val profile = session.profile
             val lastLabel = if (session.lastSyncedAt > 0L) {
                 AutoBackupManager.formatTimeAgo((nowMs - session.lastSyncedAt).coerceAtLeast(0L))
             } else {
@@ -560,6 +560,8 @@ private fun StaffManageSheet(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var assigningStaff by remember { mutableStateOf<StaffProfile?>(null) }
     val updatedText = stringResource(R.string.sync_staff_updated)
+    val allAreasLabel = stringResource(R.string.sync_staff_all_areas)
+    val unassignedLabel = stringResource(R.string.sync_staff_unassigned)
 
     val areaByUuid = remember(areas) { areas.associateBy { it.recordUuid } }
 
@@ -592,7 +594,7 @@ private fun StaffManageSheet(
             }
         } else if (errorMsg != null) {
             PinkText(errorMsg.orEmpty(), style = PinkType.footnote, color = c.highRisk.ink)
-            CupertinoButton(stringResource(R.string.auto_backup_retry), ::reload, Modifier.fillMaxWidth(), ButtonKind.SOFT)
+            CupertinoButton(stringResource(R.string.auto_backup_retry), { reload() }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
         } else if (staff.isEmpty()) {
             PinkText(stringResource(R.string.sync_staff_empty), style = PinkType.footnote, color = c.textSecondary)
         } else {
@@ -603,11 +605,11 @@ private fun StaffManageSheet(
                 InsetGroupedSection {
                     staff.forEach { member ->
                         val areaName = when {
-                            member.role == StaffRole.ANM -> stringResource(R.string.sync_staff_all_areas)
+                            member.role == StaffRole.ANM -> allAreasLabel
                             member.assignedAreaUuid != null ->
                                 areaByUuid[member.assignedAreaUuid]?.name?.let(::displayName)
                                     ?: member.assignedAreaUuid.take(8)
-                            else -> stringResource(R.string.sync_staff_unassigned)
+                            else -> unassignedLabel
                         }
                         row {
                             Column(

@@ -120,21 +120,21 @@ fun AreasScreen(model: AreaViewModel, areas: List<AreaEntity>, modifier: Modifie
                             title = displayName(area.name),
                             icon = R.drawable.ic_location,
                             showChevron = false,
-                            trailing = if (!canManage) null else {
+                            trailing = if (canManage) {
                                 {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Box(
-                                        Modifier.pressScaleClickable(shape = CircleShape) {
-                                            editingId = area.id; name = area.name; model.clearError()
-                                        }.background(colors.accentSoft).padding(horizontal = 10.dp, vertical = 6.dp),
-                                    ) { PinkText(stringResource(R.string.area_rename), style = PinkType.caption, color = colors.accentDeep) }
-                                    Box(
-                                        Modifier.pressScaleClickable(shape = CircleShape) { model.delete(area) }
-                                            .background(colors.highRisk.fill).padding(horizontal = 10.dp, vertical = 6.dp),
-                                    ) { PinkText(stringResource(R.string.action_delete), style = PinkType.caption, color = colors.highRisk.ink) }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Box(
+                                            Modifier.pressScaleClickable(shape = CircleShape) {
+                                                editingId = area.id; name = area.name; model.clearError()
+                                            }.background(colors.accentSoft).padding(horizontal = 10.dp, vertical = 6.dp),
+                                        ) { PinkText(stringResource(R.string.area_rename), style = PinkType.caption, color = colors.accentDeep) }
+                                        Box(
+                                            Modifier.pressScaleClickable(shape = CircleShape) { model.delete(area) }
+                                                .background(colors.highRisk.fill).padding(horizontal = 10.dp, vertical = 6.dp),
+                                        ) { PinkText(stringResource(R.string.action_delete), style = PinkType.caption, color = colors.highRisk.ink) }
+                                    }
                                 }
-                                }
-                            },
+                            } else null,
                         )
                     }
                 }
