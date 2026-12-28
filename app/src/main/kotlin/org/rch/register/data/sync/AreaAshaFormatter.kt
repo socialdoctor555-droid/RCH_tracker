@@ -5,7 +5,7 @@ package org.rch.register.data.sync
  * Pure JVM helper so unit tests run without Android runtime dependencies.
  */
 object AreaAshaFormatter {
-    private val LEADING_ASHA_PREFIX = Regex("^(?i)asha\s+")
+    private val LEADING_ASHA_PREFIX = Regex("""^(?i)asha\s+""")
 
     fun buildAreaAshaMap(staff: List<StaffProfile>): Map<String, String> {
         val grouped = LinkedHashMap<String, MutableList<String>>()
