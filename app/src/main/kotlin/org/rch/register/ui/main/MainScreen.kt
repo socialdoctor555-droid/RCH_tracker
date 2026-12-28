@@ -166,7 +166,14 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
                     route.startsWith("pw:") -> DetailScreen(
                         container, route.removePrefix("pw:").toLong(), content, onBack = { go("home") },
                     )
-                    route == "areas" -> AreasScreen(areaModel, areas, padded, canManage = syncSession.profile?.role != StaffRole.ASHA)
+                    route == "areas" -> AreasScreen(
+                        model = areaModel,
+                        areas = areas,
+                        modifier = padded,
+                        canManage = syncSession.profile?.role != StaffRole.ASHA,
+                        areaAshaMap = syncSession.areaAshaMap,
+                        showUnassignedHint = syncSession.isSignedIn && syncSession.profile?.role == StaffRole.ANM,
+                    )
                     route == "settings" -> SettingsScreen(container, areas, padded)
                     kpi != null || areaId != null || extraFilter != null -> FilteredList(
                         container, areas, areaId, kpi, title,
@@ -390,15 +397,23 @@ private fun Sidebar(
             PinkType.caption, colors.textSecondary,
         )
         if (areas.isNotEmpty()) {
+            val isSignedInAnm = syncSession.isSignedIn && syncSession.profile?.role == StaffRole.ANM
+            val noAshaLabel = stringResource(R.string.sync_area_no_asha)
             Column(
                 Modifier.fillMaxWidth().clip(SidebarAreaShape).background(colors.canvas)
                     .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, SidebarAreaShape) else Modifier),
             ) {
                 areas.forEachIndexed { index, area ->
                     if (index > 0) Hairline(startInset = 50.dp)
+                    val assignedAsha = syncSession.areaAshaMap[area.recordUuid]
+                    val ashaSubtitle = assignedAsha ?: if (isSignedInAnm) noAshaLabel else null
                     SidebarRow(
-                        displayName(area.name), route == "area:${area.id}",
-                        icon = true, count = perArea[area.id] ?: 0,
+                        label = displayName(area.name),
+                        selected = route == "area:${area.id}",
+                        icon = true,
+                        count = perArea[area.id] ?: 0,
+                        subtitle = ashaSubtitle,
+                        subtitleMuted = assignedAsha == null,
                     ) { onGo("area:${area.id}") }
                 }
             }
@@ -419,6 +434,8 @@ private fun SidebarRow(
     selected: Boolean,
     icon: Boolean = false,
     count: Int? = null,
+    subtitle: String? = null,
+    subtitleMuted: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = Pink.colors
@@ -431,10 +448,26 @@ private fun SidebarRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (icon) IconBadge(R.drawable.ic_location, Tone(colors.accentDeep, colors.accentSoft), size = 28.dp)
-        PinkText(
-            label, Modifier.weight(1f), if (selected) PinkType.headline else PinkType.body,
-            if (selected) colors.accentDeep else colors.textPrimary,
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            PinkText(
+                label,
+                style = if (selected) PinkType.headline else PinkType.body,
+                color = if (selected) colors.accentDeep else colors.textPrimary,
+                maxLines = 1,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                PinkText(
+                    subtitle,
+                    style = PinkType.caption,
+                    color = when {
+                        selected -> colors.accentDeep.copy(alpha = 0.8f)
+                        subtitleMuted -> colors.textTertiary
+                        else -> colors.textSecondary
+                    },
+                    maxLines = 1,
+                )
+            }
+        }
         if (count != null) PinkText(
             "$count",
             Modifier.clip(CircleShape).background(colors.muted).padding(horizontal = 8.dp, vertical = 2.dp),

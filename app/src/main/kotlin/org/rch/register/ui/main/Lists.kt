@@ -36,6 +36,7 @@ import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.db.displayPhotoPath
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.repository.PwSummary
+import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
 import org.rch.register.di.AppContainer
@@ -258,7 +259,7 @@ fun Dashboard(
                         }
                     }
                 } else if (areas.isNotEmpty()) item(key = "area-shortcuts", contentType = "areas") {
-                    AreaShortcuts(areas, onArea)
+                    AreaShortcuts(areas, syncSession, onArea)
                 }
             }
         }
@@ -564,15 +565,23 @@ private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Uni
 }
 
 @Composable
-private fun AreaShortcuts(areas: List<AreaEntity>, onArea: (Long) -> Unit) {
+private fun AreaShortcuts(
+    areas: List<AreaEntity>,
+    syncSession: SyncSessionState,
+    onArea: (Long) -> Unit,
+) {
     val c = Pink.colors
     val areaTones = remember(c) { listOf(c.ancDue, c.deliveryDue, c.hbnc, c.pnc, c.ancMissed, c.noRisk) }
+    val showUnassigned = syncSession.isSignedIn && syncSession.profile?.role == StaffRole.ANM
+    val noAshaLabel = stringResource(R.string.sync_area_no_asha)
     InsetGroupedSection(Modifier.padding(top = 8.dp), stringResource(R.string.areas_header)) {
         areas.forEachIndexed { index, area ->
             val iconTone = areaTones[index % areaTones.size]
+            val ashaSubtitle = syncSession.areaAshaMap[area.recordUuid] ?: if (showUnassigned) noAshaLabel else null
             row(58.dp) {
                 GroupedRow(
-                    displayName(area.name),
+                    title = displayName(area.name),
+                    subtitle = ashaSubtitle,
                     icon = R.drawable.ic_location,
                     iconTone = iconTone,
                     onClick = { onArea(area.id) },

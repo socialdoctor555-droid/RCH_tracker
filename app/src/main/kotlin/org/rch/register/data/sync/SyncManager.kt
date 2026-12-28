@@ -78,6 +78,7 @@ class SyncManager(
             session.saveAuthTokens(auth.accessToken, auth.refreshToken, auth.expiresAtEpochSec, auth.email, auth.userId)
             session.saveProfile(profile)
             session.saveTeamPassphrase(teamPassphrase, profile.teamId)
+            refreshAreaAshaCache(auth.accessToken, profile)
             Result.success(profile)
         } catch (t: Throwable) {
             Result.failure(t)
@@ -165,6 +166,7 @@ class SyncManager(
         session.saveAuthTokens(auth.accessToken, auth.refreshToken, auth.expiresAtEpochSec, auth.email, auth.userId)
         session.saveProfile(profile)
         session.saveTeamPassphrase(teamPassphrase, profile.teamId)
+        refreshAreaAshaCache(auth.accessToken, profile)
     }
 
     suspend fun updateTeamPassphrase(passphrase: CharArray): Result<String> = withContext(Dispatchers.IO) {
@@ -191,7 +193,9 @@ class SyncManager(
         runCatching {
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can manage team staff." }
-            client.fetchTeamStaff(token, profile.teamId)
+            val list = client.fetchTeamStaff(token, profile.teamId)
+            session.saveAreaAshaMap(AreaAshaFormatter.buildAreaAshaMap(list))
+            list
         }
     }
 
@@ -200,6 +204,7 @@ class SyncManager(
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can change staff access." }
             client.updateStaffMember(token, targetUserId, isActive = active)
+            refreshAreaAshaCache(token, profile)
         }
     }
 
@@ -208,6 +213,7 @@ class SyncManager(
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can assign areas." }
             client.updateStaffMember(token, targetUserId, assignedAreaUuid = areaUuid, updateArea = true)
+            refreshAreaAshaCache(token, profile)
         }
     }
 
@@ -216,6 +222,7 @@ class SyncManager(
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can change staff roles." }
             client.promoteStaffRole(token, targetUserId, newRole)
+            refreshAreaAshaCache(token, profile)
         }
     }
 
@@ -291,6 +298,7 @@ class SyncManager(
                 val db = dbProvider()
                 val pulled = pullAll(db, token, profile, teamKey)
                 val (pushed, photosUploaded) = pushAll(db, token, profile, teamKey)
+                refreshAreaAshaCache(token, profile)
                 session.recordSyncSuccess()
                 _runState.value = SyncRunState.Idle
                 SyncResult(ok = true, pulled = pulled, pushed = pushed, photosUploaded = photosUploaded)
@@ -385,6 +393,15 @@ class SyncManager(
                 }
             }
             removed
+        }
+    }
+
+    private fun refreshAreaAshaCache(token: String, profile: StaffProfile) {
+        if (profile.role == StaffRole.ANM) {
+            runCatching { client.fetchTeamStaff(token, profile.teamId) }
+                .onSuccess { staff -> session.saveAreaAshaMap(AreaAshaFormatter.buildAreaAshaMap(staff)) }
+        } else {
+            session.saveAreaAshaMap(AreaAshaFormatter.buildAreaAshaMap(listOf(profile)))
         }
     }
 

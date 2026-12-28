@@ -60,7 +60,14 @@ private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (th
 }
 
 @Composable
-fun AreasScreen(model: AreaViewModel, areas: List<AreaEntity>, modifier: Modifier, canManage: Boolean = true) {
+fun AreasScreen(
+    model: AreaViewModel,
+    areas: List<AreaEntity>,
+    modifier: Modifier,
+    canManage: Boolean = true,
+    areaAshaMap: Map<String, String> = emptyMap(),
+    showUnassignedHint: Boolean = false,
+) {
     var name by rememberSaveable { mutableStateOf("") }
     var editingId by rememberSaveable { mutableStateOf(0L) }
     val failed by model.failed.collectAsStateWithLifecycle()
@@ -113,11 +120,14 @@ fun AreasScreen(model: AreaViewModel, areas: List<AreaEntity>, modifier: Modifie
         }
 
         if (areas.isNotEmpty()) {
+            val noAshaLabel = stringResource(R.string.sync_area_no_asha)
             InsetGroupedSection(header = stringResource(R.string.area_list_header)) {
                 areas.forEach { area ->
+                    val ashaSubtitle = areaAshaMap[area.recordUuid] ?: if (showUnassignedHint) noAshaLabel else null
                     row(58.dp) {
                         GroupedRow(
                             title = displayName(area.name),
+                            subtitle = ashaSubtitle,
                             icon = R.drawable.ic_location,
                             showChevron = false,
                             trailing = if (canManage) {

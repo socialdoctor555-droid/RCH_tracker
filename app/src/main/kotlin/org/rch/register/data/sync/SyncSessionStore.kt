@@ -5,6 +5,7 @@ import android.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
 import org.rch.register.security.KeystoreCrypto
 
 enum class StaffRole { ANM, ASHA }
@@ -39,6 +40,7 @@ data class SyncSessionState(
     val lastSyncedAt: Long = 0L,
     val lastError: String? = null,
     val autoCleanCloudPhotos: Boolean = true,
+    val areaAshaMap: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -77,6 +79,7 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
             lastSyncedAt = prefs.getLong(K_LAST_SYNCED, 0L),
             lastError = prefs.getString(K_LAST_ERROR, null)?.takeIf { it.isNotBlank() },
             autoCleanCloudPhotos = prefs.getBoolean(K_AUTO_CLEAN_PHOTOS, true),
+            areaAshaMap = loadAreaAshaMap(),
         )
     }
 
@@ -205,6 +208,34 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
         refreshState()
     }
 
+    fun saveAreaAshaMap(map: Map<String, String>) {
+        val obj = JSONObject()
+        for ((areaUuid, label) in map) {
+            if (areaUuid.isNotBlank() && label.isNotBlank()) {
+                obj.put(areaUuid, label)
+            }
+        }
+        prefs.edit().putString(K_AREA_ASHA_MAP, obj.toString()).apply()
+        refreshState()
+    }
+
+    private fun loadAreaAshaMap(): Map<String, String> {
+        val raw = prefs.getString(K_AREA_ASHA_MAP, null) ?: return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = obj.optString(key, "").trim()
+                if (key.isNotBlank() && value.isNotEmpty()) {
+                    result[key] = value
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
     fun signOut() {
         prefs.edit().clear().commit()
         refreshState()
@@ -230,5 +261,6 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
         private const val K_UPLOADED_PHOTOS = "uploaded_photos"
         private const val K_CLEARED_PHOTOS = "cleared_photos"
         private const val K_AUTO_CLEAN_PHOTOS = "auto_clean_photos"
+        private const val K_AREA_ASHA_MAP = "area_asha_map"
     }
 }

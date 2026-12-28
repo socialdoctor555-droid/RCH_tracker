@@ -132,4 +132,5 @@
     <string name="sync_manage_staff_sub_v5">Invite ASHAs, assign areas, handover to temp ANM, or revoke a lost phone</string>
     <string name="sync_signed_out_sub_v5">Sign in, create a new Sub-Centre (ANM), or join with an invite code (ASHA / temp ANM).</string>
     <string name="sync_sign_in_btn_v5">Set up / Sign in to Team Sync</string>
+    <string name="sync_area_no_asha">No ASHA allotted</string>
 </resources>
