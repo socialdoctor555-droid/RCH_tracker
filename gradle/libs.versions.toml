@@ -14,6 +14,8 @@ camerax = "1.6.0"
 biometric = "1.1.0"
 exif = "1.4.2"
 coroutines = "1.10.2"
+okhttp = "5.5.1"
+work = "2.10.5"
 profileinstaller = "1.4.1"
 junit = "4.13.2"
 
@@ -42,6 +44,8 @@ camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" 
 biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exif" }
 coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 junit = { module = "junit:junit", version.ref = "junit" }
 

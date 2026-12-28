@@ -20,3 +20,8 @@
 
 # 5. Keep line numbers so mapping.txt can deobfuscate any local ADB stack trace cleanly.
 -keepattributes LineNumberTable
+
+# 6. Keep WorkManager ListenableWorker subclasses instantiated reflectively (Phase 3+ sync workers).
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}

@@ -7,19 +7,33 @@ plugins {
 val keystorePath: String? = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
 val releaseTagName: String? = System.getenv("GITHUB_REF_TYPE")
     ?.takeIf { it == "tag" }
-    ?.let { System.getenv("GITHUB_REF_NAME")?.removePrefix("v") }
+    ?.let {
+        System.getenv("GITHUB_REF_NAME")
+            ?.removePrefix("sync-v")
+            ?.removePrefix("v")
+    }
     ?.takeIf { it.isNotBlank() }
+
+fun escapeBuildConfig(raw: String?): String =
+    (raw ?: "").trim().replace("\\", "\\\\").replace("\"", "\\\"")
+
+val supabaseUrl: String = escapeBuildConfig(System.getenv("SUPABASE_URL")).trimEnd('/')
+val supabasePublishableKey: String = escapeBuildConfig(System.getenv("SUPABASE_PUBLISHABLE_KEY"))
 
 android {
     namespace = "org.rch.register"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "org.rch.register"
+        // Side-by-side package ID so ANM's Janani Sync installs alongside the offline v2.0.0 app.
+        applicationId = "org.rch.register.sync"
         minSdk = 26
         targetSdk = 37
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = releaseTagName ?: "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+        versionName = releaseTagName ?: "3.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}-sync"
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
+        buildConfigField("boolean", "SYNC_ENABLED", "true")
     }
     signingConfigs {
         if (keystorePath != null) create("release") {
@@ -48,7 +62,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging {
         resources {
             excludes += setOf(
@@ -101,6 +118,8 @@ dependencies {
     implementation(libs.biometric)
     implementation(libs.exifinterface)
     implementation(libs.coroutines)
+    implementation(libs.okhttp)
+    implementation(libs.work.runtime)
     implementation(libs.profileinstaller)
     testImplementation(libs.junit)
 }

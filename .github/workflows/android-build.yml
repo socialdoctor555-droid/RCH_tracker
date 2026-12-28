@@ -1,8 +1,8 @@
 name: Android build
 on:
   push:
-    branches: [main]
-    tags: ['v*']
+    branches: [online-sync]
+    tags: ['sync-v*']
   pull_request:
   workflow_dispatch:
 
@@ -17,6 +17,8 @@ jobs:
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -33,21 +35,34 @@ jobs:
         run: |
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-      - name: Require signing key for release tags
-        if: startsWith(github.ref, 'refs/tags/v') && env.KEYSTORE_PATH == ''
+      - name: Require signing key & Supabase secrets for sync release tags
+        if: startsWith(github.ref, 'refs/tags/sync-v') && (env.KEYSTORE_PATH == '' || env.SUPABASE_URL == '' || env.SUPABASE_PUBLISHABLE_KEY == '')
         run: |
-          echo "Signing secrets (KEYSTORE_B64, etc.) are required for tag releases."
+          echo "KEYSTORE_B64, SUPABASE_URL, and SUPABASE_PUBLISHABLE_KEY secrets are required for sync-v* tag releases."
           exit 1
+      - name: Check Supabase build config
+        run: |
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_PUBLISHABLE_KEY:-}" ]; then
+            echo "::warning::SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY secret is empty; sync will stay unconfigured in this build."
+          else
+            echo "Supabase secrets detected (URL host configured)."
+          fi
       - name: Test and build
         run: |
           if [ -n "$KEYSTORE_PATH" ]; then TASK=assembleRelease; else TASK=assembleDebug; fi
           gradle --no-daemon testDebugUnitTest $TASK
-      - name: Fail if a network permission is present
+      - name: Verify Sync permissions and block invasive permissions
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
           PERMS=$("$AAPT" dump permissions "$APK")
-          if echo "$PERMS" | grep -E 'android.permission.(INTERNET|ACCESS_NETWORK_STATE)'; then exit 1; fi
+          echo "$PERMS"
+          echo "$PERMS" | grep -q 'android.permission.INTERNET' || { echo "Missing INTERNET permission"; exit 1; }
+          echo "$PERMS" | grep -q 'android.permission.ACCESS_NETWORK_STATE' || { echo "Missing ACCESS_NETWORK_STATE permission"; exit 1; }
+          if echo "$PERMS" | grep -E 'android.permission.(ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|READ_CONTACTS|READ_SMS|SEND_SMS|READ_PHONE_STATE|READ_CALL_LOG|RECORD_AUDIO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)'; then
+            echo "Unexpected invasive permission detected!"
+            exit 1
+          fi
       - name: Verify Baseline Profile, ABIs, and 16 KB ELF alignment
         run: |
           APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
@@ -145,25 +160,25 @@ jobs:
           PY
       - uses: actions/upload-artifact@v5
         with:
-          name: janani-apk
+          name: janani-sync-apk
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
-      - name: Attach signed APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Attach signed Sync APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/sync-v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
           APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
           test -n "$APK"
-          RELEASE_APK="$RUNNER_TEMP/ANMs-Janani-${TAG}.apk"
+          RELEASE_APK="$RUNNER_TEMP/ANMs-Janani-Sync-${TAG}.apk"
           cp "$APK" "$RELEASE_APK"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$RELEASE_APK" --clobber
           else
-            ARGS=(--title "ANM's Janani ${TAG}" --generate-notes)
-            if [[ "$TAG" == *-* ]]; then
+            ARGS=(--title "ANM's Janani Sync ${TAG}" --generate-notes)
+            if [[ "$TAG" == *-beta* ]] || [[ "$TAG" == *-rc* ]] || [[ "$TAG" == *-alpha* ]]; then
               ARGS+=(--prerelease)
             fi
             gh release create "$TAG" "$RELEASE_APK" "${ARGS[@]}"
