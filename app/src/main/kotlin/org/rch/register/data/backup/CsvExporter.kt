@@ -28,7 +28,8 @@ class CsvExporter(private val context: Context, private val database: AppDatabas
             }
             writeRow(HEADER)
             for (status in PwStatus.entries) {
-                for ((w, visits) in database.pregnantWomanDao().observeByStatus(status).first()) {
+                for ((w, rawVisits) in database.pregnantWomanDao().observeByStatus(status).first()) {
+                    val visits = rawVisits.filter { !it.isDeleted }
                     val sorted = if (visits.size <= 1) visits else visits.sortedByDescending { it.visitDate }
                     val bp = sorted.firstOrNull { it.bpSystolic != null && it.bpDiastolic != null }
                     val risk = rules.risk(w.riskProfile(), visits.map { it.reading() })

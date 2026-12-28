@@ -22,6 +22,7 @@ import java.io.InputStreamReader
 import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.security.SecureRandom
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -153,9 +154,21 @@ class BackupManager(
 
             val restored = mutableSetOf<String>()
             val copyBuf = ByteArray(16_384)
+            val restoreNow = System.currentTimeMillis()
             database.runInTransaction {
                 val db = database.openHelper.writableDatabase
+                db.execSQL("DELETE FROM sync_cursors")
                 TABLES.asReversed().forEach { db.execSQL("DELETE FROM $it") }
+                val tableColumns = TABLES.associateWith { tbl ->
+                    val cols = HashSet<String>()
+                    db.query("PRAGMA table_info(`$tbl`)").use { c ->
+                        val nameIdx = c.getColumnIndex("name")
+                        while (c.moveToNext()) {
+                            if (nameIdx >= 0) cols.add(c.getString(nameIdx))
+                        }
+                    }
+                    cols
+                }
                 streamZipEntries(source, salt, key) { name, zip ->
                     if (name.startsWith("photo/")) {
                         val file = name.removePrefix("photo/")
@@ -175,6 +188,7 @@ class BackupManager(
                     } else {
                         val table = name.removePrefix("table/")
                         require(table in TABLES)
+                        val validCols = tableColumns[table].orEmpty()
                         val reader = JsonReader(InputStreamReader(NonClosingInputStream(zip), Charsets.UTF_8))
                         reader.beginArray()
                         val values = ContentValues()
@@ -183,6 +197,10 @@ class BackupManager(
                             reader.beginObject()
                             while (reader.hasNext()) {
                                 val col = reader.nextName()
+                                if (col !in validCols) {
+                                    reader.skipValue()
+                                    continue
+                                }
                                 when (reader.peek()) {
                                     JsonToken.NULL -> {
                                         reader.nextNull()
@@ -204,6 +222,22 @@ class BackupManager(
                                 }
                             }
                             reader.endObject()
+                            // Backfill Phase 2 sync columns so offline v5 .rchbak backups restore seamlessly.
+                            if ("recordUuid" in validCols && values.getAsString("recordUuid").isNullOrBlank()) {
+                                values.put("recordUuid", UUID.randomUUID().toString())
+                            }
+                            if ("updatedAt" in validCols && !values.containsKey("updatedAt")) {
+                                values.put("updatedAt", restoreNow)
+                            }
+                            if ("updatedByName" in validCols && !values.containsKey("updatedByName")) {
+                                values.put("updatedByName", "")
+                            }
+                            if ("isDeleted" in validCols && !values.containsKey("isDeleted")) {
+                                values.put("isDeleted", 0)
+                            }
+                            if ("syncState" in validCols) {
+                                values.put("syncState", "PENDING_PUSH")
+                            }
                             db.insert(table, SQLiteDatabase.CONFLICT_ABORT, values)
                         }
                         reader.endArray()

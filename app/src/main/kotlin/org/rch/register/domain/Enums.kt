@@ -12,3 +12,4 @@ enum class DeliveryMode { NORMAL, LSCS, ASSISTED }
 enum class OutcomeType { LIVE_BIRTH, STILLBIRTH, IUD, MIXED }
 enum class Sex { FEMALE, MALE, UNDETERMINED }
 enum class FollowUpStatus { PENDING, DONE, SKIPPED }
+enum class SyncState { PENDING_PUSH, SYNCED }

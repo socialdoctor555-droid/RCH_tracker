@@ -4,6 +4,7 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 import org.rch.register.domain.ClinicalRules
 import org.rch.register.domain.PwStatus
+import org.rch.register.domain.SyncState
 import java.time.LocalDate
 
 data class PwWithVisits(
@@ -18,7 +19,12 @@ data class DeliveryDateRow(
 
 @Dao
 interface AreaDao {
-    @Query("SELECT * FROM areas ORDER BY name") fun observeAll(): Flow<List<AreaEntity>>
+    @Query("SELECT * FROM areas WHERE isDeleted = 0 ORDER BY name")
+    fun observeAll(): Flow<List<AreaEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM areas WHERE isDeleted = 0 AND LOWER(TRIM(name)) = LOWER(TRIM(:name)) AND id != :excludeId)")
+    suspend fun existsActiveWithName(name: String, excludeId: Long): Boolean
+
     @Insert suspend fun insert(area: AreaEntity): Long
     @Update suspend fun update(area: AreaEntity)
     @Delete suspend fun delete(area: AreaEntity)
@@ -29,34 +35,44 @@ interface PregnantWomanDao {
     @Insert suspend fun insert(woman: PregnantWomanEntity): Long
     @Update suspend fun update(woman: PregnantWomanEntity)
     @Delete suspend fun delete(woman: PregnantWomanEntity)
+
+    @Query("SELECT COUNT(*) FROM pregnant_women WHERE areaId = :areaId AND isDeleted = 0")
+    suspend fun countActiveByArea(areaId: Long): Int
+
     @Transaction
-    @Query("SELECT * FROM pregnant_women ORDER BY name")
+    @Query("SELECT * FROM pregnant_women WHERE isDeleted = 0 ORDER BY name")
     fun observeAllWithVisits(): Flow<List<PwWithVisits>>
 
-    @Query("SELECT * FROM pregnant_women WHERE id = :id") fun observe(id: Long): Flow<PregnantWomanEntity?>
+    @Query("SELECT * FROM pregnant_women WHERE id = :id AND isDeleted = 0")
+    fun observe(id: Long): Flow<PregnantWomanEntity?>
 
     @Transaction
-    @Query("SELECT * FROM pregnant_women WHERE areaId = :areaId ORDER BY name")
+    @Query("SELECT * FROM pregnant_women WHERE areaId = :areaId AND isDeleted = 0 ORDER BY name")
     fun observeByArea(areaId: Long): Flow<List<PwWithVisits>>
 
     @Transaction
-    @Query("SELECT * FROM pregnant_women WHERE status = :status ORDER BY name")
+    @Query("SELECT * FROM pregnant_women WHERE status = :status AND isDeleted = 0 ORDER BY name")
     fun observeByStatus(status: PwStatus = PwStatus.ACTIVE_ANC): Flow<List<PwWithVisits>>
 
     @Query(
-        """SELECT * FROM pregnant_women WHERE name LIKE '%' || :q || '%'
+        """SELECT * FROM pregnant_women WHERE isDeleted = 0 AND (name LIKE '%' || :q || '%'
         OR husbandOrGuardianName LIKE '%' || :q || '%' OR mobileNumber LIKE '%' || :q || '%'
-        OR rchMcpId LIKE '%' || :q || '%' ORDER BY name LIMIT 100"""
+        OR rchMcpId LIKE '%' || :q || '%') ORDER BY name LIMIT 100"""
     )
     fun search(q: String): Flow<List<PregnantWomanEntity>>
 }
 
 @Dao
 interface AncVisitDao {
-    @Query("SELECT * FROM anc_visits WHERE pwId = :pwId ORDER BY visitDate")
+    @Query("SELECT * FROM anc_visits WHERE pwId = :pwId AND isDeleted = 0 ORDER BY visitDate")
     fun observeFor(pwId: Long): Flow<List<AncVisitEntity>>
+
+    @Query("SELECT * FROM anc_visits WHERE id = :id")
+    suspend fun findById(id: Long): AncVisitEntity?
+
     @Query("SELECT COALESCE(MAX(visitNumber), 0) + 1 FROM anc_visits WHERE pwId = :pwId")
     suspend fun nextVisitNumber(pwId: Long): Int
+
     @Insert suspend fun insert(visit: AncVisitEntity): Long
     @Update suspend fun update(visit: AncVisitEntity)
     @Delete suspend fun delete(visit: AncVisitEntity)
@@ -64,61 +80,117 @@ interface AncVisitDao {
 
 @Dao
 abstract class DeliveryDao {
-    @Query("SELECT * FROM delivery_outcomes WHERE pwId = :pwId")
+    @Query("SELECT * FROM delivery_outcomes WHERE pwId = :pwId AND isDeleted = 0")
     abstract fun observeOutcome(pwId: Long): Flow<DeliveryOutcomeEntity?>
-    @Query("SELECT * FROM delivery_outcomes")
+
+    @Query("SELECT * FROM delivery_outcomes WHERE isDeleted = 0")
     abstract fun observeAllOutcomes(): Flow<List<DeliveryOutcomeEntity>>
-    @Query("SELECT pwId, deliveryDate FROM delivery_outcomes")
+
+    @Query("SELECT pwId, deliveryDate FROM delivery_outcomes WHERE isDeleted = 0")
     abstract fun observeDeliveryDates(): Flow<List<DeliveryDateRow>>
-    @Query("SELECT * FROM newborns WHERE deliveryId = :deliveryId ORDER BY babyIndex")
+
+    @Query("SELECT * FROM newborns WHERE deliveryId = :deliveryId AND isDeleted = 0 ORDER BY babyIndex")
     abstract fun observeNewborns(deliveryId: Long): Flow<List<NewbornEntity>>
+
     @Insert protected abstract suspend fun insertOutcome(outcome: DeliveryOutcomeEntity): Long
     @Insert protected abstract suspend fun insertNewborn(newborn: NewbornEntity): Long
     @Insert protected abstract suspend fun insertPnc(visits: List<PncVisitEntity>)
     @Insert protected abstract suspend fun insertHbnc(visits: List<HbncVisitEntity>)
-    @Query("UPDATE pregnant_women SET status = :status, statusChangedDate = :date, updatedAt = :now WHERE id = :pwId")
-    protected abstract suspend fun setStatus(pwId: Long, status: PwStatus, date: LocalDate, now: Long)
 
-    /** Saves outcome, babies, schedules and status atomically. */
+    @Query(
+        """UPDATE pregnant_women
+        SET status = :status, statusChangedDate = :date, updatedAt = :now,
+            updatedByName = :actorName, syncState = 'PENDING_PUSH'
+        WHERE id = :pwId"""
+    )
+    protected abstract suspend fun setStatus(
+        pwId: Long,
+        status: PwStatus,
+        date: LocalDate,
+        now: Long,
+        actorName: String,
+    )
+
+    /** Saves outcome, babies, schedules and status atomically with sync metadata. */
     @Transaction
     open suspend fun saveDelivery(
-        outcome: DeliveryOutcomeEntity, babies: List<NewbornEntity>, rules: ClinicalRules, now: Long,
+        outcome: DeliveryOutcomeEntity,
+        babies: List<NewbornEntity>,
+        rules: ClinicalRules,
+        now: Long,
+        actorName: String = "",
     ) {
         require(babies.size == outcome.babyCount) { "Baby count mismatch" }
-        val deliveryId = insertOutcome(outcome)
-        insertPnc(rules.pncSchedule(outcome.deliveryDate).map {
-            PncVisitEntity(pwId = outcome.pwId, dayNumber = it.dayNumber, scheduledDate = it.date)
-        })
+        val deliveryId = insertOutcome(
+            outcome.copy(
+                updatedAt = now,
+                updatedByName = actorName,
+                syncState = SyncState.PENDING_PUSH,
+            ),
+        )
+        insertPnc(
+            rules.pncSchedule(outcome.deliveryDate).map {
+                PncVisitEntity(
+                    pwId = outcome.pwId,
+                    dayNumber = it.dayNumber,
+                    scheduledDate = it.date,
+                    updatedAt = now,
+                    updatedByName = actorName,
+                    syncState = SyncState.PENDING_PUSH,
+                )
+            },
+        )
         for (baby in babies) {
-            val babyId = insertNewborn(baby.copy(deliveryId = deliveryId))
-            insertHbnc(rules.hbncSchedule(outcome.deliveryDate, outcome.deliveryPlace, baby.outcomeType).map {
-                HbncVisitEntity(newbornId = babyId, dayNumber = it.dayNumber, scheduledDate = it.date, jointAnmCho = it.joint)
-            })
+            val babyId = insertNewborn(
+                baby.copy(
+                    deliveryId = deliveryId,
+                    updatedAt = now,
+                    updatedByName = actorName,
+                    syncState = SyncState.PENDING_PUSH,
+                ),
+            )
+            insertHbnc(
+                rules.hbncSchedule(outcome.deliveryDate, outcome.deliveryPlace, baby.outcomeType).map {
+                    HbncVisitEntity(
+                        newbornId = babyId,
+                        dayNumber = it.dayNumber,
+                        scheduledDate = it.date,
+                        jointAnmCho = it.joint,
+                        updatedAt = now,
+                        updatedByName = actorName,
+                        syncState = SyncState.PENDING_PUSH,
+                    )
+                },
+            )
         }
-        setStatus(outcome.pwId, PwStatus.DELIVERED_PNC_HBNC, outcome.deliveryDate, now)
+        setStatus(outcome.pwId, PwStatus.DELIVERED_PNC_HBNC, outcome.deliveryDate, now, actorName)
     }
 }
 
 @Dao
 interface FollowUpDao {
-    @Query("SELECT * FROM pnc_visits WHERE pwId = :pwId ORDER BY dayNumber")
+    @Query("SELECT * FROM pnc_visits WHERE pwId = :pwId AND isDeleted = 0 ORDER BY dayNumber")
     fun observePnc(pwId: Long): Flow<List<PncVisitEntity>>
-    @Query("SELECT * FROM hbnc_visits WHERE newbornId = :newbornId ORDER BY dayNumber")
+
+    @Query("SELECT * FROM hbnc_visits WHERE newbornId = :newbornId AND isDeleted = 0 ORDER BY dayNumber")
     fun observeHbnc(newbornId: Long): Flow<List<HbncVisitEntity>>
+
     @Update suspend fun updatePnc(visit: PncVisitEntity)
     @Update suspend fun updateHbnc(visit: HbncVisitEntity)
 
     /** Women with a PNC visit due or missed. Pass today's date. */
     @Query(
         """SELECT DISTINCT p.* FROM pregnant_women p JOIN pnc_visits v ON v.pwId = p.id
-        WHERE p.status = 'DELIVERED_PNC_HBNC' AND v.status = 'PENDING' AND v.scheduledDate <= :today"""
+        WHERE p.isDeleted = 0 AND v.isDeleted = 0
+        AND p.status = 'DELIVERED_PNC_HBNC' AND v.status = 'PENDING' AND v.scheduledDate <= :today"""
     )
     fun observePncDue(today: LocalDate): Flow<List<PregnantWomanEntity>>
 
     /** Lightweight projection: only mother IDs with a PNC visit due or missed. */
     @Query(
         """SELECT DISTINCT v.pwId FROM pnc_visits v JOIN pregnant_women p ON p.id = v.pwId
-        WHERE v.status = 'PENDING' AND v.scheduledDate <= :today AND p.status = 'DELIVERED_PNC_HBNC'"""
+        WHERE p.isDeleted = 0 AND v.isDeleted = 0
+        AND v.status = 'PENDING' AND v.scheduledDate <= :today AND p.status = 'DELIVERED_PNC_HBNC'"""
     )
     fun observePncDueIds(today: LocalDate): Flow<List<Long>>
 
@@ -126,7 +198,8 @@ interface FollowUpDao {
     @Query(
         """SELECT d.pwId FROM hbnc_visits v JOIN newborns n ON n.id = v.newbornId
         JOIN delivery_outcomes d ON d.id = n.deliveryId JOIN pregnant_women p ON p.id = d.pwId
-        WHERE v.status = 'PENDING' AND v.scheduledDate <= :today AND p.status = 'DELIVERED_PNC_HBNC'
+        WHERE v.isDeleted = 0 AND n.isDeleted = 0 AND d.isDeleted = 0 AND p.isDeleted = 0
+        AND v.status = 'PENDING' AND v.scheduledDate <= :today AND p.status = 'DELIVERED_PNC_HBNC'
         GROUP BY n.id"""
     )
     fun observeHbncDueMothers(today: LocalDate): Flow<List<Long>>
@@ -135,7 +208,127 @@ interface FollowUpDao {
     @Query(
         """SELECT DISTINCT n.* FROM hbnc_visits v JOIN newborns n ON n.id = v.newbornId
         JOIN delivery_outcomes d ON d.id = n.deliveryId JOIN pregnant_women p ON p.id = d.pwId
-        WHERE v.status = 'PENDING' AND v.scheduledDate <= :today AND p.status = 'DELIVERED_PNC_HBNC'"""
+        WHERE v.isDeleted = 0 AND n.isDeleted = 0 AND d.isDeleted = 0 AND p.isDeleted = 0
+        AND v.status = 'PENDING' AND v.scheduledDate <= :today AND p.status = 'DELIVERED_PNC_HBNC'"""
     )
     fun observeHbncDue(today: LocalDate): Flow<List<NewbornEntity>>
+}
+
+/** Sync engine queries, UUID lookups, safe non-cascading writes, and cursor management. */
+@Dao
+interface SyncDao {
+    @Query("SELECT * FROM sync_cursors WHERE tableName = :tableName")
+    suspend fun getCursor(tableName: String): SyncCursorEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCursor(cursor: SyncCursorEntity)
+
+    @Query("DELETE FROM sync_cursors")
+    suspend fun clearCursors()
+
+    @Query(
+        """SELECT
+            (SELECT COUNT(*) FROM areas WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM pregnant_women WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM anc_visits WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM delivery_outcomes WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM newborns WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM pnc_visits WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM hbnc_visits WHERE syncState = 'PENDING_PUSH')"""
+    )
+    fun observePendingCount(): Flow<Int>
+
+    // --- Pending push queries (parents before children) ---
+    @Query("SELECT * FROM areas WHERE syncState = 'PENDING_PUSH'")
+    suspend fun pendingAreas(): List<AreaEntity>
+
+    @Query("SELECT * FROM pregnant_women WHERE syncState = 'PENDING_PUSH'")
+    suspend fun pendingWomen(): List<PregnantWomanEntity>
+
+    @Query("SELECT * FROM anc_visits WHERE syncState = 'PENDING_PUSH'")
+    suspend fun pendingAncVisits(): List<AncVisitEntity>
+
+    @Query("SELECT * FROM delivery_outcomes WHERE syncState = 'PENDING_PUSH'")
+    suspend fun pendingDeliveries(): List<DeliveryOutcomeEntity>
+
+    @Query("SELECT * FROM newborns WHERE syncState = 'PENDING_PUSH'")
+    suspend fun pendingNewborns(): List<NewbornEntity>
+
+    @Query("SELECT * FROM pnc_visits WHERE syncState = 'PENDING_PUSH'")
+    suspend fun pendingPncVisits(): List<PncVisitEntity>
+
+    @Query("SELECT * FROM hbnc_visits WHERE syncState = 'PENDING_PUSH'")
+    suspend fun pendingHbncVisits(): List<HbncVisitEntity>
+
+    // --- ID & UUID lookups for parent resolution and conflict checking ---
+    @Query("SELECT * FROM areas WHERE id = :id") suspend fun findAreaById(id: Long): AreaEntity?
+    @Query("SELECT * FROM areas WHERE recordUuid = :uuid") suspend fun findAreaByUuid(uuid: String): AreaEntity?
+
+    @Query("SELECT * FROM pregnant_women WHERE id = :id") suspend fun findWomanById(id: Long): PregnantWomanEntity?
+    @Query("SELECT * FROM pregnant_women WHERE recordUuid = :uuid") suspend fun findWomanByUuid(uuid: String): PregnantWomanEntity?
+
+    @Query("SELECT * FROM anc_visits WHERE recordUuid = :uuid") suspend fun findAncByUuid(uuid: String): AncVisitEntity?
+    @Query("SELECT * FROM anc_visits WHERE pwId = :pwId AND visitNumber = :visitNumber")
+    suspend fun findAncByNaturalKey(pwId: Long, visitNumber: Int): AncVisitEntity?
+
+    @Query("SELECT * FROM delivery_outcomes WHERE id = :id") suspend fun findDeliveryById(id: Long): DeliveryOutcomeEntity?
+    @Query("SELECT * FROM delivery_outcomes WHERE recordUuid = :uuid") suspend fun findDeliveryByUuid(uuid: String): DeliveryOutcomeEntity?
+    @Query("SELECT * FROM delivery_outcomes WHERE pwId = :pwId") suspend fun findDeliveryByPwId(pwId: Long): DeliveryOutcomeEntity?
+
+    @Query("SELECT * FROM newborns WHERE id = :id") suspend fun findNewbornById(id: Long): NewbornEntity?
+    @Query("SELECT * FROM newborns WHERE recordUuid = :uuid") suspend fun findNewbornByUuid(uuid: String): NewbornEntity?
+    @Query("SELECT * FROM newborns WHERE deliveryId = :deliveryId AND babyIndex = :babyIndex")
+    suspend fun findNewbornByNaturalKey(deliveryId: Long, babyIndex: Int): NewbornEntity?
+
+    @Query("SELECT * FROM pnc_visits WHERE recordUuid = :uuid") suspend fun findPncByUuid(uuid: String): PncVisitEntity?
+    @Query("SELECT * FROM pnc_visits WHERE pwId = :pwId AND dayNumber = :dayNumber")
+    suspend fun findPncByNaturalKey(pwId: Long, dayNumber: Int): PncVisitEntity?
+
+    @Query("SELECT * FROM hbnc_visits WHERE recordUuid = :uuid") suspend fun findHbncByUuid(uuid: String): HbncVisitEntity?
+    @Query("SELECT * FROM hbnc_visits WHERE newbornId = :newbornId AND dayNumber = :dayNumber")
+    suspend fun findHbncByNaturalKey(newbornId: Long, dayNumber: Int): HbncVisitEntity?
+
+    // --- Safe non-cascading insert/update primitives (never uses REPLACE on FK parents) ---
+    @Insert suspend fun insertArea(entity: AreaEntity): Long
+    @Update suspend fun updateArea(entity: AreaEntity)
+
+    @Insert suspend fun insertWoman(entity: PregnantWomanEntity): Long
+    @Update suspend fun updateWoman(entity: PregnantWomanEntity)
+
+    @Insert suspend fun insertAnc(entity: AncVisitEntity): Long
+    @Update suspend fun updateAnc(entity: AncVisitEntity)
+
+    @Insert suspend fun insertDelivery(entity: DeliveryOutcomeEntity): Long
+    @Update suspend fun updateDelivery(entity: DeliveryOutcomeEntity)
+
+    @Insert suspend fun insertNewborn(entity: NewbornEntity): Long
+    @Update suspend fun updateNewborn(entity: NewbornEntity)
+
+    @Insert suspend fun insertPnc(entity: PncVisitEntity): Long
+    @Update suspend fun updatePnc(entity: PncVisitEntity)
+
+    @Insert suspend fun insertHbnc(entity: HbncVisitEntity): Long
+    @Update suspend fun updateHbnc(entity: HbncVisitEntity)
+
+    // --- Race-safe SYNCED markers (only flip if record was not edited again mid-push) ---
+    @Query("UPDATE areas SET syncState = 'SYNCED' WHERE id = :id AND updatedAt = :expectedUpdatedAt")
+    suspend fun markAreaSynced(id: Long, expectedUpdatedAt: Long)
+
+    @Query("UPDATE pregnant_women SET syncState = 'SYNCED' WHERE id = :id AND updatedAt = :expectedUpdatedAt")
+    suspend fun markWomanSynced(id: Long, expectedUpdatedAt: Long)
+
+    @Query("UPDATE anc_visits SET syncState = 'SYNCED' WHERE id = :id AND updatedAt = :expectedUpdatedAt")
+    suspend fun markAncSynced(id: Long, expectedUpdatedAt: Long)
+
+    @Query("UPDATE delivery_outcomes SET syncState = 'SYNCED' WHERE id = :id AND updatedAt = :expectedUpdatedAt")
+    suspend fun markDeliverySynced(id: Long, expectedUpdatedAt: Long)
+
+    @Query("UPDATE newborns SET syncState = 'SYNCED' WHERE id = :id AND updatedAt = :expectedUpdatedAt")
+    suspend fun markNewbornSynced(id: Long, expectedUpdatedAt: Long)
+
+    @Query("UPDATE pnc_visits SET syncState = 'SYNCED' WHERE id = :id AND updatedAt = :expectedUpdatedAt")
+    suspend fun markPncSynced(id: Long, expectedUpdatedAt: Long)
+
+    @Query("UPDATE hbnc_visits SET syncState = 'SYNCED' WHERE id = :id AND updatedAt = :expectedUpdatedAt")
+    suspend fun markHbncSynced(id: Long, expectedUpdatedAt: Long)
 }

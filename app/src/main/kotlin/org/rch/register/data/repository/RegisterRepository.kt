@@ -28,6 +28,7 @@ class RegisterRepository(
     private val crypto: KeystoreCrypto,
     private val photos: PhotoStore,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val actorNameProvider: () -> String = { "" },
 ) {
     private val women = db.pregnantWomanDao()
     private val followUps = db.followUpDao()
@@ -96,7 +97,7 @@ class RegisterRepository(
         val edd = w.edd(rules)
         val lmp = rules.lmpFromEdd(edd)
         val active = w.status == PwStatus.ACTIVE_ANC
-        val visits = record.visits
+        val visits = record.visits.filter { !it.isDeleted }
         val visitDates = if (visits.isEmpty()) emptyList() else visits.map { it.visitDate }
         val readings = if (visits.isEmpty()) emptyList() else visits.map { it.reading() }
         val states = rules.ancStates(lmp, w.registrationDate, visitDates, date)
@@ -183,14 +184,40 @@ class RegisterRepository(
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val pendingSyncCount: Flow<Int> = db.syncDao()
+        .observePendingCount()
+        .distinctUntilChanged()
+
+    private fun actorName(): String = actorNameProvider().trim()
+
     suspend fun saveArea(area: AreaEntity) {
-        require(area.name.isNotBlank())
-        val clean = area.copy(name = area.name.trim())
-        if (area.id == 0L) db.areaDao().insert(clean.copy(createdAt = System.currentTimeMillis()))
-        else db.areaDao().update(clean)
+        val trimmed = area.name.trim()
+        require(trimmed.isNotBlank())
+        val dao = db.areaDao()
+        require(!dao.existsActiveWithName(trimmed, area.id)) { "Area name already exists" }
+        val now = System.currentTimeMillis()
+        val clean = area.copy(
+            name = trimmed,
+            updatedAt = now,
+            updatedByName = actorName(),
+            isDeleted = false,
+            syncState = SyncState.PENDING_PUSH,
+        )
+        if (area.id == 0L) dao.insert(clean.copy(createdAt = now))
+        else dao.update(clean)
     }
 
-    suspend fun deleteArea(area: AreaEntity) = db.areaDao().delete(area)
+    suspend fun deleteArea(area: AreaEntity) {
+        check(women.countActiveByArea(area.id) == 0) { "Area still has registered mothers" }
+        db.areaDao().update(
+            area.copy(
+                isDeleted = true,
+                updatedAt = System.currentTimeMillis(),
+                updatedByName = actorName(),
+                syncState = SyncState.PENDING_PUSH,
+            ),
+        )
+    }
 
     /** [aadhaar]: null keeps the stored number, blank clears it. */
     suspend fun saveWoman(
@@ -203,7 +230,12 @@ class RegisterRepository(
             aadhaar.isBlank() -> null
             else -> withContext(Dispatchers.IO) { crypto.encryptText(aadhaar.trim()) }
         }
-        val row = woman.copy(aadhaarEncrypted = encrypted, updatedAt = System.currentTimeMillis())
+        val row = woman.copy(
+            aadhaarEncrypted = encrypted,
+            updatedAt = System.currentTimeMillis(),
+            updatedByName = actorName(),
+            syncState = SyncState.PENDING_PUSH,
+        )
         val id = if (row.id == 0L) women.insert(row) else { women.update(row); row.id }
         val kept = setOfNotNull(row.profilePhotoPath, row.aadhaarFrontPhotoPath, row.aadhaarBackPhotoPath)
         replacedPhotos.distinct().filter { it !in kept }.forEach { oldName ->
@@ -220,14 +252,31 @@ class RegisterRepository(
         status: PwStatus,
         notes: String,
         date: LocalDate = LocalDate.now(),
-    ) = women.update(woman.copy(status = status, statusReasonNotes = notes,
-            statusChangedDate = date, updatedAt = System.currentTimeMillis()))
+    ) = women.update(
+        woman.copy(
+            status = status,
+            statusReasonNotes = notes,
+            statusChangedDate = date,
+            updatedAt = System.currentTimeMillis(),
+            updatedByName = actorName(),
+            syncState = SyncState.PENDING_PUSH,
+        ),
+    )
 
     suspend fun saveVisit(woman: PregnantWomanEntity, visit: AncVisitEntity) = db.withTransaction {
         val lmp = rules.effectiveLmp(woman.lmpDate, woman.eddOverrideDate)
         val weeks = rules.gestationalWeeks(lmp, visit.visitDate)
         val dao = db.ancVisitDao()
-        val row = visit.copy(pwId = woman.id, pogWeeksAtVisit = weeks, matchedWindowNumber = rules.windowFor(weeks))
+        val preservedUuid = if (visit.id != 0L) dao.findById(visit.id)?.recordUuid ?: visit.recordUuid else visit.recordUuid
+        val row = visit.copy(
+            pwId = woman.id,
+            pogWeeksAtVisit = weeks,
+            matchedWindowNumber = rules.windowFor(weeks),
+            recordUuid = preservedUuid,
+            updatedAt = System.currentTimeMillis(),
+            updatedByName = actorName(),
+            syncState = SyncState.PENDING_PUSH,
+        )
         if (row.id == 0L) dao.insert(row.copy(visitNumber = dao.nextVisitNumber(woman.id))) else dao.update(row)
     }
 
@@ -235,11 +284,30 @@ class RegisterRepository(
         woman: PregnantWomanEntity, outcome: DeliveryOutcomeEntity, babies: List<NewbornEntity>,
     ) {
         check(woman.status == PwStatus.ACTIVE_ANC) { "Delivery already recorded or record closed" }
-        db.deliveryDao().saveDelivery(outcome.copy(pwId = woman.id), babies, rules, System.currentTimeMillis())
+        db.deliveryDao().saveDelivery(
+            outcome.copy(pwId = woman.id),
+            babies,
+            rules,
+            System.currentTimeMillis(),
+            actorName(),
+        )
     }
 
-    suspend fun updatePnc(visit: PncVisitEntity) = followUps.updatePnc(visit)
-    suspend fun updateHbnc(visit: HbncVisitEntity) = followUps.updateHbnc(visit)
+    suspend fun updatePnc(visit: PncVisitEntity) = followUps.updatePnc(
+        visit.copy(
+            updatedAt = System.currentTimeMillis(),
+            updatedByName = actorName(),
+            syncState = SyncState.PENDING_PUSH,
+        ),
+    )
+
+    suspend fun updateHbnc(visit: HbncVisitEntity) = followUps.updateHbnc(
+        visit.copy(
+            updatedAt = System.currentTimeMillis(),
+            updatedByName = actorName(),
+            syncState = SyncState.PENDING_PUSH,
+        ),
+    )
 
     /** [temp] is a camera capture in cacheDir; PhotoStore deletes it. */
     suspend fun importPhoto(temp: File): String = withContext(Dispatchers.IO) { photos.import(temp) }
@@ -273,7 +341,12 @@ class RegisterRepository(
                 changed.aadhaarFrontPhotoPath != null || changed.aadhaarBackPhotoPath != null
             }
         }
-        val updated = changed.copy(aadhaarPhotoCapturedAt = aadhaarCapturedAt, updatedAt = System.currentTimeMillis())
+        val updated = changed.copy(
+            aadhaarPhotoCapturedAt = aadhaarCapturedAt,
+            updatedAt = System.currentTimeMillis(),
+            updatedByName = actorName(),
+            syncState = SyncState.PENDING_PUSH,
+        )
         women.update(updated)
         val kept = setOfNotNull(updated.profilePhotoPath, updated.aadhaarFrontPhotoPath, updated.aadhaarBackPhotoPath)
         if (old != null && old !in kept) {

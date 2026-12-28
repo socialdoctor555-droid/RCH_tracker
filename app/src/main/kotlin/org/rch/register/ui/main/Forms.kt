@@ -595,6 +595,7 @@ fun AncForm(
         val tdDateVal = if (showTdFields) f.date("tdDate") else old?.tdDate
         val row = AncVisitEntity(
             id = old?.id ?: 0, pwId = 0, visitNumber = old?.visitNumber ?: 0,
+            recordUuid = old?.recordUuid ?: UUID.randomUUID().toString(),
             usgEncryptedPhotoPath = old?.usgEncryptedPhotoPath, visitDate = date ?: now, pogWeeksAtVisit = 0,
             weightKg = f.num("weightKg"), bpSystolic = f.int("bpSystolic"), bpDiastolic = f.int("bpDiastolic"),
             pulseBpm = f.int("pulseBpm"), hbGramsPerDl = f.num("hbGramsPerDl"),
