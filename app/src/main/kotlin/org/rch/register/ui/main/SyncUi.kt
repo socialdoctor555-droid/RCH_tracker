@@ -166,6 +166,7 @@ fun TeamSyncSettingsSection(
     val syncFailFmt = stringResource(R.string.sync_result_failed)
     val passphraseSavedFmt = stringResource(R.string.sync_passphrase_saved)
     val nowMs = remember(session.lastSyncedAt, runState) { System.currentTimeMillis() }
+    val profile = session.profile
 
     InsetGroupedSection(header = stringResource(R.string.sync_settings_header)) {
         if (!container.syncConfig.isConfigured) {
@@ -178,7 +179,7 @@ fun TeamSyncSettingsSection(
                     showChevron = false,
                 )
             }
-        } else if (!session.isSignedIn || session.profile == null) {
+        } else if (!session.isSignedIn || profile == null) {
             row(58.dp) {
                 GroupedRow(
                     title = stringResource(R.string.sync_signed_out_title),
@@ -200,7 +201,6 @@ fun TeamSyncSettingsSection(
                 }
             }
         } else {
-            val profile = session.profile
             val lastLabel = if (session.lastSyncedAt > 0L) {
                 AutoBackupManager.formatTimeAgo((nowMs - session.lastSyncedAt).coerceAtLeast(0L))
             } else {
