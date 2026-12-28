@@ -36,6 +36,8 @@ import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.db.displayPhotoPath
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.repository.PwSummary
+import org.rch.register.data.sync.SyncRunState
+import org.rch.register.data.sync.SyncSessionState
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.PwStatus
 import org.rch.register.ui.cupertino.*
@@ -111,6 +113,10 @@ fun Dashboard(
     backingUpNow: Boolean = false,
     onBackupNow: () -> Unit = {},
     onDismissBackupBanner: () -> Unit = {},
+    syncSession: SyncSessionState = SyncSessionState(),
+    syncRunState: SyncRunState = SyncRunState.Idle,
+    pendingSyncCount: Int = 0,
+    onSyncNow: () -> Unit = {},
 ) {
     val model: DashboardViewModel = viewModel(factory = ViewModels.dashboard(container))
     val today by model.today.collectAsStateWithLifecycle()
@@ -165,7 +171,10 @@ fun Dashboard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Pill(stringResource(R.string.offline_encrypted), Tone(Pink.colors.accentDeep, Pink.colors.accentSoft))
+                            Pill(
+                                stringResource(if (syncSession.isSignedIn) R.string.sync_pill_online else R.string.offline_encrypted),
+                                Tone(Pink.colors.accentDeep, Pink.colors.accentSoft),
+                            )
                             PinkText(date, style = PinkType.footnote, color = Pink.colors.textSecondary, maxLines = 1)
                         }
                     }
@@ -185,6 +194,20 @@ fun Dashboard(
                     womanRows(container, results, areaNames, onWoman)
                 }
             } else {
+                if (container.syncConfig.isConfigured) {
+                    item(key = "team-sync-bar", contentType = "sync_banner") {
+                        Box(Modifier.padding(bottom = 12.dp)) {
+                            TeamSyncDashboardBar(
+                                sessionState = syncSession,
+                                runState = syncRunState,
+                                pendingCount = pendingSyncCount,
+                                syncConfigured = container.syncConfig.isConfigured,
+                                onSyncNow = onSyncNow,
+                                onOpenSettings = onSettings,
+                            )
+                        }
+                    }
+                }
                 if (showBackupBanner) {
                     item(key = "auto-backup-banner", contentType = "banner") {
                         Box(Modifier.padding(bottom = 12.dp)) {
@@ -739,6 +762,14 @@ private fun WomanRow(container: AppContainer, item: PwSummary, areaName: String,
                     style = ListCaptionTnum,
                     color = colors.highRisk.ink,
                     maxLines = 2,
+                )
+            }
+            if (woman.updatedByName.isNotBlank()) {
+                PinkText(
+                    stringResource(R.string.sync_updated_by, woman.updatedByName),
+                    style = ListCaptionTnum,
+                    color = colors.textTertiary,
+                    maxLines = 1,
                 )
             }
         }

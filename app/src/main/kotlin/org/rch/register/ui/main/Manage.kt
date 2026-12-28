@@ -60,13 +60,25 @@ private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (th
 }
 
 @Composable
-fun AreasScreen(model: AreaViewModel, areas: List<AreaEntity>, modifier: Modifier) {
+fun AreasScreen(model: AreaViewModel, areas: List<AreaEntity>, modifier: Modifier, canManage: Boolean = true) {
     var name by rememberSaveable { mutableStateOf("") }
     var editingId by rememberSaveable { mutableStateOf(0L) }
     val failed by model.failed.collectAsStateWithLifecycle()
     val colors = Pink.colors
 
     FormColumn(modifier) {
+        if (!canManage) {
+            InsetGroupedSection(header = stringResource(R.string.areas_header)) {
+                row {
+                    PinkText(
+                        stringResource(R.string.sync_asha_areas_readonly),
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        PinkType.subhead,
+                        colors.textSecondary,
+                    )
+                }
+            }
+        } else {
         InsetGroupedSection(header = stringResource(R.string.area_editor_header)) {
             row {
                 CupertinoTextField(
@@ -98,6 +110,7 @@ fun AreasScreen(model: AreaViewModel, areas: List<AreaEntity>, modifier: Modifie
                 enabled = name.isNotBlank(),
             )
         }
+        }
 
         if (areas.isNotEmpty()) {
             InsetGroupedSection(header = stringResource(R.string.area_list_header)) {
@@ -107,7 +120,8 @@ fun AreasScreen(model: AreaViewModel, areas: List<AreaEntity>, modifier: Modifie
                             title = displayName(area.name),
                             icon = R.drawable.ic_location,
                             showChevron = false,
-                            trailing = {
+                            trailing = if (!canManage) null else {
+                                {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Box(
                                         Modifier.pressScaleClickable(shape = CircleShape) {
@@ -119,6 +133,7 @@ fun AreasScreen(model: AreaViewModel, areas: List<AreaEntity>, modifier: Modifie
                                             .background(colors.highRisk.fill).padding(horizontal = 10.dp, vertical = 6.dp),
                                     ) { PinkText(stringResource(R.string.action_delete), style = PinkType.caption, color = colors.highRisk.ink) }
                                 }
+                                }
                             },
                         )
                     }
@@ -129,7 +144,7 @@ fun AreasScreen(model: AreaViewModel, areas: List<AreaEntity>, modifier: Modifie
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, modifier: Modifier) {
+fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: Modifier) {
     val model: BackupViewModel = viewModel(factory = ViewModels.backup(container))
     val busy by model.busy.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
@@ -213,6 +228,15 @@ fun SettingsScreen(container: AppContainer, modifier: Modifier) {
     }
 
     FormColumn(modifier) {
+        TeamSyncSettingsSection(
+            container = container,
+            areas = areas,
+            onMessage = { msg, isErr ->
+                autoStatusMsg = msg
+                autoStatusError = isErr
+            },
+        )
+
         InsetGroupedSection(header = stringResource(R.string.theme_header)) {
             row {
                 Box(Modifier.padding(12.dp)) {

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Header / Sidebar pills -->
+    <string name="sync_pill_online">Team Sync • E2EE</string>
+    <string name="sync_pill_role_anm">ANM • Team Sync</string>
+    <string name="sync_pill_role_asha">ASHA • Team Sync</string>
+
+    <!-- Dashboard sync banner -->
+    <string name="sync_banner_setup_title">Team Sync not signed in</string>
+    <string name="sync_banner_setup_sub">Tap to sign in and sync ASHA &amp; ANM records</string>
+    <string name="sync_banner_setup_btn">Set up</string>
+    <string name="sync_banner_syncing">Syncing team data…</string>
+    <string name="sync_banner_error_title">Sync needs attention</string>
+    <string name="sync_banner_pending_title">%1$d update(s) waiting to sync</string>
+    <string name="sync_banner_up_to_date">Team register up to date</string>
+    <string name="sync_banner_last_sub">%1$s · Last synced %2$s</string>
+    <string name="sync_banner_never_sub">%1$s · Not synced yet</string>
+    <string name="sync_now_btn">Sync now</string>
+    <string name="sync_syncing_btn">Syncing…</string>
+
+    <!-- Settings: Team Sync section -->
+    <string name="sync_settings_header">Sub-Centre Team Sync</string>
+    <string name="sync_not_configured_title">Cloud sync not configured</string>
+    <string name="sync_not_configured_sub">Build secrets SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are required.</string>
+    <string name="sync_signed_out_title">Offline mode (not signed in)</string>
+    <string name="sync_signed_out_sub">Sign in with your ANM or ASHA staff ID to share records across your sub-centre.</string>
+    <string name="sync_sign_in_btn">Sign in to Team Sync</string>
+    <string name="sync_account_sub">%1$s · %2$s\nKey ID: %3$s · %4$s</string>
+    <string name="sync_pending_pill">%1$d pending</string>
+    <string name="sync_synced_pill">Synced</string>
+    <string name="sync_error_pill">Retry</string>
+    <string name="sync_change_passphrase_btn">Team passphrase</string>
+    <string name="sync_sign_out_btn">Sign out</string>
+    <string name="sync_manage_staff_title">Manage ASHA staff &amp; areas</string>
+    <string name="sync_manage_staff_sub">Assign each ASHA to her village area or revoke a lost phone</string>
+
+    <!-- Sign-in & passphrase sheets -->
+    <string name="sync_signin_title">Sign in to Team Sync</string>
+    <string name="sync_signin_hint">Enter your staff login created in Supabase and your shared Sub-Centre sync passphrase (used to end-to-end encrypt Aadhaar numbers and card photos).</string>
+    <string name="sync_email_label">Staff email / login ID</string>
+    <string name="sync_email_placeholder">anm@janani.local or asha1@janani.local</string>
+    <string name="sync_password_label">Account password</string>
+    <string name="sync_passphrase_label">Sub-Centre sync passphrase (8+ chars)</string>
+    <string name="sync_passphrase_again">Re-enter sync passphrase</string>
+    <string name="sync_passphrase_tip">ANM and all ASHAs in your sub-centre must enter the exact same passphrase so encrypted ID photos decrypt cleanly on every phone.</string>
+    <string name="sync_signin_action">Sign in &amp; sync</string>
+    <string name="sync_passphrase_title">Update Sub-Centre passphrase</string>
+    <string name="sync_passphrase_saved">Team passphrase updated (Key ID: %1$s)</string>
+    <string name="sync_signout_title">Sign out of Team Sync?</string>
+    <string name="sync_signout_body">Your local encrypted register stays on this phone, and cloud sync will pause until you sign in again.</string>
+    <string name="sync_result_ok">Synced: %1$d pulled · %2$d pushed · %3$d photo(s)</string>
+    <string name="sync_result_failed">Sync failed: %1$s</string>
+
+    <!-- ANM Staff & Area Management -->
+    <string name="sync_staff_title">Sub-Centre Staff</string>
+    <string name="sync_staff_hint">Tap a staff member to assign her area (1 ASHA = 1 Area) or revoke access if a phone is lost.</string>
+    <string name="sync_staff_empty">No staff profiles found in this team.</string>
+    <string name="sync_staff_all_areas">All sub-centre areas</string>
+    <string name="sync_staff_unassigned">No area assigned yet</string>
+    <string name="sync_staff_active">Active</string>
+    <string name="sync_staff_revoked">Revoked</string>
+    <string name="sync_staff_assign_area">Assign area</string>
+    <string name="sync_staff_revoke">Revoke</string>
+    <string name="sync_staff_reactivate">Reactivate</string>
+    <string name="sync_staff_pick_area_title">Assign area to %1$s</string>
+    <string name="sync_staff_clear_area">Clear area assignment</string>
+    <string name="sync_staff_sync_areas_first">Sync or add areas first so they appear here.</string>
+    <string name="sync_staff_updated">Staff settings updated</string>
+    <string name="sync_asha_areas_readonly">Areas are managed by your ANM. Your assigned area syncs automatically.</string>
+
+    <!-- Record attribution & ANM cloud photo cleanup -->
+    <string name="sync_updated_by">Updated by %1$s</string>
+    <string name="sync_updated_by_time">Updated by %1$s · %2$s</string>
+    <string name="sync_clear_cloud_photos_btn">Remove cloud photo copy</string>
+    <string name="sync_clear_cloud_photos_title">Remove cloud photo copies?</string>
+    <string name="sync_clear_cloud_photos_body">Deletes this mother\'s encrypted ID/profile photo copies from Supabase cloud storage to save free-tier space. Local photos already downloaded on your phone stay intact.</string>
+    <string name="sync_clear_cloud_photos_done">Removed %1$d cloud photo copy(s)</string>
+    <string name="sync_clear_cloud_photos_none">No cloud photo copies found to remove</string>
+</resources>

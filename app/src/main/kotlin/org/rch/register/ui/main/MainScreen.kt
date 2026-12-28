@@ -40,6 +40,8 @@ import kotlinx.coroutines.launch
 import org.rch.register.R
 import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.repository.Kpi
+import org.rch.register.data.sync.StaffRole
+import org.rch.register.data.sync.SyncSessionState
 import org.rch.register.di.AppContainer
 import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.viewmodel.AreaViewModel
@@ -69,6 +71,9 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
     val areas by areaModel.areas.collectAsStateWithLifecycle()
     val perArea by areaModel.womenPerArea.collectAsStateWithLifecycle()
     val autoBackupState by container.autoBackup.state.collectAsStateWithLifecycle()
+    val syncSession by container.syncManager.sessionState.collectAsStateWithLifecycle()
+    val syncRunState by container.syncManager.runState.collectAsStateWithLifecycle()
+    val pendingSyncCount by container.repository.pendingSyncCount.collectAsStateWithLifecycle(initialValue = 0)
     var autoBackupRunning by remember { mutableStateOf(false) }
     var manualBannerBackupRunning by remember { mutableStateOf(false) }
     var autoBackupFailed by remember { mutableStateOf(false) }
@@ -89,6 +94,9 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
                 } else {
                     container.autoBackup.postStatusNotification()
                 }
+            }
+            if (container.syncConfig.isConfigured && container.syncManager.sessionState.value.isSignedIn) {
+                scope.launch { container.syncManager.syncNow() }
             }
         }
     }
@@ -144,7 +152,7 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
                 },
             ),
         ) {
-            if (wide) Sidebar(route, areas, perArea, Modifier.width(280.dp)) { go(it) }
+            if (wide) Sidebar(route, areas, perArea, syncSession, Modifier.width(280.dp)) { go(it) }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val content = Modifier.fillMaxWidth().weight(1f)
                 // Screens without their own header (areas, settings) get a compact back-only bar.
@@ -158,8 +166,8 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
                     route.startsWith("pw:") -> DetailScreen(
                         container, route.removePrefix("pw:").toLong(), content, onBack = { go("home") },
                     )
-                    route == "areas" -> AreasScreen(areaModel, areas, padded)
-                    route == "settings" -> SettingsScreen(container, padded)
+                    route == "areas" -> AreasScreen(areaModel, areas, padded, canManage = syncSession.profile?.role != StaffRole.ASHA)
+                    route == "settings" -> SettingsScreen(container, areas, padded)
                     kpi != null || areaId != null || extraFilter != null -> FilteredList(
                         container, areas, areaId, kpi, title,
                         onBack = { go("home") },
@@ -191,6 +199,10 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
                             }
                         },
                         onDismissBackupBanner = { dismissedBannerSession = unlockSession },
+                        syncSession = syncSession,
+                        syncRunState = syncRunState,
+                        pendingSyncCount = pendingSyncCount,
+                        onSyncNow = { scope.launch { container.syncManager.syncNow() } },
                     )
                 }
             }
@@ -209,7 +221,7 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
                     ),
             )
             Sidebar(
-                route, areas, perArea,
+                route, areas, perArea, syncSession,
                 Modifier.width(DRAWER_WIDTH)
                     .offset { IntOffset(((progress.value - 1f) * widthPx).roundToInt(), 0) }
                     .draggable(
@@ -335,6 +347,7 @@ private fun Sidebar(
     route: String,
     areas: List<AreaEntity>,
     perArea: Map<Long, Int>,
+    syncSession: SyncSessionState,
     modifier: Modifier,
     onGo: (String) -> Unit,
 ) {
@@ -362,7 +375,12 @@ private fun Sidebar(
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PinkText(stringResource(R.string.app_short_name), style = PinkType.title)
-                Pill(stringResource(R.string.local_offline), Tone(colors.accentDeep, colors.accentSoft))
+                val badgeRes = when {
+                    !syncSession.isSignedIn -> R.string.local_offline
+                    syncSession.profile?.role == StaffRole.ANM -> R.string.sync_pill_role_anm
+                    else -> R.string.sync_pill_role_asha
+                }
+                Pill(stringResource(badgeRes), Tone(colors.accentDeep, colors.accentSoft))
             }
         }
         SidebarRow(stringResource(R.string.dashboard_title), route == "home") { onGo("home") }
@@ -385,11 +403,13 @@ private fun Sidebar(
                 }
             }
         }
-        Hairline(Modifier.padding(vertical = 8.dp))
-        CupertinoButton(
-            stringResource(R.string.areas_manage), { onGo("areas") },
-            Modifier.fillMaxWidth(), ButtonKind.SOFT,
-        )
+        if (syncSession.profile?.role != StaffRole.ASHA) {
+            Hairline(Modifier.padding(vertical = 8.dp))
+            CupertinoButton(
+                stringResource(R.string.areas_manage), { onGo("areas") },
+                Modifier.fillMaxWidth(), ButtonKind.SOFT,
+            )
+        }
     }
 }
 

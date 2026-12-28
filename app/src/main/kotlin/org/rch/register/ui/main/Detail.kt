@@ -22,7 +22,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R
 import org.rch.register.R.string as S
 import org.rch.register.data.db.currentAgeYears
+import kotlinx.coroutines.launch
+import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.displayPhotoPath
+import org.rch.register.data.sync.StaffRole
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.DueState
 import org.rch.register.domain.PwStatus
@@ -73,6 +76,12 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
     var statusNotes by remember { mutableStateOf("") }
     var shown by remember { mutableStateOf(false) }
     var profileSheet by remember { mutableStateOf(false) }
+    val syncSession by container.syncManager.sessionState.collectAsStateWithLifecycle()
+    val detailScope = rememberCoroutineScope()
+    var showClearCloudPhotos by remember { mutableStateOf(false) }
+    var clearingCloudPhotos by remember { mutableStateOf(false) }
+    var cloudPhotoMsg by remember { mutableStateOf<String?>(null) }
+    var cloudPhotoErr by remember { mutableStateOf(false) }
 
     val d = detail ?: return
     val w = d.woman
@@ -123,6 +132,22 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                             "${d.weeks}w · EDD ${d.edd.displayDate()}",
                             style = PinkType.stat, color = colors.textSecondary,
                         )
+                        if (w.updatedByName.isNotBlank()) {
+                            val ago = remember(w.updatedAt) {
+                                if (w.updatedAt > 0L) AutoBackupManager.formatTimeAgo((System.currentTimeMillis() - w.updatedAt).coerceAtLeast(0L))
+                                else ""
+                            }
+                            PinkText(
+                                text = if (ago.isNotBlank()) {
+                                    stringResource(R.string.sync_updated_by_time, w.updatedByName, ago)
+                                } else {
+                                    stringResource(R.string.sync_updated_by, w.updatedByName)
+                                },
+                                style = PinkType.caption,
+                                color = colors.textTertiary,
+                                maxLines = 1,
+                            )
+                        }
                     }
                     if (w.mobileNumber.isNotBlank()) {
                         val call = stringResource(R.string.call)
@@ -308,6 +333,26 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                     }
 
                     AadhaarPhotos(container, model, w, showHeader = aadhaar == null)
+
+                    val hasAnyPhoto = w.profilePhotoPath != null || w.aadhaarFrontPhotoPath != null || w.aadhaarBackPhotoPath != null
+                    if (syncSession.isSignedIn && syncSession.profile?.role == StaffRole.ANM && hasAnyPhoto) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CupertinoButton(
+                                text = stringResource(R.string.sync_clear_cloud_photos_btn),
+                                onClick = { showClearCloudPhotos = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                kind = ButtonKind.SOFT,
+                                enabled = !clearingCloudPhotos,
+                            )
+                            cloudPhotoMsg?.let { msg ->
+                                PinkText(
+                                    msg,
+                                    style = PinkType.footnote,
+                                    color = if (cloudPhotoErr) colors.highRisk.ink else colors.noRisk.ink,
+                                )
+                            }
+                        }
+                    }
                 }
 
                 1 -> {
@@ -384,6 +429,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                                     v.tdDoseGiven.takeIf { it != TdDose.NONE }
                                         ?.let { "${pretty(it)} ${(v.tdDate ?: v.visitDate).displayDate()}" },
                                     v.dangerSignsNotes.takeIf { it.isNotBlank() },
+                                    v.updatedByName.takeIf { it.isNotBlank() }?.let { "by $it" },
                                 ).joinToString(" · ").ifBlank { null }
                                 row {
                                     GroupedRow(
@@ -419,9 +465,13 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                             d.pnc.forEach { v ->
                                 val state = container.rules.followUpState(v.status, v.scheduledDate, today)
                                 row {
+                                    val pncSub = listOfNotNull(
+                                        v.actualVisitDate?.displayDate() ?: v.scheduledDate.displayDate(),
+                                        v.updatedByName.takeIf { it.isNotBlank() }?.let { "by $it" },
+                                    ).joinToString(" · ")
                                     GroupedRow(
                                         title = "PNC Day ${v.dayNumber}",
-                                        subtitle = v.actualVisitDate?.displayDate() ?: v.scheduledDate.displayDate(),
+                                        subtitle = pncSub,
                                         trailing = { Pill(pretty(state), dueTone(state)) },
                                         onClick = { page = "pnc:${v.id}" },
                                     )
@@ -438,6 +488,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                                     val sub = listOfNotNull(
                                         v.actualVisitDate?.displayDate() ?: v.scheduledDate.displayDate(),
                                         if (v.jointAnmCho) stringResource(S.f_joint) else null,
+                                        v.updatedByName.takeIf { it.isNotBlank() }?.let { "by $it" },
                                     ).joinToString(" · ")
                                     GroupedRow(
                                         title = "HBNC Day ${v.dayNumber}",
@@ -462,6 +513,53 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
         model = model,
         woman = w,
     )
+
+    if (showClearCloudPhotos) {
+        val clearedFmt = stringResource(R.string.sync_clear_cloud_photos_done)
+        val noneText = stringResource(R.string.sync_clear_cloud_photos_none)
+        CupertinoSheet(
+            visible = true,
+            onDismiss = { if (!clearingCloudPhotos) showClearCloudPhotos = false },
+            title = stringResource(R.string.sync_clear_cloud_photos_title),
+        ) {
+            PinkText(
+                stringResource(R.string.sync_clear_cloud_photos_body),
+                style = PinkType.footnote,
+                color = colors.textSecondary,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CupertinoButton(
+                    stringResource(R.string.action_cancel),
+                    { showClearCloudPhotos = false },
+                    Modifier.weight(1f),
+                    ButtonKind.SOFT,
+                    enabled = !clearingCloudPhotos,
+                )
+                CupertinoButton(
+                    stringResource(R.string.sync_clear_cloud_photos_btn),
+                    {
+                        clearingCloudPhotos = true
+                        showClearCloudPhotos = false
+                        detailScope.launch {
+                            val res = container.syncManager.deleteCloudPhotosForWoman(w.id)
+                            clearingCloudPhotos = false
+                            if (res.isSuccess) {
+                                val count = res.getOrDefault(0)
+                                cloudPhotoErr = false
+                                cloudPhotoMsg = if (count > 0) String.format(clearedFmt, count) else noneText
+                            } else {
+                                cloudPhotoErr = true
+                                cloudPhotoMsg = res.exceptionOrNull()?.message ?: "Failed to remove cloud photo copy."
+                            }
+                        }
+                    },
+                    Modifier.weight(1f),
+                    ButtonKind.DESTRUCTIVE,
+                    enabled = !clearingCloudPhotos,
+                )
+            }
+        }
+    }
 
     // Status picker sheet
     val hasDelivery = d.delivery != null
