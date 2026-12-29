@@ -1,6 +1,8 @@
 package org.rch.register.data.sync
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.room.withTransaction
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -10,11 +12,16 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,6 +43,7 @@ data class SyncResult(
     val pushed: Int = 0,
     val photosUploaded: Int = 0,
     val error: String? = null,
+    val isAuthError: Boolean = false,
 )
 
 /**
@@ -54,6 +62,7 @@ class SyncManager(
     private val app = context.applicationContext
     private val syncMutex = Mutex()
     @Volatile private var lastProfileVerifiedAtMs = 0L
+    @Volatile private var lastStaffCacheRefreshAtMs = 0L
     private val photoDownloadLock = Any()
     private val inFlightPhotoDownloads = HashMap<String, CompletableDeferred<Boolean>>()
     private val missingPhotoBackoff = object : LinkedHashMap<String, Long>(32, 0.75f, true) {
@@ -86,7 +95,7 @@ class SyncManager(
             session.saveProfile(profile)
             session.saveTeamPassphrase(teamPassphrase, profile.teamId)
             session.setSyncMode(SyncMode.SUPABASE_SYNC)
-            refreshAreaAshaCache(auth.accessToken, profile)
+            refreshAreaAshaCache(auth.accessToken, profile, force = true)
             Result.success(profile)
         } catch (t: Throwable) {
             Result.failure(t)
@@ -175,7 +184,7 @@ class SyncManager(
         session.saveProfile(profile)
         session.saveTeamPassphrase(teamPassphrase, profile.teamId)
         session.setSyncMode(SyncMode.SUPABASE_SYNC)
-        refreshAreaAshaCache(auth.accessToken, profile)
+        refreshAreaAshaCache(auth.accessToken, profile, force = true)
     }
 
     suspend fun updateTeamPassphrase(passphrase: CharArray): Result<String> = withContext(Dispatchers.IO) {
@@ -193,6 +202,7 @@ class SyncManager(
 
     private fun clearTransientCaches() {
         lastProfileVerifiedAtMs = 0L
+        lastStaffCacheRefreshAtMs = 0L
         synchronized(photoDownloadLock) {
             missingPhotoBackoff.clear()
         }
@@ -212,6 +222,7 @@ class SyncManager(
             require(profile.role == StaffRole.ANM) { "Only ANM can manage team staff." }
             val list = client.fetchTeamStaff(token, profile.teamId)
             session.saveAreaAshaMap(AreaAshaFormatter.buildAreaAshaMap(list))
+            lastStaffCacheRefreshAtMs = System.currentTimeMillis()
             list
         }
     }
@@ -221,7 +232,7 @@ class SyncManager(
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can change staff access." }
             client.updateStaffMember(token, targetUserId, isActive = active)
-            refreshAreaAshaCache(token, profile)
+            refreshAreaAshaCache(token, profile, force = true)
         }
     }
 
@@ -230,7 +241,7 @@ class SyncManager(
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can assign areas." }
             client.updateStaffMember(token, targetUserId, assignedAreaUuid = areaUuid, updateArea = true)
-            refreshAreaAshaCache(token, profile)
+            refreshAreaAshaCache(token, profile, force = true)
         }
     }
 
@@ -239,7 +250,7 @@ class SyncManager(
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can change staff roles." }
             client.promoteStaffRole(token, targetUserId, newRole)
-            refreshAreaAshaCache(token, profile)
+            refreshAreaAshaCache(token, profile, force = true)
         }
     }
 
@@ -297,19 +308,45 @@ class SyncManager(
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
+        // 15s debounce + REPLACE batches rapid form saves into a single cellular radio wakeup.
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
             .setConstraints(constraints)
+            .setInitialDelay(15, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(app).enqueueUniqueWork(
             SyncWorker.UNIQUE_WORK_NAME,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.REPLACE,
             request,
         )
     }
 
     fun cancelScheduledSync() {
         runCatching { WorkManager.getInstance(app).cancelUniqueWork(SyncWorker.UNIQUE_WORK_NAME) }
+    }
+
+    private fun hasValidatedNetwork(): Boolean {
+        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return true
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    /**
+     * Battery-friendly unlock sync: skips radio wakeup when offline, or when already synced
+     * within the last 4 minutes with zero local pending updates.
+     */
+    suspend fun syncOnUnlockIfNeeded(): SyncResult? = withContext(Dispatchers.IO) {
+        val st = session.state.value
+        if (!config.isConfigured || !st.isSupabaseActive) return@withContext null
+        if (!hasValidatedNetwork()) return@withContext null
+        val elapsed = System.currentTimeMillis() - st.lastSyncedAt
+        if (st.lastSyncedAt > 0L && elapsed in 0L until UNLOCK_SYNC_COOLDOWN_MS) {
+            val pending = runCatching { dbProvider().syncDao().pendingTotalCount() }.getOrDefault(1)
+            if (pending == 0) return@withContext null
+        }
+        syncNow()
     }
 
     /** Runs a full mutex-guarded delta sync (Pull remote -> Push local pending). */
@@ -326,7 +363,7 @@ class SyncManager(
                 val db = dbProvider()
                 val pulled = pullAll(db, token, profile, teamKey)
                 val (pushed, photosUploaded) = pushAll(db, token, profile, teamKey)
-                refreshAreaAshaCache(token, profile)
+                refreshAreaAshaCache(token, profile, force = false)
                 session.recordSyncSuccess()
                 _runState.value = SyncRunState.Idle
                 SyncResult(ok = true, pulled = pulled, pushed = pushed, photosUploaded = photosUploaded)
@@ -334,7 +371,7 @@ class SyncManager(
                 val msg = authErr.message ?: "Session expired. Please sign in again."
                 session.recordSyncError(msg)
                 _runState.value = SyncRunState.Error(msg)
-                SyncResult(ok = false, error = msg)
+                SyncResult(ok = false, error = msg, isAuthError = true)
             } catch (t: Throwable) {
                 val msg = t.message?.takeIf { it.isNotBlank() } ?: "Sync failed. Will retry when online."
                 session.recordSyncError(msg)
@@ -477,12 +514,20 @@ class SyncManager(
         }
     }
 
-    private fun refreshAreaAshaCache(token: String, profile: StaffProfile) {
+    private fun refreshAreaAshaCache(token: String, profile: StaffProfile, force: Boolean = false) {
+        val nowMs = System.currentTimeMillis()
+        if (!force && lastStaffCacheRefreshAtMs > 0L && nowMs - lastStaffCacheRefreshAtMs < STAFF_CACHE_TTL_MS) {
+            return
+        }
         if (profile.role == StaffRole.ANM) {
             runCatching { client.fetchTeamStaff(token, profile.teamId) }
-                .onSuccess { staff -> session.saveAreaAshaMap(AreaAshaFormatter.buildAreaAshaMap(staff)) }
+                .onSuccess { staff ->
+                    session.saveAreaAshaMap(AreaAshaFormatter.buildAreaAshaMap(staff))
+                    lastStaffCacheRefreshAtMs = nowMs
+                }
         } else {
             session.saveAreaAshaMap(AreaAshaFormatter.buildAreaAshaMap(listOf(profile)))
+            lastStaffCacheRefreshAtMs = nowMs
         }
     }
 
@@ -562,14 +607,44 @@ class SyncManager(
     ): Int {
         val dao = db.syncDao()
         val idCache = PullIdCache(dao)
+        val tables = ALL_SYNC_TABLES
+        val initialCursors = tables.associateWith { dao.getCursor(it)?.lastServerUpdatedAt }
+
+        // Prefetch page 1 of all 7 tables concurrently (bounded to 3 to match OkHttp's pool)
+        // to cut cellular radio active time from 7 sequential RTTs to ~2-3 RTTs.
+        val firstPages: Map<String, JSONArray> = coroutineScope {
+            val gate = Semaphore(3)
+            tables.map { table ->
+                async(Dispatchers.IO) {
+                    gate.withPermit {
+                        table to client.pullRows(token, table, initialCursors[table], PAGE_SIZE, exclusive = true)
+                    }
+                }
+            }.awaitAll().toMap()
+        }
+
         var total = 0
-        total += pullTable(db, token, T_AREAS) { rows -> applyPulledAreas(dao, rows, idCache) }
-        total += pullTable(db, token, T_WOMEN) { rows -> applyPulledWomen(dao, rows, profile.teamId, teamKey, idCache) }
-        total += pullTable(db, token, T_ANC) { rows -> applyPulledAnc(dao, rows, idCache) }
-        total += pullTable(db, token, T_DELIVERIES) { rows -> applyPulledDeliveries(dao, rows, idCache) }
-        total += pullTable(db, token, T_NEWBORNS) { rows -> applyPulledNewborns(dao, rows, idCache) }
-        total += pullTable(db, token, T_PNC) { rows -> applyPulledPnc(dao, rows, idCache) }
-        total += pullTable(db, token, T_HBNC) { rows -> applyPulledHbnc(dao, rows, idCache) }
+        total += pullTable(db, token, T_AREAS, initialCursors[T_AREAS], firstPages[T_AREAS]) { rows ->
+            applyPulledAreas(dao, rows, idCache)
+        }
+        total += pullTable(db, token, T_WOMEN, initialCursors[T_WOMEN], firstPages[T_WOMEN]) { rows ->
+            applyPulledWomen(dao, rows, profile.teamId, teamKey, idCache)
+        }
+        total += pullTable(db, token, T_ANC, initialCursors[T_ANC], firstPages[T_ANC]) { rows ->
+            applyPulledAnc(dao, rows, idCache)
+        }
+        total += pullTable(db, token, T_DELIVERIES, initialCursors[T_DELIVERIES], firstPages[T_DELIVERIES]) { rows ->
+            applyPulledDeliveries(dao, rows, idCache)
+        }
+        total += pullTable(db, token, T_NEWBORNS, initialCursors[T_NEWBORNS], firstPages[T_NEWBORNS]) { rows ->
+            applyPulledNewborns(dao, rows, idCache)
+        }
+        total += pullTable(db, token, T_PNC, initialCursors[T_PNC], firstPages[T_PNC]) { rows ->
+            applyPulledPnc(dao, rows, idCache)
+        }
+        total += pullTable(db, token, T_HBNC, initialCursors[T_HBNC], firstPages[T_HBNC]) { rows ->
+            applyPulledHbnc(dao, rows, idCache)
+        }
         return total
     }
 
@@ -577,13 +652,19 @@ class SyncManager(
         db: AppDatabase,
         token: String,
         table: String,
+        initialCursor: String?,
+        prefetchedFirstPage: JSONArray?,
         applyPage: suspend (JSONArray) -> Int,
     ): Int {
         val syncDao = db.syncDao()
-        var cursor = syncDao.getCursor(table)?.lastServerUpdatedAt
+        var cursor = initialCursor
+        var pendingPage = prefetchedFirstPage
         var pulled = 0
         while (true) {
-            val page = client.pullRows(token, table, cursor, PAGE_SIZE)
+            // Use exclusive gt. on incremental first page (zero redundant rows when idle);
+            // use inclusive gte. across full 200-row page splits so same-millisecond rows aren't skipped.
+            val page = pendingPage ?: client.pullRows(token, table, cursor, PAGE_SIZE, exclusive = false)
+            pendingPage = null
             if (page.length() == 0) break
             var newestServerTs = cursor
             for (i in 0 until page.length()) {
@@ -592,23 +673,20 @@ class SyncManager(
                     newestServerTs = ts
                 }
             }
+            val cursorAdvanced = !newestServerTs.isNullOrBlank() && newestServerTs != cursor
             val applied = db.withTransaction {
                 val count = applyPage(page)
-                if (!newestServerTs.isNullOrBlank()) {
+                if (cursorAdvanced && newestServerTs != null) {
                     syncDao.upsertCursor(SyncCursorEntity(table, newestServerTs, System.currentTimeMillis()))
                 }
                 count
             }
             pulled += applied
-            // Stop when page is smaller than PAGE_SIZE or cursor did not advance.
-            if (page.length() < PAGE_SIZE || newestServerTs == cursor) break
+            if (page.length() < PAGE_SIZE || !cursorAdvanced) break
             cursor = newestServerTs
         }
         return pulled
     }
-
-    private fun shouldAcceptRemote(localSyncState: SyncState, localUpdatedAt: Long, remoteUpdatedAt: Long): Boolean =
-        !(localSyncState == SyncState.PENDING_PUSH && localUpdatedAt > remoteUpdatedAt)
 
     private suspend fun applyPulledAreas(dao: SyncDao, rows: JSONArray, idCache: PullIdCache): Int {
         var applied = 0
@@ -616,6 +694,7 @@ class SyncManager(
             val row = rows.getJSONObject(i)
             val uuid = row.getString("uuid")
             val remoteTs = row.optLong("client_updated_at", 0L)
+            val remoteDeleted = row.optBoolean("is_deleted", false)
             val existing = dao.findAreaByUuid(uuid)
             if (existing == null) {
                 val newId = dao.insertArea(SyncPayloadMapper.areaFromRemote(row, 0L))
@@ -623,7 +702,7 @@ class SyncManager(
                 applied++
             } else {
                 idCache.rememberArea(uuid, existing.id)
-                if (shouldAcceptRemote(existing.syncState, existing.updatedAt, remoteTs)) {
+                if (shouldApplyRemote(existing.syncState, existing.updatedAt, existing.isDeleted, remoteTs, remoteDeleted)) {
                     dao.updateArea(SyncPayloadMapper.areaFromRemote(row, existing.id))
                     applied++
                 }
@@ -646,10 +725,13 @@ class SyncManager(
             val areaUuid = row.optString("area_uuid")
             val areaId = idCache.areaId(areaUuid) ?: continue
             val remoteTs = row.optLong("client_updated_at", 0L)
+            val remoteDeleted = row.optBoolean("is_deleted", false)
             val existing = dao.findWomanByUuid(uuid)
             if (existing != null) {
                 idCache.rememberWoman(uuid, existing.id)
-                if (!shouldAcceptRemote(existing.syncState, existing.updatedAt, remoteTs)) continue
+                if (!shouldApplyRemote(existing.syncState, existing.updatedAt, existing.isDeleted, remoteTs, remoteDeleted)) {
+                    continue
+                }
             }
 
             val payload = row.optJSONObject("payload") ?: JSONObject()
@@ -682,9 +764,10 @@ class SyncManager(
             val uuid = row.getString("uuid")
             val pwId = idCache.womanId(row.optString("pw_uuid")) ?: continue
             val remoteTs = row.optLong("client_updated_at", 0L)
+            val remoteDeleted = row.optBoolean("is_deleted", false)
             val existing = dao.findAncByUuid(uuid)
             if (existing != null) {
-                if (shouldAcceptRemote(existing.syncState, existing.updatedAt, remoteTs)) {
+                if (shouldApplyRemote(existing.syncState, existing.updatedAt, existing.isDeleted, remoteTs, remoteDeleted)) {
                     dao.updateAnc(SyncPayloadMapper.ancFromRemote(row, existing.id, pwId))
                     applied++
                 }
@@ -711,13 +794,14 @@ class SyncManager(
             val uuid = row.getString("uuid")
             val pwId = idCache.womanId(row.optString("pw_uuid")) ?: continue
             val remoteTs = row.optLong("client_updated_at", 0L)
+            val remoteDeleted = row.optBoolean("is_deleted", false)
             val existing = dao.findDeliveryByUuid(uuid) ?: dao.findDeliveryByPwId(pwId)
             if (existing == null) {
                 idCache.rememberDelivery(uuid, dao.insertDelivery(SyncPayloadMapper.deliveryFromRemote(row, 0L, pwId)))
                 applied++
             } else {
                 idCache.rememberDelivery(uuid, existing.id)
-                if (shouldAcceptRemote(existing.syncState, existing.updatedAt, remoteTs)) {
+                if (shouldApplyRemote(existing.syncState, existing.updatedAt, existing.isDeleted, remoteTs, remoteDeleted)) {
                     dao.updateDelivery(SyncPayloadMapper.deliveryFromRemote(row, existing.id, pwId))
                     applied++
                 }
@@ -738,13 +822,14 @@ class SyncManager(
                 ?: continue
             val babyIndex = payload.optInt("babyIndex", 1)
             val remoteTs = row.optLong("client_updated_at", 0L)
+            val remoteDeleted = row.optBoolean("is_deleted", false)
             val existing = dao.findNewbornByUuid(uuid) ?: dao.findNewbornByNaturalKey(deliveryId, babyIndex)
             if (existing == null) {
                 idCache.rememberNewborn(uuid, dao.insertNewborn(SyncPayloadMapper.newbornFromRemote(row, 0L, deliveryId)))
                 applied++
             } else {
                 idCache.rememberNewborn(uuid, existing.id)
-                if (shouldAcceptRemote(existing.syncState, existing.updatedAt, remoteTs)) {
+                if (shouldApplyRemote(existing.syncState, existing.updatedAt, existing.isDeleted, remoteTs, remoteDeleted)) {
                     dao.updateNewborn(SyncPayloadMapper.newbornFromRemote(row, existing.id, deliveryId))
                     applied++
                 }
@@ -762,11 +847,12 @@ class SyncManager(
             val payload = row.optJSONObject("payload") ?: JSONObject()
             val dayNum = payload.optInt("dayNumber", 1)
             val remoteTs = row.optLong("client_updated_at", 0L)
+            val remoteDeleted = row.optBoolean("is_deleted", false)
             val existing = dao.findPncByUuid(uuid) ?: dao.findPncByNaturalKey(pwId, dayNum)
             if (existing == null) {
                 dao.insertPnc(SyncPayloadMapper.pncFromRemote(row, 0L, pwId))
                 applied++
-            } else if (shouldAcceptRemote(existing.syncState, existing.updatedAt, remoteTs)) {
+            } else if (shouldApplyRemote(existing.syncState, existing.updatedAt, existing.isDeleted, remoteTs, remoteDeleted)) {
                 dao.updatePnc(SyncPayloadMapper.pncFromRemote(row, existing.id, pwId))
                 applied++
             }
@@ -783,11 +869,12 @@ class SyncManager(
             val newbornId = idCache.newbornId(payload.optString("newbornUuid")) ?: continue
             val dayNum = payload.optInt("dayNumber", 1)
             val remoteTs = row.optLong("client_updated_at", 0L)
+            val remoteDeleted = row.optBoolean("is_deleted", false)
             val existing = dao.findHbncByUuid(uuid) ?: dao.findHbncByNaturalKey(newbornId, dayNum)
             if (existing == null) {
                 dao.insertHbnc(SyncPayloadMapper.hbncFromRemote(row, 0L, newbornId))
                 applied++
-            } else if (shouldAcceptRemote(existing.syncState, existing.updatedAt, remoteTs)) {
+            } else if (shouldApplyRemote(existing.syncState, existing.updatedAt, existing.isDeleted, remoteTs, remoteDeleted)) {
                 dao.updateHbnc(SyncPayloadMapper.hbncFromRemote(row, existing.id, newbornId))
                 applied++
             }
@@ -1032,6 +1119,8 @@ class SyncManager(
         private const val PAGE_SIZE = 200
         private const val PROFILE_VERIFY_TTL_MS = 120_000L
         private const val MISSING_PHOTO_BACKOFF_MS = 30_000L
+        private const val UNLOCK_SYNC_COOLDOWN_MS = 4 * 60_000L
+        private const val STAFF_CACHE_TTL_MS = 30 * 60_000L
         private const val T_AREAS = "sync_areas"
         private const val T_WOMEN = "sync_pregnant_women"
         private const val T_ANC = "sync_anc_visits"
@@ -1039,6 +1128,23 @@ class SyncManager(
         private const val T_NEWBORNS = "sync_newborns"
         private const val T_PNC = "sync_pnc_visits"
         private const val T_HBNC = "sync_hbnc_visits"
+        private val ALL_SYNC_TABLES = listOf(T_AREAS, T_WOMEN, T_ANC, T_DELIVERIES, T_NEWBORNS, T_PNC, T_HBNC)
+
+        /**
+         * Skips both older remote updates that lose to local pending edits and identical
+         * already-synced rows (preventing redundant SQLCipher writes & Dashboard recomputations).
+         */
+        fun shouldApplyRemote(
+            localSyncState: SyncState,
+            localUpdatedAt: Long,
+            localDeleted: Boolean,
+            remoteUpdatedAt: Long,
+            remoteDeleted: Boolean,
+        ): Boolean {
+            if (localSyncState == SyncState.PENDING_PUSH && localUpdatedAt > remoteUpdatedAt) return false
+            if (localSyncState == SyncState.SYNCED && localUpdatedAt == remoteUpdatedAt && localDeleted == remoteDeleted) return false
+            return true
+        }
 
         private fun aadhaarAad(teamId: String, pwUuid: String): String = "$teamId:$pwUuid:aadhaar"
         private fun photoAad(teamId: String, pwUuid: String, photoName: String): String = "$teamId:$pwUuid:$photoName"

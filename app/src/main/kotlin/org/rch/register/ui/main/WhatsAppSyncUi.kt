@@ -66,7 +66,7 @@ fun SyncModeSettingsSection(
     container: AppContainer,
     onMessage: (String, Boolean) -> Unit,
 ) {
-    val session by container.syncManager.sessionState.collectAsStateWithLifecycle()
+    val session by container.syncSession.state.collectAsStateWithLifecycle()
     val c = Pink.colors
     var pendingMode by remember { mutableStateOf<SyncMode?>(null) }
 
@@ -101,7 +101,7 @@ fun SyncModeSettingsSection(
     }
 
     fun applyMode(target: SyncMode) {
-        container.syncManager.switchSyncMode(target)
+        container.switchSyncMode(target)
         if (target != SyncMode.WHATSAPP_SYNC) {
             container.whatsAppSync.cleanupExportCache()
         }
@@ -272,7 +272,7 @@ fun WhatsAppSyncSettingsSection(
     areas: List<AreaEntity>,
     onMessage: (String, Boolean) -> Unit,
 ) {
-    val session by container.syncManager.sessionState.collectAsStateWithLifecycle()
+    val session by container.syncSession.state.collectAsStateWithLifecycle()
     if (!session.isWhatsAppMode) return
     val c = Pink.colors
 
@@ -583,7 +583,7 @@ fun WhatsAppSendSheet(
     val c = Pink.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val session by container.syncManager.sessionState.collectAsStateWithLifecycle()
+    val session by container.syncSession.state.collectAsStateWithLifecycle()
 
     var selectedAreaId by rememberSaveable(preselectedAreaId, areas.size) {
         mutableStateOf(

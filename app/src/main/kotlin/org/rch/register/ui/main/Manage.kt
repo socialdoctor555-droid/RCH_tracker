@@ -170,7 +170,7 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
     val failed by model.failed.collectAsStateWithLifecycle()
     val pinState by container.pin.state.collectAsStateWithLifecycle()
     val autoState by container.autoBackup.state.collectAsStateWithLifecycle()
-    val syncSession by container.syncManager.sessionState.collectAsStateWithLifecycle()
+    val syncSession by container.syncSession.state.collectAsStateWithLifecycle()
     val themeStore = LocalThemeStore.current
     val colors = Pink.colors
     val context = LocalContext.current

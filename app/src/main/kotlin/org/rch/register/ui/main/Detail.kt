@@ -77,7 +77,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
     var statusNotes by remember { mutableStateOf("") }
     var shown by remember { mutableStateOf(false) }
     var profileSheet by remember { mutableStateOf(false) }
-    val syncSession by container.syncManager.sessionState.collectAsStateWithLifecycle()
+    val syncSession by container.syncSession.state.collectAsStateWithLifecycle()
     val detailScope = rememberCoroutineScope()
     var showClearCloudPhotos by remember { mutableStateOf(false) }
     var clearingCloudPhotos by remember { mutableStateOf(false) }
@@ -90,7 +90,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
     val context = LocalContext.current
     val close: () -> Unit = { page = ""; model.clearError() }
     BackHandler(page.isNotEmpty()) { close() }
-    LaunchedEffect(w.aadhaarEncrypted) { model.hide(); model.reveal() }
+    LaunchedEffect(w.aadhaarEncrypted) { shown = false; model.hide() }
 
     when {
         page == "edit" -> WomanForm(container, w, modifier, onBack = close, onDone = close)
@@ -308,17 +308,26 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                         }
                     }
 
-                    InsetGroupedSection(header = stringResource(S.sec_id_docs)) {
-                        aadhaar?.let { number ->
-                            val masked = "•".repeat((number.length - 4).coerceAtLeast(0)) + number.takeLast(4)
+                    val hasStoredAadhaar = w.aadhaarEncrypted != null
+                    if (hasStoredAadhaar) {
+                        InsetGroupedSection(header = stringResource(S.sec_id_docs)) {
                             row {
+                                val displayed = if (shown && aadhaar != null) aadhaar.orEmpty() else "••••••••••••"
                                 GroupedRow(
                                     title = stringResource(S.f_aadhaar),
-                                    subtitle = if (shown) number else masked,
+                                    subtitle = displayed,
                                     showChevron = false,
                                     trailing = {
                                         Box(
-                                            Modifier.pressScaleClickable(shape = CircleShape) { shown = !shown }
+                                            Modifier.pressScaleClickable(shape = CircleShape) {
+                                                if (shown) {
+                                                    shown = false
+                                                    model.hide()
+                                                } else {
+                                                    shown = true
+                                                    model.reveal()
+                                                }
+                                            }
                                                 .background(colors.accentSoft)
                                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                                         ) {
@@ -333,7 +342,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                         }
                     }
 
-                    AadhaarPhotos(container, model, w, showHeader = aadhaar == null)
+                    AadhaarPhotos(container, model, w, showHeader = !hasStoredAadhaar)
 
                     val hasAnyPhoto = w.profilePhotoPath != null ||
                         w.aadhaarFrontPhotoPath != null ||

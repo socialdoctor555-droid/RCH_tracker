@@ -16,14 +16,15 @@ class SyncWorker(
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? RchApplication ?: return Result.failure()
-        val syncManager = app.container.syncManager
-        val state = syncManager.session.state.value
-        if (!syncManager.config.isConfigured || !state.isSupabaseActive) {
+        val container = app.container
+        val state = container.syncSession.state.value
+        if (!container.syncConfig.isConfigured || !state.isSupabaseActive) {
             return Result.success()
         }
-        val res = syncManager.syncNow()
+        val res = container.syncManager.syncNow()
         return when {
             res.ok -> Result.success()
+            res.isAuthError -> Result.failure()
             runAttemptCount < 4 -> Result.retry()
             else -> Result.failure()
         }

@@ -264,17 +264,29 @@ class SupabaseClient(
         executeEmpty(req)
     }
 
-    fun pullRows(accessToken: String, table: String, sinceIso: String?, limit: Int = 200): JSONArray {
+    fun pullRows(
+        accessToken: String,
+        table: String,
+        sinceIso: String?,
+        limit: Int = 200,
+        exclusive: Boolean = true,
+    ): JSONArray {
         ensureConfigured()
         val urlBuilder = "${config.restBaseUrl}/$table".toHttpUrl().newBuilder()
             .addQueryParameter("select", "*")
             .addQueryParameter("order", "server_updated_at.asc")
             .addQueryParameter("limit", limit.toString())
         if (!sinceIso.isNullOrBlank()) {
-            urlBuilder.addQueryParameter("server_updated_at", "gte.$sinceIso")
+            val op = if (exclusive) "gt." else "gte."
+            urlBuilder.addQueryParameter("server_updated_at", "$op$sinceIso")
         }
         val req = authedBuilder(urlBuilder.build(), accessToken).get().build()
         return executeJsonArray(req)
+    }
+
+    /** Releases idle TLS sockets when the app moves to background or low memory. */
+    fun evictIdleConnections() {
+        runCatching { http.connectionPool.evictAll() }
     }
 
     fun uploadEncryptedPhoto(accessToken: String, objectPath: String, encryptedBytes: ByteArray) {

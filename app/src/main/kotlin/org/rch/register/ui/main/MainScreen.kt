@@ -47,6 +47,7 @@ import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.SyncMode
+import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
 import org.rch.register.di.AppContainer
 import org.rch.register.ui.cupertino.*
@@ -82,9 +83,17 @@ fun MainScreen(
     val areas by areaModel.areas.collectAsStateWithLifecycle()
     val perArea by areaModel.womenPerArea.collectAsStateWithLifecycle()
     val autoBackupState by container.autoBackup.state.collectAsStateWithLifecycle()
-    val syncSession by container.syncManager.sessionState.collectAsStateWithLifecycle()
-    val syncRunState by container.syncManager.runState.collectAsStateWithLifecycle()
-    val pendingSyncCount by container.repository.pendingSyncCount.collectAsStateWithLifecycle(initialValue = 0)
+    val syncSession by container.syncSession.state.collectAsStateWithLifecycle()
+    val syncRunState = if (syncSession.isSupabaseMode) {
+        container.syncManager.runState.collectAsStateWithLifecycle().value
+    } else {
+        SyncRunState.Idle
+    }
+    val pendingSyncCount = if (syncSession.isSupabaseMode) {
+        container.repository.pendingSyncCount.collectAsStateWithLifecycle(initialValue = 0).value
+    } else {
+        0
+    }
     var autoBackupRunning by remember { mutableStateOf(false) }
     var manualBannerBackupRunning by remember { mutableStateOf(false) }
     var autoBackupFailed by remember { mutableStateOf(false) }
@@ -129,8 +138,8 @@ fun MainScreen(
                 }
             }
             withContext(Dispatchers.IO) { container.whatsAppSync.cleanupExportCache() }
-            if (container.syncConfig.isConfigured && container.syncManager.sessionState.value.isSupabaseActive) {
-                scope.launch { container.syncManager.syncNow() }
+            if (container.syncConfig.isConfigured && container.syncSession.state.value.isSupabaseActive) {
+                scope.launch { container.syncManager.syncOnUnlockIfNeeded() }
             }
         }
     }
@@ -363,7 +372,7 @@ fun MainScreen(
             currentMode = syncSession.syncMode,
             onDismiss = { waDisabledPromptUriStr = null },
             onSwitchToWhatsApp = {
-                container.syncManager.switchSyncMode(SyncMode.WHATSAPP_SYNC)
+                container.switchSyncMode(SyncMode.WHATSAPP_SYNC)
                 waDisabledPromptUriStr = null
                 waImportUriStr = uriText
             },

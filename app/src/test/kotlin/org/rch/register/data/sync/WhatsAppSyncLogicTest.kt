@@ -2,6 +2,7 @@ package org.rch.register.data.sync
 
 import org.junit.Assert.*
 import org.junit.Test
+import org.rch.register.domain.SyncState
 import org.rch.register.data.backup.GcmInputStream
 import org.rch.register.data.backup.GcmOutputStream
 import java.io.ByteArrayInputStream
@@ -114,5 +115,49 @@ class WhatsAppSyncLogicTest {
     fun sanitizeAreaSlug_stripsUnsafeCharactersAndHandlesBlanks() {
         assertEquals("Lokpada_North", WhatsAppSyncCrypto.sanitizeAreaSlug("  Lokpada / North! "))
         assertEquals("Area", WhatsAppSyncCrypto.sanitizeAreaSlug("   ###  "))
+    }
+
+    @Test
+    fun syncManager_shouldApplyRemote_skipsIdenticalSyncedRows_andRespectsNewerPendingEdits() {
+        // Identical SYNCED row is skipped (prevents redundant SQLite writes & KPI recomputes)
+        assertFalse(
+            SyncManager.shouldApplyRemote(
+                localSyncState = SyncState.SYNCED,
+                localUpdatedAt = 5000L,
+                localDeleted = false,
+                remoteUpdatedAt = 5000L,
+                remoteDeleted = false,
+            ),
+        )
+        // Remote tombstone with same timestamp still applies
+        assertTrue(
+            SyncManager.shouldApplyRemote(
+                localSyncState = SyncState.SYNCED,
+                localUpdatedAt = 5000L,
+                localDeleted = false,
+                remoteUpdatedAt = 5000L,
+                remoteDeleted = true,
+            ),
+        )
+        // Newer local PENDING_PUSH wins over older remote
+        assertFalse(
+            SyncManager.shouldApplyRemote(
+                localSyncState = SyncState.PENDING_PUSH,
+                localUpdatedAt = 6000L,
+                localDeleted = false,
+                remoteUpdatedAt = 5000L,
+                remoteDeleted = false,
+            ),
+        )
+        // Newer remote wins over older PENDING_PUSH
+        assertTrue(
+            SyncManager.shouldApplyRemote(
+                localSyncState = SyncState.PENDING_PUSH,
+                localUpdatedAt = 5000L,
+                localDeleted = false,
+                remoteUpdatedAt = 6000L,
+                remoteDeleted = false,
+            ),
+        )
     }
 }

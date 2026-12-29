@@ -66,6 +66,8 @@ private val secureFullScreen =
 private val DocThumbShape = RoundedCornerShape(10.dp)
 private val ReportThumbShape = RoundedCornerShape(12.dp)
 
+private data class PhotoLoadState(val loading: Boolean, val bitmap: Bitmap?)
+
 /**
  * Small circular patient avatar:
  * - Shows dedicated profile photo if captured,
@@ -138,15 +140,16 @@ private fun DocumentThumbnail(
     onClick: () -> Unit,
 ) {
     val colors = Pink.colors
-    val bitmap by produceState(
-        initialValue = container.repository.cachedThumbnail(photoPath),
+    val loadState by produceState(
+        initialValue = container.repository.cachedThumbnail(photoPath).let { PhotoLoadState(it == null, it) },
         key1 = photoPath,
     ) {
-        if (value == null) {
-            value = runCatching { container.repository.loadThumbnail(photoPath) }.getOrNull()
+        if (value.loading) {
+            val bmp = runCatching { container.repository.loadThumbnail(photoPath) }.getOrNull()
+            value = PhotoLoadState(loading = false, bitmap = bmp)
         }
     }
-    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    val imageBitmap = remember(loadState.bitmap) { loadState.bitmap?.asImageBitmap() }
     val shape = DocThumbShape
     Box(
         Modifier.size(width = 64.dp, height = 44.dp)
@@ -156,14 +159,16 @@ private fun DocumentThumbnail(
             .border(0.5.dp, colors.hairline, shape),
         contentAlignment = Alignment.Center,
     ) {
-        imageBitmap?.let {
-            Image(
-                bitmap = it,
+        when {
+            imageBitmap != null -> Image(
+                bitmap = imageBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-        } ?: CupertinoSpinner(size = 18.dp)
+            loadState.loading -> CupertinoSpinner(size = 18.dp)
+            else -> PinkIcon(R.drawable.ic_camera, null, tint = colors.textTertiary, size = 18.dp)
+        }
     }
 }
 
@@ -671,15 +676,16 @@ private fun ReportPageThumbnail(
     onClick: () -> Unit,
 ) {
     val colors = Pink.colors
-    val bitmap by produceState(
-        initialValue = container.repository.cachedThumbnail(photoPath),
+    val loadState by produceState(
+        initialValue = container.repository.cachedThumbnail(photoPath).let { PhotoLoadState(it == null, it) },
         key1 = photoPath,
     ) {
-        if (value == null) {
-            value = runCatching { container.repository.loadThumbnail(photoPath) }.getOrNull()
+        if (value.loading) {
+            val bmp = runCatching { container.repository.loadThumbnail(photoPath) }.getOrNull()
+            value = PhotoLoadState(loading = false, bitmap = bmp)
         }
     }
-    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    val imageBitmap = remember(loadState.bitmap) { loadState.bitmap?.asImageBitmap() }
     val shape = ReportThumbShape
     Box(
         Modifier.size(width = 82.dp, height = 106.dp)
@@ -689,14 +695,16 @@ private fun ReportPageThumbnail(
             .border(0.75.dp, colors.hairline, shape),
         contentAlignment = Alignment.Center,
     ) {
-        imageBitmap?.let {
-            Image(
-                bitmap = it,
+        when {
+            imageBitmap != null -> Image(
+                bitmap = imageBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-        } ?: CupertinoSpinner(size = 18.dp)
+            loadState.loading -> CupertinoSpinner(size = 18.dp)
+            else -> PinkIcon(R.drawable.ic_camera, null, tint = colors.textTertiary, size = 20.dp)
+        }
 
         Box(
             Modifier.align(Alignment.BottomStart)
@@ -964,10 +972,11 @@ private fun PhotoViewer(
     onNextPage: (() -> Unit)? = null,
 ) {
     val colors = Pink.colors
-    val bitmap by produceState<Bitmap?>(null, name) {
-        value = runCatching { container.repository.loadPhoto(name) }.getOrNull()
+    val loadState by produceState(PhotoLoadState(loading = true, bitmap = null), name) {
+        val bmp = runCatching { container.repository.loadPhoto(name) }.getOrNull()
+        value = PhotoLoadState(loading = false, bitmap = bmp)
     }
-    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    val imageBitmap = remember(loadState.bitmap) { loadState.bitmap?.asImageBitmap() }
     var scale by remember(name) { mutableFloatStateOf(1f) }
     var offset by remember(name) { mutableStateOf(Offset.Zero) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
@@ -1016,9 +1025,9 @@ private fun PhotoViewer(
                     },
                 Alignment.Center,
             ) {
-                imageBitmap?.let {
-                    Image(
-                        bitmap = it,
+                when {
+                    imageBitmap != null -> Image(
+                        bitmap = imageBitmap,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -1028,7 +1037,20 @@ private fun PhotoViewer(
                             translationY = offset.y
                         },
                     )
-                } ?: CupertinoSpinner()
+                    loadState.loading -> CupertinoSpinner()
+                    else -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(24.dp),
+                    ) {
+                        PinkIcon(R.drawable.ic_warning, null, tint = Color.White.copy(alpha = 0.72f), size = 32.dp)
+                        PinkText(
+                            stringResource(R.string.photo_error),
+                            style = PinkType.footnote,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                    }
+                }
 
                 // Floating page bar for multi-page lab reports & documents
                 if (pageNumber != null && pageCount != null && pageCount > 1) {

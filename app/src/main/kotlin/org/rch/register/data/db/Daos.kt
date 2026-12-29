@@ -238,6 +238,18 @@ interface SyncDao {
     )
     fun observePendingCount(): Flow<Int>
 
+    @Query(
+        """SELECT
+            (SELECT COUNT(*) FROM areas WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM pregnant_women WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM anc_visits WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM delivery_outcomes WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM newborns WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM pnc_visits WHERE syncState = 'PENDING_PUSH') +
+            (SELECT COUNT(*) FROM hbnc_visits WHERE syncState = 'PENDING_PUSH')"""
+    )
+    suspend fun pendingTotalCount(): Int
+
     // --- Area-scoped export queries for WhatsApp .rchsync (read-only, zero schema change) ---
     @Query("SELECT * FROM areas")
     suspend fun allAreas(): List<AreaEntity>

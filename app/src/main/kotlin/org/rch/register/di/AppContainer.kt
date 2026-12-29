@@ -1,6 +1,7 @@
 package org.rch.register.di
 
 import android.content.Context
+import androidx.work.WorkManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,7 +16,9 @@ import org.rch.register.data.repository.RegisterRepository
 import org.rch.register.data.sync.SupabaseClient
 import org.rch.register.data.sync.SyncConfig
 import org.rch.register.data.sync.SyncManager
+import org.rch.register.data.sync.SyncMode
 import org.rch.register.data.sync.SyncSessionStore
+import org.rch.register.data.sync.SyncWorker
 import org.rch.register.data.sync.WhatsAppSyncManager
 import org.rch.register.domain.ClinicalRules
 import org.rch.register.security.KeystoreCrypto
@@ -38,7 +41,8 @@ class AppContainer(context: Context) {
 
     val syncConfig: SyncConfig by lazy { SyncConfig.fromBuildConfig() }
     val syncSession: SyncSessionStore by lazy { SyncSessionStore(app, crypto) }
-    val supabaseClient: SupabaseClient by lazy { SupabaseClient(syncConfig) }
+    private val supabaseClientLazy: Lazy<SupabaseClient> = lazy { SupabaseClient(syncConfig) }
+    val supabaseClient: SupabaseClient get() = supabaseClientLazy.value
     private val syncManagerLazy: Lazy<SyncManager> = lazy {
         SyncManager(
             context = app,
@@ -70,14 +74,39 @@ class AppContainer(context: Context) {
             photos = photos,
             scope = repoScope,
             actorNameProvider = { syncSession.actorDisplayName() },
-            onLocalChange = { syncManager.onLocalDataChanged() },
-            ensurePhotoLocal = { syncManager.ensurePhotoLocal(it) },
+            onLocalChange = {
+                if (syncSession.state.value.isSupabaseActive) {
+                    syncManager.onLocalDataChanged()
+                }
+            },
+            ensurePhotoLocal = { name ->
+                if (syncSession.state.value.isSupabaseActive) {
+                    syncManager.ensurePhotoLocal(name)
+                } else false
+            },
         )
     }
     val repository: RegisterRepository get() = repositoryLazy.value
     val backup by lazy { BackupManager(app, database, crypto, photos) }
     val autoBackup by lazy { AutoBackupManager(app, backup, crypto) }
     val csv by lazy { CsvExporter(app, database, rules) }
+
+    /**
+     * Switches between the 3 mutually exclusive sync modes without waking Supabase/OkHttp
+     * when transitioning between Complete Offline and WhatsApp Sync.
+     */
+    fun switchSyncMode(newMode: SyncMode) {
+        val wasSupabase = syncSession.state.value.isSupabaseMode
+        if (newMode != SyncMode.SUPABASE_SYNC) {
+            if (syncManagerLazy.isInitialized()) {
+                syncManagerLazy.value.switchSyncMode(newMode)
+                return
+            } else if (wasSupabase) {
+                runCatching { WorkManager.getInstance(app).cancelUniqueWork(SyncWorker.UNIQUE_WORK_NAME) }
+            }
+        }
+        syncSession.setSyncMode(newMode)
+    }
 
     fun refreshTodayIfInitialized() {
         if (repositoryLazy.isInitialized()) {
@@ -88,6 +117,9 @@ class AppContainer(context: Context) {
     fun trimMemory() {
         if (photosLazy.isInitialized()) {
             photosLazy.value.trimMemory()
+        }
+        if (supabaseClientLazy.isInitialized()) {
+            supabaseClientLazy.value.evictIdleConnections()
         }
     }
 

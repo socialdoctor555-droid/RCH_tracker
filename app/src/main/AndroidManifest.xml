@@ -40,6 +40,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Initialize WorkManager on-demand only when Supabase Sync schedules work (keeps Offline/WhatsApp cold starts zero-workdb). -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
