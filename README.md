@@ -2,10 +2,6 @@
 
 <img src="docs/e-maatrini-banner.png" alt="e-Maatrini — Maternal, Antenatal & Newborn Register" width="100%" />
 
-<br />
-
-<img src="app/src/main/res/drawable-nodpi/ic_app_logo.png" alt="e-Maatrini Logo" width="84" />
-
 # 🌸 e-Maatrini
 
 **Maternal, Antenatal & Newborn Register**
@@ -13,11 +9,19 @@
 *One smart, pocket-sized digital register for ANMs, ASHAs, CHOs & Staff Nurses — works **100% offline** in remote villages and **syncs seamlessly online** across your sub-centre team.*
 
 <p>
-  <img src="https://img.shields.io/badge/Works-Offline%20%26%20Online%20Sync-0D9488?style=for-the-badge" alt="Offline and Online Sync" />
+  <a href="https://github.com/socialdoctor555-droid/e-Maatrini/releases"><img src="https://img.shields.io/github/v/release/socialdoctor555-droid/e-Maatrini?include_prereleases&style=for-the-badge&color=0D9488&label=Latest%20APK" alt="Latest Release" /></a>
+  <img src="https://img.shields.io/badge/Works-Offline%20%26%20Online%20Sync-DF6589?style=for-the-badge" alt="Offline and Online Sync" />
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026–37)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Security-SQLCipher%20%2B%20AES--256%20E2EE-2563EB?style=for-the-badge&logo=sqlite&logoColor=white" alt="Encrypted Storage" />
-  <img src="https://img.shields.io/badge/UI-Cupertino%20Compose-DF6589?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
   <img src="https://img.shields.io/badge/Cost-Free%20for%20Sub--Centres-7C3AED?style=for-the-badge" alt="Free for Sub-Centres" />
+</p>
+
+<p>
+  <a href="#-sound-familiar">💡 Why e-Maatrini</a> ·
+  <a href="#-works-offline-syncs-online">☁️ Offline + Online</a> ·
+  <a href="#-built-for-every-visit">✨ Features</a> ·
+  <a href="#-privacy--end-to-end-security">🔒 Privacy</a> ·
+  <a href="#-get-started-in-3-minutes">🚀 Download &amp; Setup</a>
 </p>
 
 </div>
@@ -45,10 +49,10 @@
 
 ## ☁️ Works Offline. Syncs Online.
 
-- 📵 **Offline-First Always:** Every registration, ANC check-up, delivery outcome, PNC, and HBNC visit saves directly to your phone's encrypted **SQLCipher** database first — fast and reliable with zero internet.
-- 🔄 **Smart Team Sync (1 ANM + Multiple ASHAs):** When signal returns (on unlock, after saving, or via **Sync now**), updates push and pull automatically with zero idle battery drain.
-- 🏘️ **Strict 1-ASHA-per-Area Isolation:** Powered by database-level Row-Level Security (RLS), each ASHA accesses **only her allotted village/area**, while the ANM oversees every area in the sub-centre.
-- 👩‍⚕️ **Self-Service Sub-Centre Setup:** Any ANM can create her own sub-centre right inside the app, generate expiring **ASHA Invite Codes**, revoke a lost phone instantly, or hand over the sub-centre cleanly to a relieving/temporary ANM.
+- 📵 **Offline-First Always:** Every registration, ANC check-up, delivery outcome, PNC, and HBNC visit saves directly to your phone's encrypted **SQLCipher** database first — fast, lag-free, and reliable with zero internet.
+- 🔄 **Smart Team Sync (1 ANM + Multiple ASHAs):** When signal returns (on unlock, after saving, or via **Sync now**), updates push and pull silently with zero idle battery drain.
+- 🏘️ **Strict 1-ASHA-per-Area Isolation:** Powered by database-level Row-Level Security (RLS), each ASHA accesses **only her allotted village/area**, while the ANM oversees every area in the sub-centre — with each allotted ASHA's name shown beneath every area.
+- 👩‍⚕️ **Self-Service Sub-Centre Setup:** Any ANM can create her own sub-centre inside the app, generate expiring **ASHA Invite Codes**, revoke a lost phone immediately, or hand over the sub-centre cleanly to a relieving ANM.
 
 ---
 
@@ -78,15 +82,7 @@
 | 📷 **Encrypted Profile & Card Photos** | In-app **CameraX** capture & Photo Picker — kept out of public Gallery, viewable with pinch-to-zoom behind `FLAG_SECURE`, with a one-tap **Remove cloud photo** option. |
 | 💾 **72-Hour Auto-Backup** | Automatic rolling encrypted `.rchbak` backups on your device alongside one-tap **Backup now**. |
 
----
-
-## 🎨 Themes & Visual Design
-
-| In-App Emblem | Adaptive Launcher Icon | App Identity |
-| :---: | :---: | :--- |
-| <img src="app/src/main/res/drawable-nodpi/ic_app_logo.png" alt="e-Maatrini Sidebar Logo" width="84" /> | <img src="app/src/main/res/drawable-nodpi/ic_launcher_art.webp" alt="e-Maatrini Launcher Art" width="84" /> | **App Name:** `e-Maatrini`<br>**Subtitle:** `Maternal, Antenatal & Newborn Register`<br>**Package:** `org.rch.register.sync` |
-
-**6 Accent Palettes + 4 Surface Modes** (*Settings → Appearance*):
+### 🎨 6 Accent Palettes + 4 Surface Modes (*Settings → Appearance*)
 
 <p>
   <img src="https://img.shields.io/badge/Pink-%23DF6589-DF6589?style=for-the-badge" alt="Pink" />
@@ -97,13 +93,20 @@
   <img src="https://img.shields.io/badge/Peach-%23EA580C-EA580C?style=for-the-badge" alt="Peach" />
 </p>
 
+<p>
+  <img src="https://img.shields.io/badge/Light-Outdoor%20Blush%20White-FDF4F6?style=flat-square&logoColor=24171B" alt="Light" />
+  <img src="https://img.shields.io/badge/Grey%20Black-%23141416-141416?style=flat-square" alt="Grey Black" />
+  <img src="https://img.shields.io/badge/Pitch%20Black-%23000000-000000?style=flat-square" alt="Pitch Black" />
+  <img src="https://img.shields.io/badge/System-Follows%20Device-52525B?style=flat-square" alt="System" />
+</p>
+
 ---
 
 ## 🔒 Privacy & End-to-End Security
 
 - 🔐 **Encrypted Local Vault:** Room database encrypted with **SQLCipher (AES-256)**; local keys protected by **Android Keystore (`AES/GCM/NoPadding`)**.
 - 🛡️ **Client-Side E2EE for Synced Sensitive Docs:** Optional ID numbers and compressed card photos are encrypted on the phone with **AES-256-GCM** using your team's shared **Sub-Centre Sync Passphrase** before upload.
-- 🚫 **Zero UIDAI / Online Verification:** ID fields and card photos are strictly optional, masked by default, excluded from search and CSV exports, and make zero UIDAI/e-KYC calls.
+- 🚫 **Zero UIDAI / Online Verification:** ID fields and card photos are strictly optional, masked by default, excluded from search and CSV exports, and perform zero UIDAI/e-KYC calls.
 - 🔒 **App Lock & Screenshot Protection:** Optional PIN + biometric unlock, 60-second background auto re-lock, `android:allowBackup="false"`, and app-wide `FLAG_SECURE`.
 - 🚨 **Instant Lost-Phone Revocation:** An ANM can disable any lost or reassigned ASHA device immediately from **Manage ASHA Staff**.
 
@@ -111,9 +114,41 @@
 
 ## 🚀 Get Started in 3 Minutes
 
-1. **Install the APK:** Download the latest `e-Maatrini` APK from **GitHub Releases** (or **Actions → `e-maatrini-apk`**).
-2. **Solo / Offline Use:** Accept the Disclaimer, add your village Areas, and start registering mothers right away with zero internet.
+1. **Download the APK:** Grab the latest `e-Maatrini` APK from [**GitHub Releases**](https://github.com/socialdoctor555-droid/e-Maatrini/releases) (or the latest green build in [**Actions**](https://github.com/socialdoctor555-droid/e-Maatrini/actions)).
+2. **Solo / Offline Use:** Accept the Disclaimer, add your village Areas, and start registering mothers right away — zero internet needed.
 3. **Sub-Centre Team Sync:** As an **ANM**, open **Team Sync → New ANM**, set your shared **Sync Passphrase**, add your Areas, and generate **ASHA Invite Codes**. Each ASHA taps **Join code** on her phone to sync immediately.
+
+---
+
+<details>
+<summary><strong>🩺 Clinical Defaults (ANC, PNC, HBNC &amp; High-Risk Rules)</strong></summary>
+
+<br />
+
+All schedules and high-risk thresholds live in one auditable file: [`ClinicalRules.kt`](app/src/main/kotlin/org/rch/register/domain/ClinicalRules.kt). Always verify against your current state NHM circular, MoHFW protocols, and ICMR guidance before live field use.
+
+| Care Stage | Default Schedule / Rule |
+| :--- | :--- |
+| **Core ANC Visits** | Visit 1: `0–12w` · Visit 2: `14–26w` · Visit 3: `28–34w` · Visit 4: `36–40w` |
+| **Late Registration** | Earlier unregistered windows are not flagged as missed by default |
+| **Mother PNC** | Days `1`, `3`, `7`, `14`, `28`, and `42` |
+| **Newborn HBNC** | **Institutional:** 6 visits (`3, 7, 14, 21, 28, 42`) · **Home:** 7 visits (`1, 3, 7, 14, 21, 28, 42`) · Days 3 & 7 flagged as joint ANM/CHO visits |
+| **High-Risk Triggers** | Age `< 19` or `> 35`, para `> 4`, height `< 145 cm`, Rh-negative, HIV/HBsAg/Syphilis positive, twins/multiple, prior LSCS/stillbirth/pre-eclampsia, chronic illness, Hb `< 11` (urgent `< 7`), BP `>= 140/90` (urgent `>= 160/110`), abnormal sugar, urine albumin `1+`+, or manual override |
+| **Td Reminder** | Single Td-Booster if 2 prior doses were given within 3 years of last delivery; otherwise Td-1 & Td-2 (`>= 28` days apart) |
+
+</details>
+
+<details>
+<summary><strong>🛠️ Developer Tech Stack &amp; Build Secrets</strong></summary>
+
+<br />
+
+- **Stack:** Kotlin `2.3.21` · Jetpack Compose (Cupertino UI, zero Material 3 bloat) · Room + SQLCipher · CameraX · R8 Full Mode + ARM-only release builds · Supabase (`ap-south-1` Mumbai) · Package `org.rch.register.sync`
+- **GitHub Actions Secrets** (*Settings → Secrets and variables → Actions*):
+  - Signing: `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
+  - Sync backend: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
+
+</details>
 
 ---
 
