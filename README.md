@@ -219,7 +219,7 @@ Add these four secrets under **GitHub Repo → Settings → Secrets and variable
 
 <div align="center">
 
-💖 **Dedicated to ANM Subarna** in gratitude for her immense dedication to maternal and newborn care.
+💖 **Dedicated to all ANMs, ASHAs, CHOs, and frontline nurses** in gratitude for their tireless care of mothers and newborns.
 
 ✨ Inspired by **Janani** · Built with help from **Gemini AI**  
 👨‍💻 Coded by **[socialdoctor555](https://github.com/socialdoctor555-droid)** in association with **stoned420** on GitHub
