@@ -30,7 +30,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = releaseTagName ?: "3.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}-sync"
+        versionName = releaseTagName ?: "4.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
         buildConfigField("boolean", "SYNC_ENABLED", "true")
