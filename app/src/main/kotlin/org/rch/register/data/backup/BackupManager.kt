@@ -238,6 +238,9 @@ class BackupManager(
                             if ("syncState" in validCols) {
                                 values.put("syncState", "PENDING_PUSH")
                             }
+                            if ("reportPhotoPaths" in validCols && !values.containsKey("reportPhotoPaths")) {
+                                values.put("reportPhotoPaths", "")
+                            }
                             db.insert(table, SQLiteDatabase.CONFLICT_ABORT, values)
                         }
                         reader.endArray()

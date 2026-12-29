@@ -23,7 +23,7 @@ class Converters {
         HbncVisitEntity::class,
         SyncCursorEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -113,6 +113,14 @@ abstract class AppDatabase : RoomDatabase() {
                         PRIMARY KEY(`tableName`)
                     )""".trimIndent(),
                 )
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `anc_visits` ADD COLUMN `reportPhotoPaths` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `pnc_visits` ADD COLUMN `reportPhotoPaths` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `hbnc_visits` ADD COLUMN `reportPhotoPaths` TEXT NOT NULL DEFAULT ''")
             }
         }
     }

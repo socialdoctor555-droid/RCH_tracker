@@ -271,7 +271,11 @@ class RegisterRepository(
         onLocalChange()
     }
 
-    suspend fun saveVisit(woman: PregnantWomanEntity, visit: AncVisitEntity) {
+    suspend fun saveVisit(
+        woman: PregnantWomanEntity,
+        visit: AncVisitEntity,
+        replacedPhotos: List<String> = emptyList(),
+    ) {
         db.withTransaction {
             val lmp = rules.effectiveLmp(woman.lmpDate, woman.eddOverrideDate)
             val weeks = rules.gestationalWeeks(lmp, visit.visitDate)
@@ -287,6 +291,10 @@ class RegisterRepository(
                 syncState = SyncState.PENDING_PUSH,
             )
             if (row.id == 0L) dao.insert(row.copy(visitNumber = dao.nextVisitNumber(woman.id))) else dao.update(row)
+        }
+        val kept = (listOfNotNull(visit.usgEncryptedPhotoPath) + visit.reportPhotoList()).toSet()
+        replacedPhotos.distinct().filter { it !in kept }.forEach { oldName ->
+            withContext(Dispatchers.IO) { runCatching { photos.delete(oldName) } }
         }
         onLocalChange()
     }
@@ -305,7 +313,7 @@ class RegisterRepository(
         onLocalChange()
     }
 
-    suspend fun updatePnc(visit: PncVisitEntity) {
+    suspend fun updatePnc(visit: PncVisitEntity, replacedPhotos: List<String> = emptyList()) {
         followUps.updatePnc(
             visit.copy(
                 updatedAt = System.currentTimeMillis(),
@@ -313,10 +321,14 @@ class RegisterRepository(
                 syncState = SyncState.PENDING_PUSH,
             ),
         )
+        val kept = visit.reportPhotoList().toSet()
+        replacedPhotos.distinct().filter { it !in kept }.forEach { oldName ->
+            withContext(Dispatchers.IO) { runCatching { photos.delete(oldName) } }
+        }
         onLocalChange()
     }
 
-    suspend fun updateHbnc(visit: HbncVisitEntity) {
+    suspend fun updateHbnc(visit: HbncVisitEntity, replacedPhotos: List<String> = emptyList()) {
         followUps.updateHbnc(
             visit.copy(
                 updatedAt = System.currentTimeMillis(),
@@ -324,13 +336,23 @@ class RegisterRepository(
                 syncState = SyncState.PENDING_PUSH,
             ),
         )
+        val kept = visit.reportPhotoList().toSet()
+        replacedPhotos.distinct().filter { it !in kept }.forEach { oldName ->
+            withContext(Dispatchers.IO) { runCatching { photos.delete(oldName) } }
+        }
         onLocalChange()
     }
 
     /** [temp] is a camera capture in cacheDir; PhotoStore deletes it. */
     suspend fun importPhoto(temp: File): String = withContext(Dispatchers.IO) { photos.import(temp) }
     suspend fun importPhoto(uri: android.net.Uri): String = withContext(Dispatchers.IO) { photos.import(uri) }
+    suspend fun importPhotos(uris: List<android.net.Uri>): List<String> = withContext(Dispatchers.IO) {
+        uris.mapNotNull { uri -> runCatching { photos.import(uri) }.getOrNull() }
+    }
     suspend fun deletePhotoFile(name: String) = withContext(Dispatchers.IO) { runCatching { photos.delete(name) } }
+    suspend fun deletePhotoFiles(names: List<String>) = withContext(Dispatchers.IO) {
+        names.distinct().forEach { runCatching { photos.delete(it) } }
+    }
 
     suspend fun attachPhoto(woman: PregnantWomanEntity, slot: PhotoSlot, temp: File) =
         setPhoto(woman, slot, importPhoto(temp))

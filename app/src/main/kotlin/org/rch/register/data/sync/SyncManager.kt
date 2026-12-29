@@ -344,6 +344,14 @@ class SyncManager(
             val syncDao = db.syncDao()
             val owner = syncDao.findWomanByPhotoName(photoName)
                 ?: syncDao.findAncByPhotoName(photoName)?.let { syncDao.findWomanById(it.pwId) }
+                ?: syncDao.findPncByPhotoName(photoName)?.let { syncDao.findWomanById(it.pwId) }
+                ?: syncDao.findHbncByPhotoName(photoName)?.let { hbnc ->
+                    syncDao.findNewbornById(hbnc.newbornId)?.let { nb ->
+                        syncDao.findDeliveryById(nb.deliveryId)?.let { del ->
+                            syncDao.findWomanById(del.pwId)
+                        }
+                    }
+                }
                 ?: return@withContext false
             val areaUuid = syncDao.findAreaById(owner.areaId)?.recordUuid ?: return@withContext false
             val objectPath = "${profile.teamId}/$areaUuid/${owner.recordUuid}/$photoName"
@@ -391,10 +399,19 @@ class SyncManager(
             val syncDao = dbProvider().syncDao()
             val woman = syncDao.findWomanById(pwId) ?: return@runCatching 0
             val areaUuid = syncDao.findAreaById(woman.areaId)?.recordUuid ?: return@runCatching 0
-            val photoNames = listOfNotNull(
-                woman.aadhaarFrontPhotoPath,
-                woman.aadhaarBackPhotoPath,
-                woman.profilePhotoPath,
+            val ancPhotos = syncDao.ancByPwIds(listOf(pwId)).flatMap {
+                listOfNotNull(it.usgEncryptedPhotoPath) + it.reportPhotoList()
+            }
+            val pncPhotos = syncDao.pncByPwIds(listOf(pwId)).flatMap { it.reportPhotoList() }
+            val deliveryIds = syncDao.deliveriesByPwIds(listOf(pwId)).map { it.id }
+            val newbornIds = if (deliveryIds.isEmpty()) emptyList() else syncDao.newbornsByDeliveryIds(deliveryIds).map { it.id }
+            val hbncPhotos = if (newbornIds.isEmpty()) emptyList() else syncDao.hbncByNewbornIds(newbornIds).flatMap { it.reportPhotoList() }
+            val photoNames = (
+                listOfNotNull(
+                    woman.aadhaarFrontPhotoPath,
+                    woman.aadhaarBackPhotoPath,
+                    woman.profilePhotoPath,
+                ) + ancPhotos + pncPhotos + hbncPhotos
             ).distinct()
             var removed = 0
             for (name in photoNames) {
@@ -741,9 +758,12 @@ class SyncManager(
                 val w = dao.findWomanById(v.pwId) ?: continue
                 val area = dao.findAreaById(w.areaId) ?: continue
                 if (!canPushArea(area.recordUuid)) continue
-                if (teamKey != null && v.usgEncryptedPhotoPath != null) {
-                    if (uploadPhotoIfNeeded(token, profile.teamId, area.recordUuid, w.recordUuid, v.usgEncryptedPhotoPath, teamKey)) {
-                        photosUploaded++
+                if (teamKey != null) {
+                    val visitPhotos = (listOfNotNull(v.usgEncryptedPhotoPath) + v.reportPhotoList()).distinct()
+                    for (photoName in visitPhotos) {
+                        if (uploadPhotoIfNeeded(token, profile.teamId, area.recordUuid, w.recordUuid, photoName, teamKey)) {
+                            photosUploaded++
+                        }
                     }
                 }
                 arr.put(SyncPayloadMapper.ancToRemote(v, area.recordUuid, w.recordUuid, profile.teamId, profile.userId))
@@ -807,6 +827,13 @@ class SyncManager(
                 val w = dao.findWomanById(v.pwId) ?: continue
                 val area = dao.findAreaById(w.areaId) ?: continue
                 if (!canPushArea(area.recordUuid)) continue
+                if (teamKey != null) {
+                    for (photoName in v.reportPhotoList()) {
+                        if (uploadPhotoIfNeeded(token, profile.teamId, area.recordUuid, w.recordUuid, photoName, teamKey)) {
+                            photosUploaded++
+                        }
+                    }
+                }
                 arr.put(SyncPayloadMapper.pncToRemote(v, area.recordUuid, w.recordUuid, profile.teamId, profile.userId))
                 sent.add(v)
             }
@@ -829,6 +856,13 @@ class SyncManager(
                 val w = dao.findWomanById(d.pwId) ?: continue
                 val area = dao.findAreaById(w.areaId) ?: continue
                 if (!canPushArea(area.recordUuid)) continue
+                if (teamKey != null) {
+                    for (photoName in v.reportPhotoList()) {
+                        if (uploadPhotoIfNeeded(token, profile.teamId, area.recordUuid, w.recordUuid, photoName, teamKey)) {
+                            photosUploaded++
+                        }
+                    }
+                }
                 arr.put(SyncPayloadMapper.hbncToRemote(v, n.recordUuid, area.recordUuid, w.recordUuid, profile.teamId, profile.userId))
                 sent.add(v)
             }

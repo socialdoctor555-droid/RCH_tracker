@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="photo_front">Aadhaar card front</string>
-    <string name="photo_back">Aadhaar card back (optional)</string>
+    <string name="photo_front">Aadhaar card</string>
     <string name="photo_profile">Patient photo</string>
     <string name="photo_profile_saved">Profile photo saved</string>
     <string name="photo_profile_aadhaar_default">Using Aadhaar card photo</string>
@@ -19,6 +18,18 @@
     <string name="photo_zoom_out">Zoom out</string>
     <string name="photo_zoom_reset">Reset zoom</string>
     <string name="photo_zoom_hint">Pinch, double-tap, or use − / + to zoom</string>
+    <string name="photo_page_indicator">Page %1$d of %2$d</string>
+    <string name="photo_page_short">P%1$d</string>
+    <string name="photo_page_prev">Prev</string>
+    <string name="photo_page_next">Next</string>
+    <string name="sec_visit_reports">Lab reports &amp; documents</string>
+    <string name="visit_reports_title">Lab reports &amp; documents</string>
+    <string name="visit_reports_none">No pages</string>
+    <string name="visit_reports_count_one">1 page</string>
+    <string name="visit_reports_count_many">%1$d pages</string>
+    <string name="visit_reports_hint">Capture blood reports, lab slips, prescriptions, or multi-page documents (3–4+ pages). Stored encrypted.</string>
+    <string name="visit_reports_badge_one">1 doc</string>
+    <string name="visit_reports_badge_many">%1$d docs</string>
     <string name="status_confirm">Change status to %1$s?</string>
     <string name="confirm">Confirm</string>
 </resources>

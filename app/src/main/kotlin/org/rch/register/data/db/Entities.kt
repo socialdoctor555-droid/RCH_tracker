@@ -95,6 +95,7 @@ data class AncVisitEntity(
     val counselledBirthPreparedness: Boolean = false,
     val usgDone: Boolean = false, val usgDate: LocalDate? = null, val usgType: UsgType? = null,
     val usgSummary: String = "", val usgEncryptedPhotoPath: String? = null,
+    @ColumnInfo(defaultValue = "") val reportPhotoPaths: String = "",
     val dangerSignsNotes: String = "", val referredToFacility: String? = null,
     val nextVisitDueDate: LocalDate? = null, val remarks: String = "",
     val recordUuid: String = UUID.randomUUID().toString(),
@@ -164,6 +165,7 @@ data class PncVisitEntity(
     val temperatureC: Double? = null, val lochiaNormal: Boolean? = null, val breastfeedingOk: Boolean? = null,
     val csectionWoundOk: Boolean? = null, val ifaCalciumContinued: Boolean? = null,
     val familyPlanningCounselled: Boolean = false, val dangerSigns: String = "", val referralNotes: String = "",
+    @ColumnInfo(defaultValue = "") val reportPhotoPaths: String = "",
     val recordUuid: String = UUID.randomUUID().toString(),
     val updatedAt: Long = 0L,
     val updatedByName: String = "",
@@ -190,6 +192,7 @@ data class HbncVisitEntity(
     val lethargy: Boolean = false, val poorSucking: Boolean = false, val fastBreathing: Boolean = false,
     val jaundice: Boolean = false, val feverOrHypothermia: Boolean = false,
     val skinPustulesOrSepsis: Boolean = false, val referralNotes: String = "",
+    @ColumnInfo(defaultValue = "") val reportPhotoPaths: String = "",
     val recordUuid: String = UUID.randomUUID().toString(),
     val updatedAt: Long = 0L,
     val updatedByName: String = "",
@@ -204,3 +207,37 @@ data class SyncCursorEntity(
     val lastServerUpdatedAt: String,
     val lastSyncedAt: Long,
 )
+
+/** Pure-Kotlin encoder/parser for multi-page encrypted visit lab report & document filenames. */
+object VisitPhotoPaths {
+    private val VALID_NAME = Regex("""[A-Za-z0-9-]+\.enc""")
+
+    fun parse(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val out = ArrayList<String>()
+        val seen = HashSet<String>()
+        for (part in raw.split(',')) {
+            val trimmed = part.trim()
+            if (trimmed.isNotEmpty() && VALID_NAME.matches(trimmed) && seen.add(trimmed)) {
+                out.add(trimmed)
+            }
+        }
+        return out
+    }
+
+    fun encode(paths: List<String>): String {
+        if (paths.isEmpty()) return ""
+        val seen = LinkedHashSet<String>()
+        for (p in paths) {
+            val trimmed = p.trim()
+            if (trimmed.isNotEmpty() && VALID_NAME.matches(trimmed)) {
+                seen.add(trimmed)
+            }
+        }
+        return seen.joinToString(",")
+    }
+}
+
+fun AncVisitEntity.reportPhotoList(): List<String> = VisitPhotoPaths.parse(reportPhotoPaths)
+fun PncVisitEntity.reportPhotoList(): List<String> = VisitPhotoPaths.parse(reportPhotoPaths)
+fun HbncVisitEntity.reportPhotoList(): List<String> = VisitPhotoPaths.parse(reportPhotoPaths)

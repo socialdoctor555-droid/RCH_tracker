@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.camera.core.ImageCapture
@@ -18,7 +19,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -277,46 +280,41 @@ fun DraftPhotosSection(
                 CupertinoSwitch(consentRecorded, onConsentChange, enabled = !busy)
             }
         }
-        for (slot in listOf(PhotoSlot.AADHAAR_FRONT, PhotoSlot.AADHAAR_BACK)) {
-            val isFront = slot == PhotoSlot.AADHAAR_FRONT
-            val name = if (isFront) aadhaarFrontPath else aadhaarBackPath
-            row {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (name != null) {
-                            DocumentThumbnail(container, name) { viewingSlot = slot }
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            PinkText(
-                                stringResource(if (isFront) R.string.photo_front else R.string.photo_back),
-                                style = PinkType.headline,
-                            )
-                            Pill(
-                                stringResource(if (name != null) R.string.id_photo_attached else R.string.id_photo_none),
-                                if (name != null) colors.noRisk else Tone(colors.textSecondary, colors.muted),
-                            )
-                        }
+        val slot = PhotoSlot.AADHAAR_FRONT
+        val name = aadhaarFrontPath
+        row {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (name != null) {
+                        DocumentThumbnail(container, name) { viewingSlot = slot }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (name == null) {
-                            CupertinoButton(
-                                stringResource(R.string.photo_camera), { launchCamera(slot) },
-                                Modifier.weight(1f), ButtonKind.SOFT, enabled = !busy, icon = R.drawable.ic_camera,
-                            )
-                            CupertinoButton(
-                                stringResource(R.string.photo_pick), { launchPick(slot) },
-                                Modifier.weight(1f), ButtonKind.SOFT, enabled = !busy,
-                            )
-                        } else {
-                            CupertinoButton(
-                                stringResource(R.string.photo_view), { viewingSlot = slot },
-                                Modifier.fillMaxWidth(), ButtonKind.SOFT, enabled = !busy,
-                            )
-                        }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PinkText(stringResource(R.string.photo_front), style = PinkType.headline)
+                        Pill(
+                            stringResource(if (name != null) R.string.id_photo_attached else R.string.id_photo_none),
+                            if (name != null) colors.noRisk else Tone(colors.textSecondary, colors.muted),
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (name == null) {
+                        CupertinoButton(
+                            stringResource(R.string.photo_camera), { launchCamera(slot) },
+                            Modifier.weight(1f), ButtonKind.SOFT, enabled = !busy, icon = R.drawable.ic_camera,
+                        )
+                        CupertinoButton(
+                            stringResource(R.string.photo_pick), { launchPick(slot) },
+                            Modifier.weight(1f), ButtonKind.SOFT, enabled = !busy,
+                        )
+                    } else {
+                        CupertinoButton(
+                            stringResource(R.string.photo_view), { viewingSlot = slot },
+                            Modifier.fillMaxWidth(), ButtonKind.SOFT, enabled = !busy,
+                        )
                     }
                 }
             }
@@ -562,12 +560,9 @@ fun AadhaarPhotos(
     val context = LocalContext.current
     val colors = Pink.colors
     val busy by model.busy.collectAsStateWithLifecycle()
-    var front by rememberSaveable { mutableStateOf(true) }
     var camera by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf(false) }
-
-    val activeSlot = if (front) PhotoSlot.AADHAAR_FRONT else PhotoSlot.AADHAAR_BACK
 
     // Removes captures left behind if the app was killed mid-save.
     LaunchedEffect(Unit) {
@@ -576,7 +571,7 @@ fun AadhaarPhotos(
         }
     }
     val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
-        if (uri != null) model.attachPicked(activeSlot, uri)
+        if (uri != null) model.attachPicked(PhotoSlot.AADHAAR_FRONT, uri)
     }
     val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         camera = granted
@@ -600,42 +595,40 @@ fun AadhaarPhotos(
                 CupertinoSwitch(woman.aadhaarConsentRecorded, { model.setConsent(it) }, enabled = !busy)
             }
         }
-        for (isFront in listOf(true, false)) {
-            val name = if (isFront) woman.aadhaarFrontPhotoPath else woman.aadhaarBackPhotoPath
-            row {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (name != null) {
-                            DocumentThumbnail(container, name) { front = isFront; viewing = name }
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            PinkText(stringResource(if (isFront) R.string.photo_front else R.string.photo_back), style = PinkType.headline)
-                            Pill(
-                                stringResource(if (name != null) R.string.id_photo_attached else R.string.id_photo_none),
-                                if (name != null) colors.noRisk else Tone(colors.textSecondary, colors.muted),
-                            )
-                        }
+        val name = woman.aadhaarFrontPhotoPath
+        row {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (name != null) {
+                        DocumentThumbnail(container, name) { viewing = name }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (name == null) {
-                            CupertinoButton(
-                                stringResource(R.string.photo_camera), { front = isFront; capture() },
-                                Modifier.weight(1f), ButtonKind.SOFT, enabled = !busy, icon = R.drawable.ic_camera,
-                            )
-                            CupertinoButton(
-                                stringResource(R.string.photo_pick), { front = isFront; choose() },
-                                Modifier.weight(1f), ButtonKind.SOFT, enabled = !busy,
-                            )
-                        } else {
-                            CupertinoButton(
-                                stringResource(R.string.photo_view), { front = isFront; viewing = name },
-                                Modifier.fillMaxWidth(), ButtonKind.SOFT, enabled = !busy,
-                            )
-                        }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PinkText(stringResource(R.string.photo_front), style = PinkType.headline)
+                        Pill(
+                            stringResource(if (name != null) R.string.id_photo_attached else R.string.id_photo_none),
+                            if (name != null) colors.noRisk else Tone(colors.textSecondary, colors.muted),
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (name == null) {
+                        CupertinoButton(
+                            stringResource(R.string.photo_camera), ::capture,
+                            Modifier.weight(1f), ButtonKind.SOFT, enabled = !busy, icon = R.drawable.ic_camera,
+                        )
+                        CupertinoButton(
+                            stringResource(R.string.photo_pick), ::choose,
+                            Modifier.weight(1f), ButtonKind.SOFT, enabled = !busy,
+                        )
+                    } else {
+                        CupertinoButton(
+                            stringResource(R.string.photo_view), { viewing = name },
+                            Modifier.fillMaxWidth(), ButtonKind.SOFT, enabled = !busy,
+                        )
                     }
                 }
             }
@@ -652,14 +645,238 @@ fun AadhaarPhotos(
             onClose = { viewing = null },
             onCamera = { viewing = null; capture() },
             onPick = { viewing = null; choose() },
-            onDelete = { viewing = null; model.deletePhoto(activeSlot) },
+            onDelete = { viewing = null; model.deletePhoto(PhotoSlot.AADHAAR_FRONT) },
         )
     }
     if (camera) CameraCapture(
         container = container,
         onClose = { camera = false },
-        onPhoto = { camera = false; model.attachCapture(activeSlot, it) },
+        onPhoto = { camera = false; model.attachCapture(PhotoSlot.AADHAAR_FRONT, it) },
         onError = { camera = false; problem = true },
+    )
+}
+
+/** Portrait page card thumbnail with page badge (P1, P2, P3...) for multi-page visit reports. */
+@Composable
+private fun ReportPageThumbnail(
+    container: AppContainer,
+    photoPath: String,
+    pageNumber: Int,
+    onClick: () -> Unit,
+) {
+    val colors = Pink.colors
+    val bitmap by produceState(
+        initialValue = container.repository.cachedThumbnail(photoPath),
+        key1 = photoPath,
+    ) {
+        value = runCatching { container.repository.loadThumbnail(photoPath) }.getOrNull()
+    }
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.size(width = 82.dp, height = 106.dp)
+            .pressScaleClickable(shape = shape, onClick = onClick)
+            .clip(shape)
+            .background(colors.field)
+            .border(0.75.dp, colors.hairline, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        imageBitmap?.let {
+            Image(
+                bitmap = it,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } ?: CupertinoSpinner(size = 18.dp)
+
+        Box(
+            Modifier.align(Alignment.BottomStart)
+                .padding(5.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.68f))
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        ) {
+            PinkText(
+                stringResource(R.string.photo_page_short, pageNumber),
+                style = PinkType.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+            )
+        }
+    }
+}
+
+/**
+ * Multi-page lab reports & documents attachment card placed directly below visit & vitals
+ * inside ANC, PNC, and HBNC visit forms. Supports adding 3-4+ pages via Camera or multi-pick Gallery.
+ */
+@Composable
+fun VisitReportPhotosSection(
+    container: AppContainer,
+    photoPaths: List<String>,
+    busy: Boolean,
+    onCapture: (File) -> Unit,
+    onPickMultiple: (List<Uri>) -> Unit,
+    onReplaceCapture: (Int, File) -> Unit,
+    onReplacePick: (Int, Uri) -> Unit,
+    onDelete: (Int) -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = Pink.colors
+    var camera by remember { mutableStateOf(false) }
+    var replaceIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var viewingIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var problem by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            context.cacheDir.listFiles()?.filter { it.name.startsWith("capture_") }?.forEach { it.delete() }
+        }
+    }
+
+    val pickMultiple = rememberLauncherForActivityResult(PickMultipleVisualMedia(20)) { uris ->
+        if (uris.isNotEmpty()) onPickMultiple(uris)
+    }
+    val pickReplace = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        val idx = replaceIndex
+        replaceIndex = null
+        if (uri != null && idx != null && idx in photoPaths.indices) {
+            onReplacePick(idx, uri)
+        }
+    }
+    val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        camera = granted
+        problem = !granted
+    }
+
+    fun launchCamera(targetReplaceIdx: Int? = null) {
+        replaceIndex = targetReplaceIdx
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            camera = true
+        } else permission.launch(Manifest.permission.CAMERA)
+    }
+
+    fun launchPickAdd() {
+        replaceIndex = null
+        pickMultiple.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+    }
+
+    fun launchPickReplace(idx: Int) {
+        replaceIndex = idx
+        pickReplace.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+    }
+
+    val countBadgeText = when (photoPaths.size) {
+        0 -> stringResource(R.string.visit_reports_none)
+        1 -> stringResource(R.string.visit_reports_count_one)
+        else -> stringResource(R.string.visit_reports_count_many, photoPaths.size)
+    }
+
+    InsetGroupedSection(header = stringResource(R.string.sec_visit_reports)) {
+        row {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PinkText(
+                        stringResource(R.string.visit_reports_title),
+                        Modifier.weight(1f),
+                        style = PinkType.headline,
+                    )
+                    Pill(
+                        countBadgeText,
+                        if (photoPaths.isNotEmpty()) colors.noRisk else Tone(colors.textSecondary, colors.muted),
+                    )
+                }
+                PinkText(
+                    stringResource(R.string.visit_reports_hint),
+                    style = PinkType.caption,
+                    color = colors.textSecondary,
+                )
+
+                if (photoPaths.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        photoPaths.forEachIndexed { index, path ->
+                            ReportPageThumbnail(
+                                container = container,
+                                photoPath = path,
+                                pageNumber = index + 1,
+                                onClick = { viewingIndex = index },
+                            )
+                        }
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CupertinoButton(
+                        stringResource(R.string.photo_camera),
+                        { launchCamera(null) },
+                        Modifier.weight(1f),
+                        ButtonKind.SOFT,
+                        enabled = !busy,
+                        icon = R.drawable.ic_camera,
+                    )
+                    CupertinoButton(
+                        stringResource(R.string.photo_pick),
+                        ::launchPickAdd,
+                        Modifier.weight(1f),
+                        ButtonKind.SOFT,
+                        enabled = !busy,
+                    )
+                }
+            }
+        }
+    }
+
+    if (busy) Box(Modifier.fillMaxWidth(), Alignment.Center) { CupertinoSpinner() }
+    if (problem) PinkText(stringResource(R.string.photo_error), style = PinkType.footnote, color = colors.highRisk.ink)
+
+    viewingIndex?.let { idx ->
+        if (idx in photoPaths.indices) {
+            PhotoViewer(
+                container = container,
+                name = photoPaths[idx],
+                onClose = { viewingIndex = null },
+                onCamera = { viewingIndex = null; launchCamera(idx) },
+                onPick = { viewingIndex = null; launchPickReplace(idx) },
+                onDelete = {
+                    val newSize = photoPaths.size - 1
+                    onDelete(idx)
+                    viewingIndex = when {
+                        newSize <= 0 -> null
+                        idx >= newSize -> newSize - 1
+                        else -> idx
+                    }
+                },
+                pageNumber = idx + 1,
+                pageCount = photoPaths.size,
+                onPrevPage = if (idx > 0) ({ viewingIndex = idx - 1 }) else null,
+                onNextPage = if (idx < photoPaths.lastIndex) ({ viewingIndex = idx + 1 }) else null,
+            )
+        } else {
+            viewingIndex = null
+        }
+    }
+
+    if (camera) CameraCapture(
+        container = container,
+        onClose = { camera = false; replaceIndex = null },
+        onPhoto = { file ->
+            camera = false
+            val idx = replaceIndex
+            replaceIndex = null
+            if (idx != null && idx in photoPaths.indices) {
+                onReplaceCapture(idx, file)
+            } else {
+                onCapture(file)
+            }
+        },
+        onError = { camera = false; replaceIndex = null; problem = true },
     )
 }
 
@@ -733,6 +950,10 @@ private fun PhotoViewer(
     onCamera: () -> Unit,
     onPick: () -> Unit,
     onDelete: (() -> Unit)?,
+    pageNumber: Int? = null,
+    pageCount: Int? = null,
+    onPrevPage: (() -> Unit)? = null,
+    onNextPage: (() -> Unit)? = null,
 ) {
     val colors = Pink.colors
     val bitmap by produceState<Bitmap?>(null, name) {
@@ -742,7 +963,7 @@ private fun PhotoViewer(
     var scale by remember(name) { mutableFloatStateOf(1f) }
     var offset by remember(name) { mutableStateOf(Offset.Zero) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
-    var confirming by remember { mutableStateOf(false) }
+    var confirming by remember(name) { mutableStateOf(false) }
 
     fun applyZoom(newScale: Float) {
         val clamped = newScale.coerceIn(1f, 6f)
@@ -800,6 +1021,57 @@ private fun PhotoViewer(
                         },
                     )
                 } ?: CupertinoSpinner()
+
+                // Floating page bar for multi-page lab reports & documents
+                if (pageNumber != null && pageCount != null && pageCount > 1) {
+                    Row(
+                        Modifier.align(Alignment.TopCenter)
+                            .padding(top = 14.dp)
+                            .clip(CircleShape)
+                            .background(colors.surface.copy(alpha = 0.92f))
+                            .border(0.5.dp, colors.hairline, CircleShape)
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            Modifier.heightIn(min = 32.dp)
+                                .pressScaleClickable(enabled = onPrevPage != null, shape = CircleShape) {
+                                    onPrevPage?.invoke()
+                                }
+                                .background(if (onPrevPage != null) colors.accentSoft else colors.muted.copy(alpha = 0.5f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PinkText(
+                                stringResource(R.string.photo_page_prev),
+                                style = PinkType.caption.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (onPrevPage != null) colors.accentDeep else colors.textTertiary,
+                            )
+                        }
+                        PinkText(
+                            stringResource(R.string.photo_page_indicator, pageNumber, pageCount),
+                            Modifier.padding(horizontal = 8.dp),
+                            style = PinkType.stat.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.textPrimary,
+                        )
+                        Box(
+                            Modifier.heightIn(min = 32.dp)
+                                .pressScaleClickable(enabled = onNextPage != null, shape = CircleShape) {
+                                    onNextPage?.invoke()
+                                }
+                                .background(if (onNextPage != null) colors.accentSoft else colors.muted.copy(alpha = 0.5f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PinkText(
+                                stringResource(R.string.photo_page_next),
+                                style = PinkType.caption.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (onNextPage != null) colors.accentDeep else colors.textTertiary,
+                            )
+                        }
+                    }
+                }
 
                 // Floating zoom controls (Zoom Out / Zoom % Reset / Zoom In)
                 Row(

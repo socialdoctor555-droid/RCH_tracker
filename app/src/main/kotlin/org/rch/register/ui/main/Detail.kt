@@ -25,6 +25,7 @@ import org.rch.register.data.db.currentAgeYears
 import kotlinx.coroutines.launch
 import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.displayPhotoPath
+import org.rch.register.data.db.reportPhotoList
 import org.rch.register.data.sync.StaffRole
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.DueState
@@ -98,9 +99,9 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
             ?.let { AncForm(container, model, w, d.visits, it, failed, modifier, onBack = close, onDone = close) }
         page == "delivery" -> DeliveryForm(model, w, failed, modifier, onBack = close, onDone = close)
         page.startsWith("pnc:") -> d.pnc.firstOrNull { "pnc:${it.id}" == page }
-            ?.let { PncForm(model, it, modifier, onBack = close, onDone = close) }
+            ?.let { PncForm(container, model, it, modifier, onBack = close, onDone = close) }
         page.startsWith("hbnc:") -> d.delivery?.babies?.flatMap { it.visits }
-            ?.firstOrNull { "hbnc:${it.id}" == page }?.let { HbncForm(model, it, modifier, onBack = close, onDone = close) }
+            ?.firstOrNull { "hbnc:${it.id}" == page }?.let { HbncForm(container, model, it, modifier, onBack = close, onDone = close) }
         else -> Column(modifier.fillMaxSize()) {
             CupertinoTopBar(
                 title = w.name,
@@ -334,7 +335,12 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
 
                     AadhaarPhotos(container, model, w, showHeader = aadhaar == null)
 
-                    val hasAnyPhoto = w.profilePhotoPath != null || w.aadhaarFrontPhotoPath != null || w.aadhaarBackPhotoPath != null
+                    val hasAnyPhoto = w.profilePhotoPath != null ||
+                        w.aadhaarFrontPhotoPath != null ||
+                        w.aadhaarBackPhotoPath != null ||
+                        d.visits.any { it.usgEncryptedPhotoPath != null || it.reportPhotoList().isNotEmpty() } ||
+                        d.pnc.any { it.reportPhotoList().isNotEmpty() } ||
+                        d.delivery?.babies.orEmpty().any { b -> b.visits.any { it.reportPhotoList().isNotEmpty() } }
                     if (syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM && hasAnyPhoto) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             CupertinoButton(
@@ -420,14 +426,23 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                             contentAlignment = Alignment.Center,
                         ) { PinkText(stringResource(R.string.no_visits_yet), color = colors.textSecondary) }
                     } else {
+                        val docOne = stringResource(R.string.visit_reports_badge_one)
+                        val docManyFmt = stringResource(R.string.visit_reports_badge_many)
                         InsetGroupedSection(header = stringResource(S.sec_anc_history)) {
                             d.visits.forEach { v ->
+                                val docCount = v.reportPhotoList().size
+                                val docBadge = when (docCount) {
+                                    0 -> null
+                                    1 -> docOne
+                                    else -> String.format(docManyFmt, docCount)
+                                }
                                 val metrics = listOfNotNull(
                                     v.hbGramsPerDl?.let { "Hb $it" },
                                     v.bpSystolic?.let { "BP $it/${v.bpDiastolic ?: "—"}" },
                                     v.weightKg?.let { "$it kg" },
                                     v.tdDoseGiven.takeIf { it != TdDose.NONE }
                                         ?.let { "${pretty(it)} ${(v.tdDate ?: v.visitDate).displayDate()}" },
+                                    docBadge,
                                     v.dangerSignsNotes.takeIf { it.isNotBlank() },
                                     v.updatedByName.takeIf { it.isNotBlank() }?.let { "by $it" },
                                 ).joinToString(" · ").ifBlank { null }
@@ -460,13 +475,22 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                         }
                     }
 
+                    val postDocOne = stringResource(R.string.visit_reports_badge_one)
+                    val postDocManyFmt = stringResource(R.string.visit_reports_badge_many)
                     if (d.pnc.isNotEmpty()) {
                         InsetGroupedSection(header = stringResource(S.sec_pnc_schedule)) {
                             d.pnc.forEach { v ->
                                 val state = container.rules.followUpState(v.status, v.scheduledDate, today)
+                                val docCount = v.reportPhotoList().size
+                                val docBadge = when (docCount) {
+                                    0 -> null
+                                    1 -> postDocOne
+                                    else -> String.format(postDocManyFmt, docCount)
+                                }
                                 row {
                                     val pncSub = listOfNotNull(
                                         v.actualVisitDate?.displayDate() ?: v.scheduledDate.displayDate(),
+                                        docBadge,
                                         v.updatedByName.takeIf { it.isNotBlank() }?.let { "by $it" },
                                     ).joinToString(" · ")
                                     GroupedRow(
@@ -484,10 +508,17 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                         InsetGroupedSection(header = "${record.baby.label} · ${pretty(record.baby.outcomeType)}") {
                             record.visits.forEach { v ->
                                 val state = container.rules.followUpState(v.status, v.scheduledDate, today)
+                                val docCount = v.reportPhotoList().size
+                                val docBadge = when (docCount) {
+                                    0 -> null
+                                    1 -> postDocOne
+                                    else -> String.format(postDocManyFmt, docCount)
+                                }
                                 row {
                                     val sub = listOfNotNull(
                                         v.actualVisitDate?.displayDate() ?: v.scheduledDate.displayDate(),
                                         if (v.jointAnmCho) stringResource(S.f_joint) else null,
+                                        docBadge,
                                         v.updatedByName.takeIf { it.isNotBlank() }?.let { "by $it" },
                                     ).joinToString(" · ")
                                     GroupedRow(

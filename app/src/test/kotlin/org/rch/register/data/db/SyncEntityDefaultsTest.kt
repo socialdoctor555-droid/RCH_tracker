@@ -53,4 +53,31 @@ class SyncEntityDefaultsTest {
         assertEquals("PENDING_PUSH", SyncState.PENDING_PUSH.name)
         assertEquals("SYNCED", SyncState.SYNCED.name)
     }
+
+    @Test
+    fun visitPhotoPaths_parsesEncodesDeduplicatesAndFiltersInvalidNames() {
+        val today = LocalDate.of(2026, 12, 29)
+        val anc = AncVisitEntity(pwId = 1L, visitNumber = 1, visitDate = today, pogWeeksAtVisit = 16)
+        val pnc = PncVisitEntity(pwId = 1L, dayNumber = 3, scheduledDate = today)
+        val hbnc = HbncVisitEntity(newbornId = 1L, dayNumber = 3, scheduledDate = today, jointAnmCho = true)
+        assertEquals("", anc.reportPhotoPaths)
+        assertEquals("", pnc.reportPhotoPaths)
+        assertEquals("", hbnc.reportPhotoPaths)
+        assertTrue(anc.reportPhotoList().isEmpty())
+
+        val encoded = VisitPhotoPaths.encode(
+            listOf(
+                "a1.enc",
+                "b2.enc",
+                "a1.enc",
+                "../evil.enc",
+                "c3.enc",
+                "d4.enc",
+                "bad.jpg",
+            ),
+        )
+        assertEquals("a1.enc,b2.enc,c3.enc,d4.enc", encoded)
+        assertEquals(listOf("a1.enc", "b2.enc", "c3.enc", "d4.enc"), VisitPhotoPaths.parse(encoded))
+        assertEquals(listOf("p1.enc", "p2.enc"), VisitPhotoPaths.parse(" p1.enc , , p2.enc , p1.enc "))
+    }
 }

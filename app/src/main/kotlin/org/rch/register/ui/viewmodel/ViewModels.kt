@@ -253,11 +253,28 @@ class PwDetailViewModel(private val repository: RegisterRepository, pwId: Long) 
     fun reveal() = action { _aadhaar.value = repository.revealAadhaar(woman) }
     fun hide() { _aadhaar.value = null }
     fun changeStatus(status: PwStatus, notes: String, date: LocalDate = LocalDate.now()) = action { repository.changeStatus(woman, status, notes, date) }
-    fun saveVisit(visit: AncVisitEntity, onDone: () -> Unit) = action(onDone) { repository.saveVisit(woman, visit) }
+    fun saveVisit(visit: AncVisitEntity, replacedPhotos: List<String> = emptyList(), onDone: () -> Unit) =
+        action(onDone) { repository.saveVisit(woman, visit, replacedPhotos) }
     fun recordDelivery(outcome: DeliveryOutcomeEntity, babies: List<NewbornEntity>, onDone: () -> Unit) =
         action(onDone) { repository.recordDelivery(woman, outcome, babies) }
-    fun updatePnc(visit: PncVisitEntity) = action { repository.updatePnc(visit) }
-    fun updateHbnc(visit: HbncVisitEntity) = action { repository.updateHbnc(visit) }
+    fun updatePnc(visit: PncVisitEntity, replacedPhotos: List<String> = emptyList(), onDone: () -> Unit = {}) =
+        action(onDone) { repository.updatePnc(visit, replacedPhotos) }
+    fun updateHbnc(visit: HbncVisitEntity, replacedPhotos: List<String> = emptyList(), onDone: () -> Unit = {}) =
+        action(onDone) { repository.updateHbnc(visit, replacedPhotos) }
+    fun importVisitCapture(temp: File, onImported: (String) -> Unit) {
+        if (busy.value) temp.delete() else action { onImported(repository.importPhoto(temp)) }
+    }
+    fun importVisitPicked(uri: Uri, onImported: (String) -> Unit) =
+        action { onImported(repository.importPhoto(uri)) }
+    fun importVisitPickedMultiple(uris: List<Uri>, onImported: (List<String>) -> Unit) =
+        action {
+            val saved = repository.importPhotos(uris)
+            if (saved.isNotEmpty()) onImported(saved)
+        }
+    fun deleteUnusedPhotos(names: List<String>) {
+        if (names.isEmpty()) return
+        viewModelScope.launch { repository.deletePhotoFiles(names) }
+    }
     fun setConsent(noted: Boolean) =
         action { repository.saveWoman(woman.copy(aadhaarConsentRecorded = noted), null) }
     fun attachCapture(slot: PhotoSlot, temp: File) {

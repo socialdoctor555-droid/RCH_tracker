@@ -203,6 +203,13 @@ class WhatsAppSyncManager(
                         }
                         outAnc.forEach { v ->
                             v.usgEncryptedPhotoPath?.takeIf { photos.isValidName(it) && photos.exists(it) }?.let(::add)
+                            v.reportPhotoList().filter { photos.isValidName(it) && photos.exists(it) }.forEach(::add)
+                        }
+                        outPnc.forEach { v ->
+                            v.reportPhotoList().filter { photos.isValidName(it) && photos.exists(it) }.forEach(::add)
+                        }
+                        outHbnc.forEach { v ->
+                            v.reportPhotoList().filter { photos.isValidName(it) && photos.exists(it) }.forEach(::add)
                         }
                     }.toList()
                 } else emptyList()
@@ -582,15 +589,16 @@ class WhatsAppSyncManager(
                     val payload = row.optJSONObject("payload") ?: JSONObject()
                     val usgPhoto = if (payload.isNull("usgEncryptedPhotoPath")) null
                     else payload.optString("usgEncryptedPhotoPath").takeIf { it.isNotBlank() }
+                    val visitPhotos = listOfNotNull(usgPhoto) + VisitPhotoPaths.parse(payload.optString("reportPhotoPaths", ""))
 
                     val existing = dao.findAncByUuid(uuid)
                     if (existing != null) {
                         if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
                             dao.updateAnc(SyncPayloadMapper.ancFromRemote(row, existing.id, pw.id))
-                            usgPhoto?.let { wantedPhotos.add(it) }
+                            visitPhotos.forEach { wantedPhotos.add(it) }
                             updated++
                         } else {
-                            if (usgPhoto != null && !photos.exists(usgPhoto)) wantedPhotos.add(usgPhoto)
+                            visitPhotos.filter { !photos.exists(it) }.forEach { wantedPhotos.add(it) }
                             skipped++
                         }
                     } else {
@@ -601,7 +609,7 @@ class WhatsAppSyncManager(
                             visitNum = candidate
                         }
                         dao.insertAnc(SyncPayloadMapper.ancFromRemote(row, 0L, pw.id, visitNumberOverride = visitNum))
-                        usgPhoto?.let { wantedPhotos.add(it) }
+                        visitPhotos.forEach { wantedPhotos.add(it) }
                         added++
                     }
                 }
@@ -654,14 +662,18 @@ class WhatsAppSyncManager(
                     val payload = row.optJSONObject("payload") ?: JSONObject()
                     val dayNum = payload.optInt("dayNumber", 1)
                     val remoteTs = row.optLong("client_updated_at", 0L)
+                    val pncPhotos = VisitPhotoPaths.parse(payload.optString("reportPhotoPaths", ""))
                     val existing = dao.findPncByUuid(uuid) ?: dao.findPncByNaturalKey(pw.id, dayNum)
                     if (existing == null) {
                         dao.insertPnc(SyncPayloadMapper.pncFromRemote(row, 0L, pw.id))
+                        pncPhotos.forEach { wantedPhotos.add(it) }
                         added++
                     } else if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
                         dao.updatePnc(SyncPayloadMapper.pncFromRemote(row, existing.id, pw.id))
+                        pncPhotos.forEach { wantedPhotos.add(it) }
                         updated++
                     } else {
+                        pncPhotos.filter { !photos.exists(it) }.forEach { wantedPhotos.add(it) }
                         skipped++
                     }
                 }
@@ -674,14 +686,18 @@ class WhatsAppSyncManager(
                     val newborn = dao.findNewbornByUuid(payload.optString("newbornUuid")) ?: continue
                     val dayNum = payload.optInt("dayNumber", 1)
                     val remoteTs = row.optLong("client_updated_at", 0L)
+                    val hbncPhotos = VisitPhotoPaths.parse(payload.optString("reportPhotoPaths", ""))
                     val existing = dao.findHbncByUuid(uuid) ?: dao.findHbncByNaturalKey(newborn.id, dayNum)
                     if (existing == null) {
                         dao.insertHbnc(SyncPayloadMapper.hbncFromRemote(row, 0L, newborn.id))
+                        hbncPhotos.forEach { wantedPhotos.add(it) }
                         added++
                     } else if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
                         dao.updateHbnc(SyncPayloadMapper.hbncFromRemote(row, existing.id, newborn.id))
+                        hbncPhotos.forEach { wantedPhotos.add(it) }
                         updated++
                     } else {
+                        hbncPhotos.filter { !photos.exists(it) }.forEach { wantedPhotos.add(it) }
                         skipped++
                     }
                 }

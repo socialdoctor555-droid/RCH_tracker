@@ -260,6 +260,7 @@ object SyncPayloadMapper {
             putOptValue("usgType", v.usgType?.name)
             put("usgSummary", v.usgSummary)
             putOptValue("usgEncryptedPhotoPath", v.usgEncryptedPhotoPath)
+            put("reportPhotoPaths", v.reportPhotoPaths)
             put("dangerSignsNotes", v.dangerSignsNotes)
             putOptValue("referredToFacility", v.referredToFacility)
             putOptValue("nextVisitDueDate", v.nextVisitDueDate?.toString())
@@ -313,6 +314,7 @@ object SyncPayloadMapper {
             usgType = p.optEnumOrNull("usgType"),
             usgSummary = p.optString("usgSummary", ""),
             usgEncryptedPhotoPath = p.optStr("usgEncryptedPhotoPath"),
+            reportPhotoPaths = p.optString("reportPhotoPaths", ""),
             dangerSignsNotes = p.optString("dangerSignsNotes", ""),
             referredToFacility = p.optStr("referredToFacility"),
             nextVisitDueDate = p.optDate("nextVisitDueDate"),
@@ -435,6 +437,7 @@ object SyncPayloadMapper {
             put("familyPlanningCounselled", v.familyPlanningCounselled)
             put("dangerSigns", v.dangerSigns)
             put("referralNotes", v.referralNotes)
+            put("reportPhotoPaths", v.reportPhotoPaths)
         }
         return baseRow(v.recordUuid, teamId, userId, v.updatedAt, v.updatedByName, v.isDeleted, payload)
             .put("area_uuid", areaUuid)
@@ -461,6 +464,7 @@ object SyncPayloadMapper {
             familyPlanningCounselled = p.optBoolean("familyPlanningCounselled", false),
             dangerSigns = p.optString("dangerSigns", ""),
             referralNotes = p.optString("referralNotes", ""),
+            reportPhotoPaths = p.optString("reportPhotoPaths", ""),
             recordUuid = row.getString("uuid"),
             updatedAt = row.optLong("client_updated_at", 0L),
             updatedByName = row.optString("updated_by_name", ""),
@@ -496,6 +500,7 @@ object SyncPayloadMapper {
             put("feverOrHypothermia", v.feverOrHypothermia)
             put("skinPustulesOrSepsis", v.skinPustulesOrSepsis)
             put("referralNotes", v.referralNotes)
+            put("reportPhotoPaths", v.reportPhotoPaths)
         }
         return baseRow(v.recordUuid, teamId, userId, v.updatedAt, v.updatedByName, v.isDeleted, payload)
             .put("area_uuid", areaUuid)
@@ -523,6 +528,7 @@ object SyncPayloadMapper {
             feverOrHypothermia = p.optBoolean("feverOrHypothermia", false),
             skinPustulesOrSepsis = p.optBoolean("skinPustulesOrSepsis", false),
             referralNotes = p.optString("referralNotes", ""),
+            reportPhotoPaths = p.optString("reportPhotoPaths", ""),
             recordUuid = row.getString("uuid"),
             updatedAt = row.optLong("client_updated_at", 0L),
             updatedByName = row.optString("updated_by_name", ""),

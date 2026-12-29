@@ -1,5 +1,6 @@
 package org.rch.register.ui.main
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -542,6 +543,53 @@ fun AncForm(
     val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val busy by model.busy.collectAsStateWithLifecycle()
+    val originalReportPhotos = remember(old?.id) { old?.reportPhotoList().orEmpty().toSet() }
+    var reportPhotosEncoded by rememberSaveable(old?.id) { mutableStateOf(old?.reportPhotoPaths.orEmpty()) }
+    var removedOriginalEncoded by rememberSaveable(old?.id) { mutableStateOf("") }
+    val reportPhotos = remember(reportPhotosEncoded) { VisitPhotoPaths.parse(reportPhotosEncoded) }
+    val removedOriginalPhotos = remember(removedOriginalEncoded) { VisitPhotoPaths.parse(removedOriginalEncoded) }
+
+    fun addReportPhotos(newNames: List<String>) {
+        reportPhotosEncoded = VisitPhotoPaths.encode(reportPhotos + newNames)
+    }
+
+    fun removeReportPhotoAt(index: Int) {
+        if (index !in reportPhotos.indices) return
+        val mutable = reportPhotos.toMutableList()
+        val removed = mutable.removeAt(index)
+        reportPhotosEncoded = VisitPhotoPaths.encode(mutable)
+        if (removed in originalReportPhotos) {
+            removedOriginalEncoded = VisitPhotoPaths.encode(removedOriginalPhotos + removed)
+        } else {
+            model.deleteUnusedPhotos(listOf(removed))
+        }
+    }
+
+    fun replaceReportPhotoAt(index: Int, newName: String) {
+        if (index !in reportPhotos.indices) {
+            addReportPhotos(listOf(newName))
+            return
+        }
+        val mutable = reportPhotos.toMutableList()
+        val prev = mutable[index]
+        mutable[index] = newName
+        reportPhotosEncoded = VisitPhotoPaths.encode(mutable)
+        if (prev != newName) {
+            if (prev in originalReportPhotos) {
+                removedOriginalEncoded = VisitPhotoPaths.encode(removedOriginalPhotos + prev)
+            } else {
+                model.deleteUnusedPhotos(listOf(prev))
+            }
+        }
+    }
+
+    fun handleBack() {
+        model.deleteUnusedPhotos(reportPhotos.filter { it !in originalReportPhotos })
+        onBack()
+    }
+    BackHandler(onBack = ::handleBack)
+
     val f = rememberForm {
         if (old == null) {
             mapOf("visitDate" to today.show())
@@ -596,7 +644,9 @@ fun AncForm(
         val row = AncVisitEntity(
             id = old?.id ?: 0, pwId = 0, visitNumber = old?.visitNumber ?: 0,
             recordUuid = old?.recordUuid ?: UUID.randomUUID().toString(),
-            usgEncryptedPhotoPath = old?.usgEncryptedPhotoPath, visitDate = date ?: now, pogWeeksAtVisit = 0,
+            usgEncryptedPhotoPath = old?.usgEncryptedPhotoPath,
+            reportPhotoPaths = VisitPhotoPaths.encode(reportPhotos),
+            visitDate = date ?: now, pogWeeksAtVisit = 0,
             weightKg = f.num("weightKg"), bpSystolic = f.int("bpSystolic"), bpDiastolic = f.int("bpDiastolic"),
             pulseBpm = f.int("pulseBpm"), hbGramsPerDl = f.num("hbGramsPerDl"),
             bloodSugarTestType = f.pick("bloodSugarTestType", SugarTest.NONE),
@@ -633,14 +683,14 @@ fun AncForm(
         f.badKeys.forEach { key ->
             f.markError(key, if (key in AncDateKeys) errBadDate else errBadNum)
         }
-        if (f.errors.isEmpty()) model.saveVisit(row, onDone)
+        if (f.errors.isEmpty()) model.saveVisit(row, removedOriginalPhotos, onDone)
         else scope.launch { scrollState.animateScrollTo(0) }
     }
 
     Column(modifier.fillMaxSize()) {
         FormTopBar(
             title = stringResource(if (old == null) S.f_add_anc else S.f_edit_anc),
-            onBack = onBack,
+            onBack = ::handleBack,
             onSave = ::submit,
         )
         FormColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding(), scrollState) {
@@ -660,6 +710,17 @@ fun AncForm(
             row { f.Choice("urineAlbumin", S.f_urineAlbumin, UrineLevelOptions) }
             row { f.Choice("urineSugar", S.f_urineSugar, UrineLevelOptions) }
         }
+
+        VisitReportPhotosSection(
+            container = container,
+            photoPaths = reportPhotos,
+            busy = busy,
+            onCapture = { file -> model.importVisitCapture(file) { name -> addReportPhotos(listOf(name)) } },
+            onPickMultiple = { uris -> model.importVisitPickedMultiple(uris) { names -> addReportPhotos(names) } },
+            onReplaceCapture = { idx, file -> model.importVisitCapture(file) { name -> replaceReportPhotoAt(idx, name) } },
+            onReplacePick = { idx, uri -> model.importVisitPicked(uri) { name -> replaceReportPhotoAt(idx, name) } },
+            onDelete = ::removeReportPhotoAt,
+        )
 
         InsetGroupedSection(header = stringResource(S.sec_exam)) {
             row { f.Check("pallorPresent", S.f_pallorPresent) }
@@ -795,10 +856,64 @@ fun DeliveryForm(
 }
 
 @Composable
-fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit) {
+fun PncForm(
+    container: AppContainer,
+    model: PwDetailViewModel,
+    old: PncVisitEntity,
+    modifier: Modifier,
+    onBack: () -> Unit,
+    onDone: () -> Unit,
+) {
     val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val busy by model.busy.collectAsStateWithLifecycle()
+    val originalReportPhotos = remember(old.id) { old.reportPhotoList().toSet() }
+    var reportPhotosEncoded by rememberSaveable(old.id) { mutableStateOf(old.reportPhotoPaths) }
+    var removedOriginalEncoded by rememberSaveable(old.id) { mutableStateOf("") }
+    val reportPhotos = remember(reportPhotosEncoded) { VisitPhotoPaths.parse(reportPhotosEncoded) }
+    val removedOriginalPhotos = remember(removedOriginalEncoded) { VisitPhotoPaths.parse(removedOriginalEncoded) }
+
+    fun addReportPhotos(newNames: List<String>) {
+        reportPhotosEncoded = VisitPhotoPaths.encode(reportPhotos + newNames)
+    }
+
+    fun removeReportPhotoAt(index: Int) {
+        if (index !in reportPhotos.indices) return
+        val mutable = reportPhotos.toMutableList()
+        val removed = mutable.removeAt(index)
+        reportPhotosEncoded = VisitPhotoPaths.encode(mutable)
+        if (removed in originalReportPhotos) {
+            removedOriginalEncoded = VisitPhotoPaths.encode(removedOriginalPhotos + removed)
+        } else {
+            model.deleteUnusedPhotos(listOf(removed))
+        }
+    }
+
+    fun replaceReportPhotoAt(index: Int, newName: String) {
+        if (index !in reportPhotos.indices) {
+            addReportPhotos(listOf(newName))
+            return
+        }
+        val mutable = reportPhotos.toMutableList()
+        val prev = mutable[index]
+        mutable[index] = newName
+        reportPhotosEncoded = VisitPhotoPaths.encode(mutable)
+        if (prev != newName) {
+            if (prev in originalReportPhotos) {
+                removedOriginalEncoded = VisitPhotoPaths.encode(removedOriginalPhotos + prev)
+            } else {
+                model.deleteUnusedPhotos(listOf(prev))
+            }
+        }
+    }
+
+    fun handleBack() {
+        model.deleteUnusedPhotos(reportPhotos.filter { it !in originalReportPhotos })
+        onBack()
+    }
+    BackHandler(onBack = ::handleBack)
+
     val f = rememberForm { mapOf("actualVisitDate" to today.show()) + fieldsOf(old) }
     val errorFields by remember(f) { derivedStateOf { f.errorFieldNames() } }
 
@@ -819,6 +934,7 @@ fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, o
             ifaCalciumContinued = f.maybe("ifaCalciumContinued"),
             familyPlanningCounselled = f.flag("familyPlanningCounselled"),
             dangerSigns = f.text("dangerSigns"), referralNotes = f.text("referralNotes"),
+            reportPhotoPaths = VisitPhotoPaths.encode(reportPhotos),
         )
         if (status == FollowUpStatus.DONE) {
             if (visitDate == null) f.markError("actualVisitDate", errRequired)
@@ -827,14 +943,14 @@ fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, o
         f.badKeys.forEach { key ->
             f.markError(key, if (key == "actualVisitDate") errBadDate else errBadNum)
         }
-        if (f.errors.isEmpty()) { model.updatePnc(row); onDone() }
+        if (f.errors.isEmpty()) model.updatePnc(row, removedOriginalPhotos, onDone)
         else scope.launch { scrollState.animateScrollTo(0) }
     }
 
     Column(modifier.fillMaxSize()) {
         FormTopBar(
             title = stringResource(S.f_pnc_visit_title, old.dayNumber),
-            onBack = onBack,
+            onBack = ::handleBack,
             saveLabel = S.action_save,
             onSave = { save(FollowUpStatus.DONE) },
         )
@@ -855,16 +971,82 @@ fun PncForm(model: PwDetailViewModel, old: PncVisitEntity, modifier: Modifier, o
             row { f.Input("dangerSigns", S.f_dangerSignsNotes) }
             row { f.Input("referralNotes", S.f_referralNotes) }
         }
+
+        VisitReportPhotosSection(
+            container = container,
+            photoPaths = reportPhotos,
+            busy = busy,
+            onCapture = { file -> model.importVisitCapture(file) { name -> addReportPhotos(listOf(name)) } },
+            onPickMultiple = { uris -> model.importVisitPickedMultiple(uris) { names -> addReportPhotos(names) } },
+            onReplaceCapture = { idx, file -> model.importVisitCapture(file) { name -> replaceReportPhotoAt(idx, name) } },
+            onReplacePick = { idx, uri -> model.importVisitPicked(uri) { name -> replaceReportPhotoAt(idx, name) } },
+            onDelete = ::removeReportPhotoAt,
+        )
+
         CupertinoButton(stringResource(S.f_mark_skip), { save(FollowUpStatus.SKIPPED) }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
         }
     }
 }
 
 @Composable
-fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit) {
+fun HbncForm(
+    container: AppContainer,
+    model: PwDetailViewModel,
+    old: HbncVisitEntity,
+    modifier: Modifier,
+    onBack: () -> Unit,
+    onDone: () -> Unit,
+) {
     val today = remember { LocalDate.now() }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val busy by model.busy.collectAsStateWithLifecycle()
+    val originalReportPhotos = remember(old.id) { old.reportPhotoList().toSet() }
+    var reportPhotosEncoded by rememberSaveable(old.id) { mutableStateOf(old.reportPhotoPaths) }
+    var removedOriginalEncoded by rememberSaveable(old.id) { mutableStateOf("") }
+    val reportPhotos = remember(reportPhotosEncoded) { VisitPhotoPaths.parse(reportPhotosEncoded) }
+    val removedOriginalPhotos = remember(removedOriginalEncoded) { VisitPhotoPaths.parse(removedOriginalEncoded) }
+
+    fun addReportPhotos(newNames: List<String>) {
+        reportPhotosEncoded = VisitPhotoPaths.encode(reportPhotos + newNames)
+    }
+
+    fun removeReportPhotoAt(index: Int) {
+        if (index !in reportPhotos.indices) return
+        val mutable = reportPhotos.toMutableList()
+        val removed = mutable.removeAt(index)
+        reportPhotosEncoded = VisitPhotoPaths.encode(mutable)
+        if (removed in originalReportPhotos) {
+            removedOriginalEncoded = VisitPhotoPaths.encode(removedOriginalPhotos + removed)
+        } else {
+            model.deleteUnusedPhotos(listOf(removed))
+        }
+    }
+
+    fun replaceReportPhotoAt(index: Int, newName: String) {
+        if (index !in reportPhotos.indices) {
+            addReportPhotos(listOf(newName))
+            return
+        }
+        val mutable = reportPhotos.toMutableList()
+        val prev = mutable[index]
+        mutable[index] = newName
+        reportPhotosEncoded = VisitPhotoPaths.encode(mutable)
+        if (prev != newName) {
+            if (prev in originalReportPhotos) {
+                removedOriginalEncoded = VisitPhotoPaths.encode(removedOriginalPhotos + prev)
+            } else {
+                model.deleteUnusedPhotos(listOf(prev))
+            }
+        }
+    }
+
+    fun handleBack() {
+        model.deleteUnusedPhotos(reportPhotos.filter { it !in originalReportPhotos })
+        onBack()
+    }
+    BackHandler(onBack = ::handleBack)
+
     val f = rememberForm { mapOf("actualVisitDate" to today.show()) + fieldsOf(old) }
     val errorFields by remember(f) { derivedStateOf { f.errorFieldNames() } }
 
@@ -885,6 +1067,7 @@ fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier,
             fastBreathing = f.flag("fastBreathing"), jaundice = f.flag("jaundice"),
             feverOrHypothermia = f.flag("feverOrHypothermia"),
             skinPustulesOrSepsis = f.flag("skinPustulesOrSepsis"), referralNotes = f.text("referralNotes"),
+            reportPhotoPaths = VisitPhotoPaths.encode(reportPhotos),
         )
         if (status == FollowUpStatus.DONE) {
             if (visitDate == null) f.markError("actualVisitDate", errRequired)
@@ -893,14 +1076,14 @@ fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier,
         f.badKeys.forEach { key ->
             f.markError(key, if (key == "actualVisitDate") errBadDate else errBadNum)
         }
-        if (f.errors.isEmpty()) { model.updateHbnc(row); onDone() }
+        if (f.errors.isEmpty()) model.updateHbnc(row, removedOriginalPhotos, onDone)
         else scope.launch { scrollState.animateScrollTo(0) }
     }
 
     Column(modifier.fillMaxSize()) {
         FormTopBar(
             title = stringResource(S.f_hbnc_visit_title, old.dayNumber),
-            onBack = onBack,
+            onBack = ::handleBack,
             saveLabel = S.action_save,
             onSave = { save(FollowUpStatus.DONE) },
         )
@@ -915,6 +1098,18 @@ fun HbncForm(model: PwDetailViewModel, old: HbncVisitEntity, modifier: Modifier,
             row { f.Input("feedingStatus", S.f_feedingStatus) }
             row { f.Input("referralNotes", S.f_referralNotes) }
         }
+
+        VisitReportPhotosSection(
+            container = container,
+            photoPaths = reportPhotos,
+            busy = busy,
+            onCapture = { file -> model.importVisitCapture(file) { name -> addReportPhotos(listOf(name)) } },
+            onPickMultiple = { uris -> model.importVisitPickedMultiple(uris) { names -> addReportPhotos(names) } },
+            onReplaceCapture = { idx, file -> model.importVisitCapture(file) { name -> replaceReportPhotoAt(idx, name) } },
+            onReplacePick = { idx, uri -> model.importVisitPicked(uri) { name -> replaceReportPhotoAt(idx, name) } },
+            onDelete = ::removeReportPhotoAt,
+        )
+
         InsetGroupedSection(header = stringResource(S.sec_danger_signs)) {
             row { f.Check("lethargy", S.f_lethargy) }
             row { f.Check("poorSucking", S.f_poorSucking) }

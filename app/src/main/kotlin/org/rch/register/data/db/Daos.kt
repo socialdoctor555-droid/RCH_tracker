@@ -297,8 +297,12 @@ interface SyncDao {
         LIMIT 1"""
     )
     suspend fun findWomanByPhotoName(name: String): PregnantWomanEntity?
-    @Query("SELECT * FROM anc_visits WHERE usgEncryptedPhotoPath = :name LIMIT 1")
+    @Query("SELECT * FROM anc_visits WHERE usgEncryptedPhotoPath = :name OR reportPhotoPaths LIKE '%' || :name || '%' LIMIT 1")
     suspend fun findAncByPhotoName(name: String): AncVisitEntity?
+    @Query("SELECT * FROM pnc_visits WHERE reportPhotoPaths LIKE '%' || :name || '%' LIMIT 1")
+    suspend fun findPncByPhotoName(name: String): PncVisitEntity?
+    @Query("SELECT * FROM hbnc_visits WHERE reportPhotoPaths LIKE '%' || :name || '%' LIMIT 1")
+    suspend fun findHbncByPhotoName(name: String): HbncVisitEntity?
 
     @Query("SELECT * FROM anc_visits WHERE recordUuid = :uuid") suspend fun findAncByUuid(uuid: String): AncVisitEntity?
     @Query("SELECT * FROM anc_visits WHERE pwId = :pwId AND visitNumber = :visitNumber")
