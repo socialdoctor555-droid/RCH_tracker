@@ -2,7 +2,7 @@ name: Android build
 on:
   push:
     branches: [online-sync]
-    tags: ['sync-v*']
+    tags: ['v*', 'sync-v*']
   pull_request:
   workflow_dispatch:
 
@@ -35,11 +35,11 @@ jobs:
         run: |
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-      - name: Require signing key & Supabase secrets for sync release tags
-        if: startsWith(github.ref, 'refs/tags/sync-v') && (env.KEYSTORE_PATH == '' || env.SUPABASE_URL == '' || env.SUPABASE_PUBLISHABLE_KEY == '')
+      - name: Require signing key & Supabase secrets for release tags
+        if: (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/sync-v')) && (env.KEYSTORE_PATH == '' || env.SUPABASE_URL == '' || env.SUPABASE_PUBLISHABLE_KEY == '')
         run: |
-          echo "KEYSTORE_B64, SUPABASE_URL, and SUPABASE_PUBLISHABLE_KEY secrets are required for sync-v* tag releases."
-          exit 1
+          echo "KEYSTORE_B64, SUPABASE_URL, and SUPABASE_PUBLISHABLE_KEY secrets are required for v* and sync-v* tag releases."
+       exit 1
       - name: Check Supabase build config
         run: |
           if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_PUBLISHABLE_KEY:-}" ]; then
@@ -163,8 +163,8 @@ jobs:
           name: e-maatrini-apk
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
-      - name: Attach signed Sync APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/sync-v')
+      - name: Attach signed APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/sync-v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
