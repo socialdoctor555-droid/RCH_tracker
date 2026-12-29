@@ -39,7 +39,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.rch.register.R
 import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.repository.Kpi
@@ -126,7 +128,7 @@ fun MainScreen(
                     container.autoBackup.postStatusNotification()
                 }
             }
-            container.whatsAppSync.cleanupExportCache()
+            withContext(Dispatchers.IO) { container.whatsAppSync.cleanupExportCache() }
             if (container.syncConfig.isConfigured && container.syncManager.sessionState.value.isSupabaseActive) {
                 scope.launch { container.syncManager.syncNow() }
             }
