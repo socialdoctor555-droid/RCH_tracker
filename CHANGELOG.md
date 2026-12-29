@@ -4,39 +4,51 @@ All notable changes to **e-Maatrini** (Maternal, Antenatal & Newborn Register) a
 
 ---
 
-## [4.0.0] — 2026-12-29 (Major Refined Stable Release)
+## [4.0.2] — 2026-12-29 (Official Public Stable Release)
 
-A major refined release introducing **3 mutually exclusive sync modes**, **multi-page Lab reports & documents** inside every ANC, PNC, and HBNC visit, a simplified single **Aadhaar card** capture slot, and deep performance, memory, and reliability optimizations for 4 GB+ Android devices.
+Official public release combining the **v4.0** feature set (**3 mutually exclusive sync modes**, **multi-page Lab reports & documents**, single **Aadhaar card** capture) with the **v4.0.1** SQLCipher stability fix and **v4.0.2** deep battery and radio optimizations.
+
+### ⚡ Battery, Radio & Efficiency Upgrades (v4.0.2)
+- **Zero Idle-Sync Rewrites & Cursor Churn:** Incremental pulls now use exclusive `gt.` queries (falling back to `gte.` only across full 200-row page splits), identical already-synced rows are skipped before writing (`shouldApplyRemote()`), and sync cursors update only when the server timestamp advances—preventing redundant Room invalidations and Dashboard recomputations.
+- **Debounced Background Sync & Unlock Cooldown:** Rapid form saves coalesce with a **15-second debounce** (`ExistingWorkPolicy.REPLACE`) into a single network burst. Unlock sync verifies validated internet connectivity (`ConnectivityManager`) and skips redundant pulls within a **4-minute cooldown** when zero local changes are pending.
+- **Faster Radio Active Window & Smart Retries:** `pullAll()` prefetches page 1 of all 7 tables concurrently (bounded to 3 streams matching OkHttp's pool), cutting rural cellular radio wake time from 7 sequential round-trips to ~2–3. Staff directory refreshes use a **30-minute TTL**, and `SyncWorker` stops retrying immediately on auth/revocation errors.
+- **True Zero-Network Footprint in Offline & WhatsApp Modes:** UI screens observe `SyncSessionStore` directly and collect `syncRunState` / `pendingSyncCount` only in Supabase mode—keeping `SyncManager`, `SupabaseClient`, and `OkHttpClient` completely uninitialized in Complete Offline and WhatsApp Sync modes. WorkManager now initializes on-demand (`Configuration.Provider`) instead of opening `workdb` on every cold start, and idle OkHttp TLS sockets are evicted on background/low memory (`trimMemory()`).
+- **Zero Infinite Loading Spinners:** `DocumentThumbnail`, `ReportPageThumbnail`, and `PhotoViewer` track explicit loading completion (`PhotoLoadState`) and render a static fallback icon if a photo is unavailable offline, eliminating continuous 60–120 FPS spinner drain.
+- **Lazy ID Decryption:** Patient profiles display a masked ID placeholder by default and invoke AndroidKeyStore decryption only when **Show** is tapped (clearing plaintext immediately on **Hide**).
+
+### 🐛 Stability Fixes (v4.0.1)
+- **Fixed Startup Force Close on SQLCipher:** Switched `PRAGMA temp_store` from `FILE` to `MEMORY` in `DatabaseProvider.kt` so SQLCipher temporary sort/join B-trees never fail against Android's non-writable `/tmp`.
+- **Main-Thread Hygiene:** Moved WhatsApp export cache cleanup (`cleanupExportCache()`) onto `Dispatchers.IO`.
+
+---
+
+## [4.0.0] — 2026-12-29 (Major Feature Release)
+
+A major release introducing **3 mutually exclusive sync modes**, **multi-page Lab reports & documents** inside every ANC, PNC, and HBNC visit, a simplified single **Aadhaar card** capture slot, and core performance/reliability upgrades for 4 GB+ Android devices.
 
 ### ✨ Added
 - **3 Mutually Exclusive Sync Modes (*Settings → Sync Mode*):** Switch cleanly between **Complete Offline**, **WhatsApp Sync (`.rchsync`)**, and **Supabase Cloud Sync**. Enabling one mode disables the other two across both UI and background workers.
   - **Complete Offline:** Cancels scheduled background sync, hides all sync bars, and keeps every record and photo strictly local.
   - **WhatsApp Encrypted Sync (Zero-Server, ₹0 Forever):** Export a single Area or all Areas as an AES-256-GCM encrypted `.rchsync` file (delta or full snapshot, with optional photos) via `FileProvider` to WhatsApp or Nearby Share. Uses PBKDF2-HMAC-SHA256 (210,000 iterations), an 8-character **Key ID** mismatch guard, per-file HMAC keys, chunked GCM verification, preview-before-merge sheet, and idempotent UUID/timestamp transactional merge.
-  - **Supabase Cloud Sync:** Retains automatic offline-first ASHA ↔ ANM team sync with strict 1-ASHA-per-Area isolation, self-service Sub-Centre creation, invite codes, relieving-ANM handover, and instant lost-phone revocation.
+  - **Supabase Cloud Sync:** Offline-first ASHA ↔ ANM team sync with strict 1-ASHA-per-Area Row-Level Security, self-service Sub-Centre creation, invite codes, relieving-ANM handover, and instant lost-phone revocation.
 - **Multi-Page Lab Reports & Documents (ANC, PNC & HBNC):**
-  - Added a dedicated **Lab reports & documents** section directly below **Visit & Vitals** (`AncForm`), **Postnatal Check** (`PncForm`), and **Newborn Check** (`HbncForm`) so it is never missed during field entry.
-  - Capture unlimited multi-page reports (3–4+ pages) via **Camera** or multi-select **Gallery** (`PickMultipleVisualMedia`), view scrollable `P1, P2, P3...` page thumbnails, and inspect reports in the `FLAG_SECURE` zoomable viewer with **`Prev` / `Page X of Y` / `Next`**, per-page replace, and 2-tap delete.
-  - Added document count badges (`1 doc`, `4 docs`) directly on ANC history, PNC schedule, and HBNC schedule rows.
-  - Full encrypted support across Room `v7` (`MIGRATION_6_7`), `.rchbak` backups, WhatsApp `.rchsync` files, and Supabase E2EE photo sync/cleanup.
-- **Automated `v*` Release Workflow:** Updated `.github/workflows/android-build.yml` and `app/build.gradle.kts` to support clean `v4.0.0` stable tags alongside `sync-v*` tags, with automatic signed APK attachment and 16 KB ELF alignment verification.
+  - Dedicated **Lab reports & documents** section placed directly below **Visit & Vitals** (`AncForm`), **Postnatal Check** (`PncForm`), and **Newborn Check** (`HbncForm`) so it is never missed during field entry.
+  - Capture unlimited multi-page reports (3–4+ pages) via **Camera** or multi-select **Gallery** (`PickMultipleVisualMedia`), view scrollable `P1, P2, P3...` page thumbnails, and inspect reports in the zoomable viewer with **`Prev` / `Page X of Y` / `Next`**, per-page replace, and 2-tap delete.
+  - Document count badges (`1 doc`, `4 docs`) shown on ANC history, PNC schedule, and HBNC schedule rows; full encrypted support across Room `v7` (`MIGRATION_6_7`), `.rchbak` backups, WhatsApp `.rchsync`, and Supabase sync.
+- **Automated `v*` Release Workflow:** Updated `.github/workflows/android-build.yml` and `app/build.gradle.kts` to build, verify (unit tests, Baseline Profile, 16 KB ELF alignment), and auto-attach signed APKs on `v*` and `sync-v*` tags.
 
 ### 🔄 Changed
 - **Simplified Single Aadhaar Card Slot:** Removed the redundant **Aadhaar card back (optional)** row from registration and profile screens, leaving one clean **Aadhaar card** slot while preserving full backward compatibility with older records and backups.
 - **Upgrade-Safe Sync Defaults:** Existing signed-in Supabase installs automatically stay in **Supabase** mode on upgrade; fresh installs default to **Complete Offline** until another mode is selected.
-- **Refreshed Documentation:** Updated `README.md` for v4.0 with the 3-mode comparison, multi-page lab reports workflow, and updated setup instructions.
 
-### ⚡ Performance, Security & Reliability Optimizations
-- **Zero-I/O Thumbnail Scroll Hits:** Cached thumbnails in `PatientAvatar`, `DocumentThumbnail`, and `ReportPageThumbnail` now render immediately without launching an IO coroutine or disk `stat()` call; rounded thumbnail shapes are hoisted out of recomposition.
-- **AndroidKeyStore Handle Caching:** `KeystoreCrypto` caches the opaque, non-exportable `SecretKey` handle (with automatic retry on `InvalidKeyException`) to eliminate repeated Keystore Binder IPC, and zero-wipes plaintext byte buffers in `encryptText`/`decryptText`.
-- **Crash-Safe Atomic Photo Storage:** `PhotoStore` now writes encrypted files via `.tmp` + `fd.sync()` + POSIX `renameTo`, scales thumbnail LRU cache dynamically with device heap (`4–12 MB`, evicted on `onTrimMemory()`), and zero-wipes plaintext buffers after decode/import.
-- **Smarter Supabase Networking & Batched SQLCipher Writes:** Added a 2-minute profile verification TTL for on-demand photo downloads (keeping strict profile checks on `syncNow()` and ANM admin actions), `CompletableDeferred` in-flight download deduplication, 30-second 404 backoff, 60-second OkHttp `callTimeout`, lighter `ConnectionPool(3, 2 min)`, in-memory parent ID caches across `pullAll()`/`pushAll()`, and batched `db.withTransaction` sync-state commits.
-- **Consistent & Low-RAM WhatsApp Sync:** Export reads all 7 tables inside one transaction for a point-in-time snapshot; import caches UUID lookups, frees parsed `JSONArray` buffers early, and moves staged photos via zero-copy `movePreEncryptedFrom()`.
-- **Non-Blocking Preferences & Zero-Allocation UI Badges:** Switched UI-facing `SharedPreferences` writes to `.apply()`, cached uploaded/cleared photo sets and WhatsApp cursors in memory, added `PRAGMA temp_store = FILE`, and introduced zero-allocation `VisitPhotoPaths.count()` for visit list badges.
-- **Expanded ART Profiles & Unit Tests:** Added `WhatsAppSyncUi**` to `baseline-prof.txt`, sync startup classes to `startup-prof.txt`, and pure-JVM JUnit tests covering 3-mode exclusivity, `RCHSYNC1` encryption/merge rules, and `VisitPhotoPaths` helpers.
+### ⚡ Core Performance & Security Upgrades (v4.0.0)
+- **Zero-I/O Thumbnail Scroll Hits:** Cached thumbnails in `PatientAvatar`, `DocumentThumbnail`, and `ReportPageThumbnail` render immediately without launching an IO coroutine or disk `stat()` call; rounded shapes hoisted out of recomposition.
+- **AndroidKeyStore & PhotoStore Hardening:** Cached non-exportable `SecretKey` handle (cutting repeated Binder IPC), crash-safe atomic `.tmp` + `fd.sync()` + rename photo writes, heap-scaled thumbnail LRU (`4–12 MB`), and zero-wiping of plaintext byte buffers.
+- **Batched SQLCipher Sync & Zero-Copy WhatsApp Merge:** 2-minute profile TTL for photo downloads, `CompletableDeferred` in-flight download deduplication, 30-second 404 backoff, 60-second OkHttp `callTimeout`, parent ID caches + batched `withTransaction` commits, zero-copy `movePreEncryptedFrom()`, non-blocking `.apply()` preferences, zero-allocation `VisitPhotoPaths.count()`, and updated ART Baseline & Startup Profiles.
 
-### ⬆️ Upgrading to v4.0.0
-- **From v3.x (`online-sync` / `org.rch.register.sync`):** Install `e-Maatrini-v4.0.0.apk` directly over your existing app (do not uninstall). Room runs `MIGRATION_6_7` in place and preserves all records, photos, and settings.
-- **From v2.0.0 (legacy offline `org.rch.register`):** `e-Maatrini v4.0.0` installs side-by-side. Export an encrypted `.rchbak` backup from v2.0.0 and restore it inside v4.0.0.
+### ⬆️ Upgrading to v4.0.2
+- **From v3.x / v4.0.0 / v4.0.1 (`online-sync` / `org.rch.register.sync`):** Install `e-Maatrini-v4.0.2.apk` directly over your existing app (do not uninstall). Room migrates in place (`v6 → v7`) and preserves all records, photos, and settings.
+- **From v2.0.0 (legacy offline `org.rch.register`):** `e-Maatrini v4.0.2` installs side-by-side. Export an encrypted `.rchbak` backup from v2.0.0 and restore it inside v4.0.2.
 
 ---
 
