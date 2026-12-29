@@ -39,7 +39,7 @@ jobs:
         if: (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/sync-v')) && (env.KEYSTORE_PATH == '' || env.SUPABASE_URL == '' || env.SUPABASE_PUBLISHABLE_KEY == '')
         run: |
           echo "KEYSTORE_B64, SUPABASE_URL, and SUPABASE_PUBLISHABLE_KEY secrets are required for v* and sync-v* tag releases."
-       exit 1
+        exit 1
       - name: Check Supabase build config
         run: |
           if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_PUBLISHABLE_KEY:-}" ]; then
