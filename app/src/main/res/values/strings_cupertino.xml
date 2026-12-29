@@ -68,7 +68,7 @@
     <string name="auto_backup_change_folder">Change folder</string>
     <string name="auto_backup_change_password">Change password</string>
     <string name="auto_backup_setup_title">Set up 72-hour auto-backup</string>
-    <string name="auto_backup_setup_hint">Choose or create a dedicated folder in internal storage (for example, Documents → Janani_Backups). The app stays 100% offline and keeps the latest 2 timestamped encrypted files.</string>
+    <string name="auto_backup_setup_hint">Choose or create a dedicated folder in internal storage (for example, Documents → eMaatrini_Backups). Backups stay local on your device and keep the latest 2 timestamped encrypted files.</string>
     <string name="auto_backup_pick_folder">Choose backup folder</string>
     <string name="auto_backup_folder_picked">Folder: %1$s</string>
     <string name="auto_backup_password_tip">Recommended: 12+ characters. Keep a safe copy — a forgotten password cannot be recovered on a new phone.</string>

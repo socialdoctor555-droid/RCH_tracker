@@ -27,7 +27,7 @@ class AreaAshaFormatterTest {
     @Test
     fun formatsActiveAshasWithoutDoublePrefixAndIgnoresRevokedOrAnm() {
         val list = listOf(
-            staff("1", "Subarna", StaffRole.ANM, "area-1"),
+            staff("1", "Anita", StaffRole.ANM, "area-1"),
             staff("2", "Meena", StaffRole.ASHA, "area-1"),
             staff("3", "ASHA Kavitha", StaffRole.ASHA, "area-2"),
             staff("4", "Revoked Asha", StaffRole.ASHA, "area-3", active = false),
