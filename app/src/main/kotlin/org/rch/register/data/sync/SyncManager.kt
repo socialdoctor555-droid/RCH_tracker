@@ -78,6 +78,7 @@ class SyncManager(
             session.saveAuthTokens(auth.accessToken, auth.refreshToken, auth.expiresAtEpochSec, auth.email, auth.userId)
             session.saveProfile(profile)
             session.saveTeamPassphrase(teamPassphrase, profile.teamId)
+            session.setSyncMode(SyncMode.SUPABASE_SYNC)
             refreshAreaAshaCache(auth.accessToken, profile)
             Result.success(profile)
         } catch (t: Throwable) {
@@ -166,6 +167,7 @@ class SyncManager(
         session.saveAuthTokens(auth.accessToken, auth.refreshToken, auth.expiresAtEpochSec, auth.email, auth.userId)
         session.saveProfile(profile)
         session.saveTeamPassphrase(teamPassphrase, profile.teamId)
+        session.setSyncMode(SyncMode.SUPABASE_SYNC)
         refreshAreaAshaCache(auth.accessToken, profile)
     }
 
@@ -259,14 +261,23 @@ class SyncManager(
         session.setAutoCleanCloudPhotos(enabled)
     }
 
+    /** Switches between the 3 mutually exclusive modes; disables Supabase background work when leaving it. */
+    fun switchSyncMode(newMode: SyncMode) {
+        if (newMode != SyncMode.SUPABASE_SYNC) {
+            cancelScheduledSync()
+            _runState.value = SyncRunState.Idle
+        }
+        session.setSyncMode(newMode)
+    }
+
     /** Called after local DB mutations; schedules a single network-constrained WorkManager run. */
     fun onLocalDataChanged() {
-        if (!config.isConfigured || !session.state.value.isSignedIn) return
+        if (!config.isConfigured || !session.state.value.isSupabaseActive) return
         scheduleBackgroundSync()
     }
 
     fun scheduleBackgroundSync() {
-        if (!config.isConfigured || !session.state.value.isSignedIn) return
+        if (!config.isConfigured || !session.state.value.isSupabaseActive) return
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
@@ -287,8 +298,8 @@ class SyncManager(
 
     /** Runs a full mutex-guarded delta sync (Pull remote -> Push local pending). */
     suspend fun syncNow(): SyncResult = withContext(Dispatchers.IO) {
-        if (!config.isConfigured || !session.state.value.isSignedIn) {
-            return@withContext SyncResult(ok = false, error = "Not signed in to Team Sync.")
+        if (!config.isConfigured || !session.state.value.isSupabaseActive) {
+            return@withContext SyncResult(ok = false, error = "Supabase sync is disabled or not signed in.")
         }
         syncMutex.withLock {
             _runState.value = SyncRunState.Syncing
@@ -325,7 +336,7 @@ class SyncManager(
      */
     suspend fun ensurePhotoLocal(photoName: String): Boolean = withContext(Dispatchers.IO) {
         if (photos.exists(photoName)) return@withContext true
-        if (!config.isConfigured || !session.state.value.isSignedIn) return@withContext false
+        if (!config.isConfigured || !session.state.value.isSupabaseActive) return@withContext false
         val teamKey = session.getTeamKey() ?: return@withContext false
         try {
             val (token, profile) = ensureValidSession()
@@ -374,6 +385,7 @@ class SyncManager(
      */
     suspend fun deleteCloudPhotosForWoman(pwId: Long): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
+            require(session.state.value.isSupabaseActive) { "Supabase sync is disabled in the current mode." }
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can clear cloud photo copies." }
             val syncDao = dbProvider().syncDao()

@@ -1,6 +1,8 @@
 package org.rch.register
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.SystemBarStyle
@@ -53,8 +55,24 @@ class MainActivity : FragmentActivity() {
         super.onStop()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureSyncIntent(intent)
+    }
+
+    private fun captureSyncIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            val data: Uri? = intent.data
+            if (data != null) {
+                app.pendingSyncUri = data
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        captureSyncIntent(intent)
         val themeStore = app.container.themeStore
         setContent {
             PinkTheme(themeStore) {
@@ -103,7 +121,14 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                             when (opened) {
-                                true -> holder.SaveableStateProvider("main") { MainScreen(app.container, app.unlockSession) }
+                                true -> holder.SaveableStateProvider("main") {
+                                    MainScreen(
+                                        container = app.container,
+                                        unlockSession = app.unlockSession,
+                                        incomingSyncUri = app.pendingSyncUri,
+                                        onConsumeIncomingSyncUri = { app.pendingSyncUri = null },
+                                    )
+                                }
                                 false -> Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Alignment.Center) {
                                     PinkText(stringResource(R.string.db_error), textAlign = TextAlign.Center)
                                 }

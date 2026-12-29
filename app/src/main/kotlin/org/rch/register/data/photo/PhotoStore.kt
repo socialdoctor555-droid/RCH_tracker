@@ -89,9 +89,19 @@ class PhotoStore(private val context: Context, private val crypto: KeystoreCrypt
 
     fun exists(name: String): Boolean = runCatching { file(name).exists() }.getOrDefault(false)
 
+    fun isValidName(name: String): Boolean = VALID_NAME.matches(name)
+
     fun write(name: String, plain: ByteArray) {
         thumbCache.remove(name)
         file(name).writeBytes(crypto.encrypt(plain))
+    }
+
+    /** Stores bytes already encrypted with [KeystoreCrypto], clearing any cached thumbnail. */
+    fun writePreEncrypted(name: String, encrypted: ByteArray): Boolean {
+        thumbCache.remove(name)
+        val target = file(name)
+        target.writeBytes(encrypted)
+        return target.exists() && target.length() > 0L
     }
 
     fun read(name: String): ByteArray = crypto.decrypt(file(name).readBytes())

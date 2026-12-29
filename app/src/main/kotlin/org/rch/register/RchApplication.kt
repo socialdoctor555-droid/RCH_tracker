@@ -1,6 +1,7 @@
 package org.rch.register
 
 import android.app.Application
+import android.net.Uri
 import android.content.ComponentCallbacks2
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,6 +23,7 @@ class RchApplication : Application() {
     var unlockSession by mutableIntStateOf(0)
     var dataEpoch by mutableIntStateOf(0)
     var backgroundedAt = 0L
+    var pendingSyncUri by mutableStateOf<Uri?>(null)
 
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
@@ -52,6 +54,9 @@ class RchApplication : Application() {
         File(filesDir, "db.key").delete()
         File(filesDir, "private_docs").deleteRecursively()
         cacheDir.listFiles()?.filter { it.name.startsWith("capture_") }?.forEach { it.delete() }
+        File(cacheDir, "sync_exports").deleteRecursively()
+        File(cacheDir, "sync_import_tmp").deleteRecursively()
+        pendingSyncUri = null
         getSharedPreferences("lock", MODE_PRIVATE).edit().clear().commit()
         getSharedPreferences("onboarding", MODE_PRIVATE).edit().clear().commit()
         getSharedPreferences("sync_session", MODE_PRIVATE).edit().clear().commit()

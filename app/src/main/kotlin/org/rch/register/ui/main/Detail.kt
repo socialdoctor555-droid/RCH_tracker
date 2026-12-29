@@ -335,7 +335,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                     AadhaarPhotos(container, model, w, showHeader = aadhaar == null)
 
                     val hasAnyPhoto = w.profilePhotoPath != null || w.aadhaarFrontPhotoPath != null || w.aadhaarBackPhotoPath != null
-                    if (syncSession.isSignedIn && syncSession.profile?.role == StaffRole.ANM && hasAnyPhoto) {
+                    if (syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM && hasAnyPhoto) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             CupertinoButton(
                                 text = stringResource(R.string.sync_clear_cloud_photos_btn),

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 3-Mode Switcher -->
+    <string name="sync_mode_header">Sync Mode</string>
+    <string name="sync_mode_offline">Offline</string>
+    <string name="sync_mode_whatsapp">WhatsApp</string>
+    <string name="sync_mode_supabase">Supabase</string>
+
+    <string name="sync_mode_offline_title">Complete offline mode active</string>
+    <string name="sync_mode_offline_desc">WhatsApp sync and Supabase cloud sync are disabled. All records and photos remain strictly on this phone.</string>
+    <string name="sync_mode_whatsapp_title">WhatsApp encrypted sync active</string>
+    <string name="sync_mode_whatsapp_desc">Supabase cloud sync and offline-only lock are disabled. Share encrypted .rchsync area files with your ANM or ASHAs without any cloud server.</string>
+    <string name="sync_mode_supabase_title">Supabase cloud sync active</string>
+    <string name="sync_mode_supabase_desc">WhatsApp file sync and offline-only mode are disabled. Team records sync with Supabase when internet is available.</string>
+
+    <string name="sync_mode_switch_title">Switch sync mode?</string>
+    <string name="sync_mode_switch_from_supabase_body">Switching to %1$s will immediately disable and pause Supabase background cloud sync. Your local register and saved Supabase login stay safely on this phone if you switch back later.</string>
+    <string name="sync_mode_switch_confirm">Switch mode</string>
+    <string name="sync_mode_switched_msg">Switched to %1$s mode</string>
+
+    <!-- Header / Sidebar / Dashboard WhatsApp Sync -->
+    <string name="wa_pill_mode">WhatsApp Sync • E2EE</string>
+    <string name="wa_sidebar_pill">WhatsApp Sync</string>
+    <string name="wa_banner_title">WhatsApp Area Sync</string>
+    <string name="wa_banner_setup_sub">Set your transfer passphrase to send &amp; import encrypted .rchsync updates</string>
+    <string name="wa_banner_ready_sub">Key ID: %1$s · Zero server limits</string>
+    <string name="wa_banner_last_sub">Key ID: %1$s · Last sent %2$s</string>
+    <string name="wa_banner_send_btn">Send</string>
+    <string name="wa_banner_import_btn">Import</string>
+
+    <!-- Settings: WhatsApp Sync Section -->
+    <string name="wa_settings_header">WhatsApp Area Sync (No Server)</string>
+    <string name="wa_profile_title">Your staff label</string>
+    <string name="wa_profile_not_set">Tap to set your name &amp; role (ANM / ASHA)</string>
+    <string name="wa_profile_sheet_title">WhatsApp sync profile</string>
+    <string name="wa_profile_sheet_hint">Attached inside encrypted .rchsync files so your ANM or ASHAs can see who sent the update.</string>
+    <string name="wa_role_anm">ANM</string>
+    <string name="wa_role_asha">ASHA</string>
+    <string name="wa_name_label">Your name</string>
+    <string name="wa_name_placeholder">e.g., Meena or Anita</string>
+    <string name="wa_profile_saved">WhatsApp sync profile saved</string>
+
+    <string name="wa_passphrase_title">Transfer passphrase</string>
+    <string name="wa_passphrase_not_set">Not set yet · Required before sending or importing</string>
+    <string name="wa_passphrase_set_sub">Active · Key ID: %1$s (must match across ANM &amp; ASHAs)</string>
+    <string name="wa_passphrase_sheet_title">WhatsApp transfer passphrase</string>
+    <string name="wa_passphrase_sheet_hint">ANM and ASHAs must set the exact same 8+ character passphrase. Every .rchsync file is end-to-end encrypted with AES-256-GCM before sharing on WhatsApp.</string>
+    <string name="wa_passphrase_label">Transfer passphrase (8+ chars)</string>
+    <string name="wa_passphrase_again">Re-enter transfer passphrase</string>
+    <string name="wa_passphrase_saved">Transfer passphrase saved (Key ID: %1$s)</string>
+
+    <string name="wa_include_photos_title">Include photos in .rchsync</string>
+    <string name="wa_include_photos_sub">Pack profile, Aadhaar &amp; USG photos (encrypted). Turn off for tiny text-only updates on weak signal.</string>
+
+    <string name="wa_send_btn">Send Area Update</string>
+    <string name="wa_import_btn">Import .rchsync</string>
+    <string name="wa_area_share_chip">Share</string>
+
+    <!-- Send Sheet -->
+    <string name="wa_send_sheet_title">Send WhatsApp Update</string>
+    <string name="wa_send_scope_label">Area to export</string>
+    <string name="wa_send_all_areas">All areas (%1$d)</string>
+    <string name="wa_send_no_areas">Add at least one area before sending an update.</string>
+    <string name="wa_send_mode_delta">Changes only</string>
+    <string name="wa_send_mode_full">Full snapshot</string>
+    <string name="wa_send_delta_hint">Sends records updated since your last WhatsApp send for this selection (falls back to full snapshot on first send).</string>
+    <string name="wa_send_full_hint">Sends every record in this selection—ideal for first-time sync, handover, or recovery.</string>
+    <string name="wa_send_generate_btn">Encrypt &amp; Share via WhatsApp</string>
+    <string name="wa_send_working">Encrypting update…</string>
+    <string name="wa_send_chooser_title">Share encrypted area update</string>
+    <string name="wa_send_caption">e-Maatrini encrypted update (%1$s · %2$d PW, %3$d visits, %4$d photos). Open e-Maatrini → WhatsApp Sync → Import .rchsync.</string>
+    <string name="wa_send_empty">No new changes since the last send. Switch to Full snapshot if you want to resend everything.</string>
+    <string name="wa_send_done">Encrypted update ready (%1$d PW · %2$d visits · %3$d photos · %4$s)</string>
+    <string name="wa_send_failed">Could not create update: %1$s</string>
+
+    <!-- Import Preview & Merge Sheet -->
+    <string name="wa_import_sheet_title">Import Encrypted Update</string>
+    <string name="wa_import_reading">Verifying encrypted file…</string>
+    <string name="wa_import_merging">Merging records &amp; photos…</string>
+    <string name="wa_import_area_label">Area</string>
+    <string name="wa_import_sender_label">Sender</string>
+    <string name="wa_import_mode_label">Type</string>
+    <string name="wa_import_counts_label">Contents</string>
+    <string name="wa_import_counts_val">%1$d PW · %2$d visits · %3$d photos</string>
+    <string name="wa_import_key_label">Key ID</string>
+    <string name="wa_import_merge_btn">Merge now</string>
+    <string name="wa_import_key_mismatch">Passphrase mismatch (file Key ID: %1$s, yours: %2$s). Enter the sender\'s passphrase below to unlock this file.</string>
+    <string name="wa_import_enter_passphrase">Enter the transfer passphrase used to encrypt this .rchsync file (Key ID: %1$s).</string>
+    <string name="wa_import_unlock_btn">Verify passphrase</string>
+    <string name="wa_import_done">Merged: %1$d added · %2$d updated · %3$d skipped · %4$d photo(s) saved</string>
+    <string name="wa_import_chat_tip">Tip: You can delete the old .rchsync document from WhatsApp chat now to save phone storage.</string>
+    <string name="wa_import_failed">Import failed: %1$s</string>
+
+    <!-- Incoming .rchsync file when WhatsApp mode is disabled -->
+    <string name="wa_disabled_incoming_title">WhatsApp Sync is disabled</string>
+    <string name="wa_disabled_incoming_body">You opened a .rchsync update file, but e-Maatrini is currently in %1$s mode. Switch to WhatsApp Sync mode to import it?</string>
+    <string name="wa_disabled_switch_btn">Switch to WhatsApp Sync</string>
+</resources>

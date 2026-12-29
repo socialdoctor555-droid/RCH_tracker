@@ -16,6 +16,7 @@ import org.rch.register.data.sync.SupabaseClient
 import org.rch.register.data.sync.SyncConfig
 import org.rch.register.data.sync.SyncManager
 import org.rch.register.data.sync.SyncSessionStore
+import org.rch.register.data.sync.WhatsAppSyncManager
 import org.rch.register.domain.ClinicalRules
 import org.rch.register.security.KeystoreCrypto
 import org.rch.register.security.PinManager
@@ -50,6 +51,16 @@ class AppContainer(context: Context) {
         )
     }
     val syncManager: SyncManager get() = syncManagerLazy.value
+
+    val whatsAppSync: WhatsAppSyncManager by lazy {
+        WhatsAppSyncManager(
+            context = app,
+            session = syncSession,
+            dbProvider = { database },
+            crypto = crypto,
+            photos = photos,
+        )
+    }
 
     private val repositoryLazy: Lazy<RegisterRepository> = lazy {
         RegisterRepository(

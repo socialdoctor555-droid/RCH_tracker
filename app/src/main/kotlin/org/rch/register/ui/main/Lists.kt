@@ -37,6 +37,7 @@ import org.rch.register.data.db.displayPhotoPath
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.repository.PwSummary
 import org.rch.register.data.sync.StaffRole
+import org.rch.register.data.sync.SyncMode
 import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
 import org.rch.register.di.AppContainer
@@ -118,6 +119,8 @@ fun Dashboard(
     syncRunState: SyncRunState = SyncRunState.Idle,
     pendingSyncCount: Int = 0,
     onSyncNow: () -> Unit = {},
+    onSendWhatsApp: () -> Unit = {},
+    onImportWhatsApp: () -> Unit = {},
 ) {
     val model: DashboardViewModel = viewModel(factory = ViewModels.dashboard(container))
     val today by model.today.collectAsStateWithLifecycle()
@@ -172,8 +175,14 @@ fun Dashboard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            val headerPillRes = when (syncSession.syncMode) {
+                                SyncMode.OFFLINE_ONLY -> R.string.offline_encrypted
+                                SyncMode.WHATSAPP_SYNC -> R.string.wa_pill_mode
+                                SyncMode.SUPABASE_SYNC ->
+                                    if (syncSession.isSignedIn) R.string.sync_pill_online else R.string.offline_encrypted
+                            }
                             Pill(
-                                stringResource(if (syncSession.isSignedIn) R.string.sync_pill_online else R.string.offline_encrypted),
+                                stringResource(headerPillRes),
                                 Tone(Pink.colors.accentDeep, Pink.colors.accentSoft),
                             )
                             PinkText(date, style = PinkType.footnote, color = Pink.colors.textSecondary, maxLines = 1)
@@ -195,17 +204,32 @@ fun Dashboard(
                     womanRows(container, results, areaNames, onWoman)
                 }
             } else {
-                if (container.syncConfig.isConfigured) {
-                    item(key = "team-sync-bar", contentType = "sync_banner") {
-                        Box(Modifier.padding(bottom = 12.dp)) {
-                            TeamSyncDashboardBar(
-                                sessionState = syncSession,
-                                runState = syncRunState,
-                                pendingCount = pendingSyncCount,
-                                syncConfigured = container.syncConfig.isConfigured,
-                                onSyncNow = onSyncNow,
-                                onOpenSettings = onSettings,
-                            )
+                when (syncSession.syncMode) {
+                    SyncMode.OFFLINE_ONLY -> Unit
+                    SyncMode.WHATSAPP_SYNC -> {
+                        item(key = "whatsapp-sync-bar", contentType = "sync_banner") {
+                            Box(Modifier.padding(bottom = 12.dp)) {
+                                WhatsAppSyncDashboardBar(
+                                    sessionState = syncSession,
+                                    onSend = onSendWhatsApp,
+                                    onImport = onImportWhatsApp,
+                                    onOpenSettings = onSettings,
+                                )
+                            }
+                        }
+                    }
+                    SyncMode.SUPABASE_SYNC -> if (container.syncConfig.isConfigured) {
+                        item(key = "team-sync-bar", contentType = "sync_banner") {
+                            Box(Modifier.padding(bottom = 12.dp)) {
+                                TeamSyncDashboardBar(
+                                    sessionState = syncSession,
+                                    runState = syncRunState,
+                                    pendingCount = pendingSyncCount,
+                                    syncConfigured = container.syncConfig.isConfigured,
+                                    onSyncNow = onSyncNow,
+                                    onOpenSettings = onSettings,
+                                )
+                            }
                         }
                     }
                 }
@@ -572,12 +596,14 @@ private fun AreaShortcuts(
 ) {
     val c = Pink.colors
     val areaTones = remember(c) { listOf(c.ancDue, c.deliveryDue, c.hbnc, c.pnc, c.ancMissed, c.noRisk) }
-    val showUnassigned = syncSession.isSignedIn && syncSession.profile?.role == StaffRole.ANM
+    val showUnassigned = syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM
     val noAshaLabel = stringResource(R.string.sync_area_no_asha)
     InsetGroupedSection(Modifier.padding(top = 8.dp), stringResource(R.string.areas_header)) {
         areas.forEachIndexed { index, area ->
             val iconTone = areaTones[index % areaTones.size]
-            val ashaSubtitle = syncSession.areaAshaMap[area.recordUuid] ?: if (showUnassigned) noAshaLabel else null
+            val ashaSubtitle = if (syncSession.isSupabaseActive) {
+                syncSession.areaAshaMap[area.recordUuid] ?: if (showUnassigned) noAshaLabel else null
+            } else null
             row(58.dp) {
                 GroupedRow(
                     title = displayName(area.name),

@@ -238,6 +238,31 @@ interface SyncDao {
     )
     fun observePendingCount(): Flow<Int>
 
+    // --- Area-scoped export queries for WhatsApp .rchsync (read-only, zero schema change) ---
+    @Query("SELECT * FROM areas")
+    suspend fun allAreas(): List<AreaEntity>
+
+    @Query("SELECT * FROM pregnant_women")
+    suspend fun allWomen(): List<PregnantWomanEntity>
+
+    @Query("SELECT * FROM pregnant_women WHERE areaId = :areaId")
+    suspend fun womenByArea(areaId: Long): List<PregnantWomanEntity>
+
+    @Query("SELECT * FROM anc_visits WHERE pwId IN (:pwIds)")
+    suspend fun ancByPwIds(pwIds: List<Long>): List<AncVisitEntity>
+
+    @Query("SELECT * FROM delivery_outcomes WHERE pwId IN (:pwIds)")
+    suspend fun deliveriesByPwIds(pwIds: List<Long>): List<DeliveryOutcomeEntity>
+
+    @Query("SELECT * FROM newborns WHERE deliveryId IN (:deliveryIds)")
+    suspend fun newbornsByDeliveryIds(deliveryIds: List<Long>): List<NewbornEntity>
+
+    @Query("SELECT * FROM pnc_visits WHERE pwId IN (:pwIds)")
+    suspend fun pncByPwIds(pwIds: List<Long>): List<PncVisitEntity>
+
+    @Query("SELECT * FROM hbnc_visits WHERE newbornId IN (:newbornIds)")
+    suspend fun hbncByNewbornIds(newbornIds: List<Long>): List<HbncVisitEntity>
+
     // --- Pending push queries (parents before children) ---
     @Query("SELECT * FROM areas WHERE syncState = 'PENDING_PUSH'")
     suspend fun pendingAreas(): List<AreaEntity>

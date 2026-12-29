@@ -6,8 +6,8 @@ import androidx.work.WorkerParameters
 import org.rch.register.RchApplication
 
 /**
- * Battery-friendly one-shot background sync worker scheduled only when unsynced local changes
- * exist and Android reports an active network connection (zero idle polling).
+ * Battery-friendly one-shot background sync worker scheduled only when Supabase Sync mode
+ * is active, unsynced local changes exist, and Android reports an active network connection.
  */
 class SyncWorker(
     appContext: Context,
@@ -17,7 +17,8 @@ class SyncWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? RchApplication ?: return Result.failure()
         val syncManager = app.container.syncManager
-        if (!syncManager.config.isConfigured || !syncManager.session.state.value.isSignedIn) {
+        val state = syncManager.session.state.value
+        if (!syncManager.config.isConfigured || !state.isSupabaseActive) {
             return Result.success()
         }
         val res = syncManager.syncNow()

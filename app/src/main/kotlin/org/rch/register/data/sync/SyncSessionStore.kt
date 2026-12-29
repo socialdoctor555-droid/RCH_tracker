@@ -10,6 +10,9 @@ import org.rch.register.security.KeystoreCrypto
 
 enum class StaffRole { ANM, ASHA }
 
+/** Three mutually exclusive sync modes: enabling one disables the other two. */
+enum class SyncMode { OFFLINE_ONLY, WHATSAPP_SYNC, SUPABASE_SYNC }
+
 data class StaffProfile(
     val userId: String,
     val email: String,
@@ -33,6 +36,7 @@ data class TeamInvite(
 )
 
 data class SyncSessionState(
+    val syncMode: SyncMode = SyncMode.OFFLINE_ONLY,
     val isSignedIn: Boolean = false,
     val profile: StaffProfile? = null,
     val hasTeamKey: Boolean = false,
@@ -41,11 +45,24 @@ data class SyncSessionState(
     val lastError: String? = null,
     val autoCleanCloudPhotos: Boolean = true,
     val areaAshaMap: Map<String, String> = emptyMap(),
-)
+    // WhatsApp zero-server sync settings (isolated from Supabase)
+    val waRole: StaffRole = StaffRole.ASHA,
+    val waDisplayName: String = "",
+    val hasWaPassphrase: Boolean = false,
+    val waKeyFingerprint: String = "",
+    val waIncludePhotos: Boolean = true,
+    val waLastExportAt: Long = 0L,
+    val waLastImportAt: Long = 0L,
+) {
+    val isOfflineOnlyMode: Boolean get() = syncMode == SyncMode.OFFLINE_ONLY
+    val isWhatsAppMode: Boolean get() = syncMode == SyncMode.WHATSAPP_SYNC
+    val isSupabaseMode: Boolean get() = syncMode == SyncMode.SUPABASE_SYNC
+    val isSupabaseActive: Boolean get() = syncMode == SyncMode.SUPABASE_SYNC && isSignedIn && profile != null
+}
 
 /**
- * Stores Supabase auth tokens, active staff profile, and Keystore-wrapped Team E2EE key
- * in private SharedPreferences (excluded from Android Auto Backup).
+ * Stores the active SyncMode, Supabase auth tokens/profile/Team E2EE key, and
+ * WhatsApp .rchsync E2EE settings in private SharedPreferences (excluded from Auto Backup).
  */
 class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -71,8 +88,16 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
                 isActive = prefs.getBoolean(K_IS_ACTIVE, true),
             )
         } else null
+        val signedIn = hasTokens && profile != null
+        val storedMode = prefs.getString(K_SYNC_MODE, null)
+        val syncMode = resolveInitialSyncMode(storedMode, signedIn)
+        val waRole = runCatching {
+            StaffRole.valueOf(prefs.getString(K_WA_ROLE, StaffRole.ASHA.name) ?: StaffRole.ASHA.name)
+        }.getOrDefault(StaffRole.ASHA)
+
         return SyncSessionState(
-            isSignedIn = hasTokens && profile != null,
+            syncMode = syncMode,
+            isSignedIn = signedIn,
             profile = profile,
             hasTeamKey = !prefs.getString(K_TEAM_KEY, null).isNullOrBlank(),
             teamKeyFingerprint = prefs.getString(K_TEAM_FP, "").orEmpty(),
@@ -80,6 +105,13 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
             lastError = prefs.getString(K_LAST_ERROR, null)?.takeIf { it.isNotBlank() },
             autoCleanCloudPhotos = prefs.getBoolean(K_AUTO_CLEAN_PHOTOS, true),
             areaAshaMap = loadAreaAshaMap(),
+            waRole = waRole,
+            waDisplayName = prefs.getString(K_WA_NAME, "").orEmpty(),
+            hasWaPassphrase = !prefs.getString(K_WA_KEY, null).isNullOrBlank(),
+            waKeyFingerprint = prefs.getString(K_WA_FP, "").orEmpty(),
+            waIncludePhotos = prefs.getBoolean(K_WA_INCLUDE_PHOTOS, true),
+            waLastExportAt = prefs.getLong(K_WA_LAST_EXPORT, 0L),
+            waLastImportAt = prefs.getLong(K_WA_LAST_IMPORT, 0L),
         )
     }
 
@@ -87,17 +119,83 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
         _state.value = loadState()
     }
 
+    fun setSyncMode(mode: SyncMode) {
+        prefs.edit().putString(K_SYNC_MODE, mode.name).commit()
+        refreshState()
+    }
+
     fun actorDisplayName(): String {
-        val p = _state.value.profile ?: return ""
-        val rolePrefix = p.role.name
-        val name = p.fullName.trim()
-        return when {
-            name.isEmpty() -> rolePrefix
-            name.startsWith(rolePrefix, ignoreCase = true) -> name
-            else -> "$rolePrefix $name"
+        val st = _state.value
+        return when (st.syncMode) {
+            SyncMode.OFFLINE_ONLY -> ""
+            SyncMode.WHATSAPP_SYNC -> formatRoleAndName(st.waRole, st.waDisplayName)
+            SyncMode.SUPABASE_SYNC -> {
+                val p = st.profile ?: return ""
+                formatRoleAndName(p.role, p.fullName, fallbackRoleOnly = true)
+            }
         }
     }
 
+    // ---------- WhatsApp Sync Settings ----------
+    fun saveWhatsAppProfile(role: StaffRole, displayName: String) {
+        prefs.edit()
+            .putString(K_WA_ROLE, role.name)
+            .putString(K_WA_NAME, displayName.trim())
+            .commit()
+        refreshState()
+    }
+
+    fun saveWhatsAppPassphrase(passphrase: CharArray): String {
+        val derived = WhatsAppSyncCrypto.deriveMasterKey(passphrase)
+        return try {
+            val fp = WhatsAppSyncCrypto.keyFingerprint(derived)
+            val wrapped = Base64.encodeToString(crypto.encrypt(derived), Base64.NO_WRAP)
+            prefs.edit()
+                .putString(K_WA_KEY, wrapped)
+                .putString(K_WA_FP, fp)
+                .commit()
+            refreshState()
+            fp
+        } finally {
+            derived.fill(0)
+        }
+    }
+
+    fun getWhatsAppMasterKey(): ByteArray? {
+        val wrapped = prefs.getString(K_WA_KEY, null) ?: return null
+        return runCatching {
+            crypto.decrypt(Base64.decode(wrapped, Base64.NO_WRAP))
+        }.getOrNull()?.takeIf { it.size == 32 }
+    }
+
+    fun setWhatsAppIncludePhotos(include: Boolean) {
+        prefs.edit().putBoolean(K_WA_INCLUDE_PHOTOS, include).apply()
+        refreshState()
+    }
+
+    fun getWhatsAppLastExportFor(scopeKey: String): Long {
+        val raw = prefs.getString(K_WA_EXPORT_CURSORS, null) ?: return 0L
+        return runCatching { JSONObject(raw).optLong(scopeKey, 0L) }.getOrDefault(0L)
+    }
+
+    fun recordWhatsAppExport(scopeKey: String, now: Long = System.currentTimeMillis()) {
+        val obj = runCatching {
+            JSONObject(prefs.getString(K_WA_EXPORT_CURSORS, null) ?: "{}")
+        }.getOrElse { JSONObject() }
+        obj.put(scopeKey, now)
+        prefs.edit()
+            .putString(K_WA_EXPORT_CURSORS, obj.toString())
+            .putLong(K_WA_LAST_EXPORT, now)
+            .apply()
+        refreshState()
+    }
+
+    fun recordWhatsAppImport(now: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(K_WA_LAST_IMPORT, now).apply()
+        refreshState()
+    }
+
+    // ---------- Supabase Auth & Team Settings ----------
     fun saveAuthTokens(
         accessToken: String,
         refreshToken: String,
@@ -236,13 +334,34 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
         }.getOrDefault(emptyMap())
     }
 
+    /** Clears only Supabase session keys; keeps active SyncMode and WhatsApp settings intact. */
     fun signOut() {
-        prefs.edit().clear().commit()
+        prefs.edit()
+            .remove(K_ACCESS_TOKEN)
+            .remove(K_REFRESH_TOKEN)
+            .remove(K_EXPIRES_AT)
+            .remove(K_USER_ID)
+            .remove(K_EMAIL)
+            .remove(K_TEAM_ID)
+            .remove(K_TEAM_NAME)
+            .remove(K_FULL_NAME)
+            .remove(K_ROLE)
+            .remove(K_AREA_UUID)
+            .remove(K_IS_ACTIVE)
+            .remove(K_TEAM_KEY)
+            .remove(K_TEAM_FP)
+            .remove(K_LAST_SYNCED)
+            .remove(K_LAST_ERROR)
+            .remove(K_UPLOADED_PHOTOS)
+            .remove(K_CLEARED_PHOTOS)
+            .remove(K_AREA_ASHA_MAP)
+            .commit()
         refreshState()
     }
 
     companion object {
         const val PREFS_NAME = "sync_session"
+        private const val K_SYNC_MODE = "sync_mode"
         private const val K_ACCESS_TOKEN = "access_token"
         private const val K_REFRESH_TOKEN = "refresh_token"
         private const val K_EXPIRES_AT = "expires_at"
@@ -262,5 +381,35 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
         private const val K_CLEARED_PHOTOS = "cleared_photos"
         private const val K_AUTO_CLEAN_PHOTOS = "auto_clean_photos"
         private const val K_AREA_ASHA_MAP = "area_asha_map"
+        // WhatsApp sync keys
+        private const val K_WA_ROLE = "wa_role"
+        private const val K_WA_NAME = "wa_name"
+        private const val K_WA_KEY = "wa_key"
+        private const val K_WA_FP = "wa_fp"
+        private const val K_WA_INCLUDE_PHOTOS = "wa_include_photos"
+        private const val K_WA_EXPORT_CURSORS = "wa_export_cursors"
+        private const val K_WA_LAST_EXPORT = "wa_last_export"
+        private const val K_WA_LAST_IMPORT = "wa_last_import"
+
+        /**
+         * Upgrade-safe default: existing signed-in Supabase devices stay in SUPABASE_SYNC;
+         * fresh installs and signed-out devices default to OFFLINE_ONLY.
+         */
+        fun resolveInitialSyncMode(storedRaw: String?, hasSignedInSupabase: Boolean): SyncMode {
+            if (!storedRaw.isNullOrBlank()) {
+                runCatching { return SyncMode.valueOf(storedRaw) }
+            }
+            return if (hasSignedInSupabase) SyncMode.SUPABASE_SYNC else SyncMode.OFFLINE_ONLY
+        }
+
+        fun formatRoleAndName(role: StaffRole, rawName: String, fallbackRoleOnly: Boolean = false): String {
+            val rolePrefix = role.name
+            val name = rawName.trim()
+            return when {
+                name.isEmpty() -> if (fallbackRoleOnly) rolePrefix else ""
+                name.startsWith(rolePrefix, ignoreCase = true) -> name
+                else -> "$rolePrefix $name"
+            }
+        }
     }
 }

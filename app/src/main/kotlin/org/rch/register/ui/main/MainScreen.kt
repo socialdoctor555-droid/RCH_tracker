@@ -1,6 +1,9 @@
 package org.rch.register.ui.main
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -41,6 +44,7 @@ import org.rch.register.R
 import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.sync.StaffRole
+import org.rch.register.data.sync.SyncMode
 import org.rch.register.data.sync.SyncSessionState
 import org.rch.register.di.AppContainer
 import org.rch.register.ui.cupertino.*
@@ -62,7 +66,12 @@ private val SidebarCountStyle = PinkType.caption.copy(fontFeatureSettings = "tnu
 
 /** Routes: home, areas, settings, area:<id>, kpi:<name>. */
 @Composable
-fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
+fun MainScreen(
+    container: AppContainer,
+    unlockSession: Int = 0,
+    incomingSyncUri: Uri? = null,
+    onConsumeIncomingSyncUri: () -> Unit = {},
+) {
     var route by rememberSaveable { mutableStateOf("home") }
     var drawerOpen by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
@@ -79,6 +88,28 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
     var autoBackupFailed by remember { mutableStateOf(false) }
     var checkedSession by rememberSaveable { mutableStateOf(-1) }
     var dismissedBannerSession by rememberSaveable { mutableStateOf(-1) }
+    var showWaSendSheet by rememberSaveable { mutableStateOf(false) }
+    var waSendPreselectedAreaId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var waImportUriStr by rememberSaveable { mutableStateOf<String?>(null) }
+    var waDisabledPromptUriStr by rememberSaveable { mutableStateOf<String?>(null) }
+    var waPassphraseNeededForSend by rememberSaveable { mutableStateOf(false) }
+    var waToastMsg by remember { mutableStateOf<String?>(null) }
+    var waToastErr by remember { mutableStateOf(false) }
+
+    val pickWaFile = rememberLauncherForActivityResult(OpenDocument()) { uri: Uri? ->
+        if (uri != null) waImportUriStr = uri.toString()
+    }
+
+    LaunchedEffect(incomingSyncUri, syncSession.syncMode) {
+        if (incomingSyncUri != null) {
+            if (syncSession.isWhatsAppMode) {
+                waImportUriStr = incomingSyncUri.toString()
+            } else {
+                waDisabledPromptUriStr = incomingSyncUri.toString()
+            }
+            onConsumeIncomingSyncUri()
+        }
+    }
 
     LaunchedEffect(unlockSession) {
         if (unlockSession > 0 && unlockSession != checkedSession) {
@@ -95,7 +126,8 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
                     container.autoBackup.postStatusNotification()
                 }
             }
-            if (container.syncConfig.isConfigured && container.syncManager.sessionState.value.isSignedIn) {
+            container.whatsAppSync.cleanupExportCache()
+            if (container.syncConfig.isConfigured && container.syncManager.sessionState.value.isSupabaseActive) {
                 scope.launch { container.syncManager.syncNow() }
             }
         }
@@ -170,9 +202,19 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
                         model = areaModel,
                         areas = areas,
                         modifier = padded,
-                        canManage = syncSession.profile?.role != StaffRole.ASHA,
-                        areaAshaMap = syncSession.areaAshaMap,
-                        showUnassignedHint = syncSession.isSignedIn && syncSession.profile?.role == StaffRole.ANM,
+                        canManage = !(syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ASHA),
+                        areaAshaMap = if (syncSession.isSupabaseActive) syncSession.areaAshaMap else emptyMap(),
+                        showUnassignedHint = syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM,
+                        onShareArea = if (syncSession.isWhatsAppMode) {
+                            { area ->
+                                waSendPreselectedAreaId = area.id
+                                if (syncSession.hasWaPassphrase) {
+                                    showWaSendSheet = true
+                                } else {
+                                    waPassphraseNeededForSend = true
+                                }
+                            }
+                        } else null,
                     )
                     route == "settings" -> SettingsScreen(container, areas, padded)
                     kpi != null || areaId != null || extraFilter != null -> FilteredList(
@@ -210,6 +252,15 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
                         syncRunState = syncRunState,
                         pendingSyncCount = pendingSyncCount,
                         onSyncNow = { scope.launch { container.syncManager.syncNow() } },
+                        onSendWhatsApp = {
+                            waSendPreselectedAreaId = null
+                            if (syncSession.hasWaPassphrase) {
+                                showWaSendSheet = true
+                            } else {
+                                waPassphraseNeededForSend = true
+                            }
+                        },
+                        onImportWhatsApp = { pickWaFile.launch(arrayOf("*/*")) },
                     )
                 }
             }
@@ -259,6 +310,82 @@ fun MainScreen(container: AppContainer, unlockSession: Int = 0) {
             },
             onContinue = { autoBackupFailed = false },
         )
+    }
+
+    if (waPassphraseNeededForSend) {
+        WhatsAppPassphraseSheet(
+            container = container,
+            onDismiss = { waPassphraseNeededForSend = false },
+            onSaved = {
+                waPassphraseNeededForSend = false
+                showWaSendSheet = true
+            },
+        )
+    }
+
+    if (showWaSendSheet && syncSession.isWhatsAppMode) {
+        WhatsAppSendSheet(
+            container = container,
+            areas = areas,
+            preselectedAreaId = waSendPreselectedAreaId,
+            onDismiss = {
+                showWaSendSheet = false
+                waSendPreselectedAreaId = null
+            },
+            onResult = { msg, isErr ->
+                waToastMsg = msg
+                waToastErr = isErr
+            },
+        )
+    }
+
+    waImportUriStr?.let { uriText ->
+        if (syncSession.isWhatsAppMode) {
+            WhatsAppImportSheet(
+                container = container,
+                uri = Uri.parse(uriText),
+                onDismiss = { waImportUriStr = null },
+                onResult = { msg, isErr ->
+                    waImportUriStr = null
+                    waToastMsg = msg
+                    waToastErr = isErr
+                },
+            )
+        } else {
+            waImportUriStr = null
+        }
+    }
+
+    waDisabledPromptUriStr?.let { uriText ->
+        WhatsAppDisabledIncomingSheet(
+            currentMode = syncSession.syncMode,
+            onDismiss = { waDisabledPromptUriStr = null },
+            onSwitchToWhatsApp = {
+                container.syncManager.switchSyncMode(SyncMode.WHATSAPP_SYNC)
+                waDisabledPromptUriStr = null
+                waImportUriStr = uriText
+            },
+        )
+    }
+
+    waToastMsg?.let { msg ->
+        CupertinoSheet(
+            visible = true,
+            onDismiss = { waToastMsg = null },
+            title = stringResource(R.string.wa_banner_title),
+        ) {
+            PinkText(
+                msg,
+                style = PinkType.footnote,
+                color = if (waToastErr) Pink.colors.highRisk.ink else Pink.colors.textPrimary,
+            )
+            CupertinoButton(
+                stringResource(R.string.done),
+                { waToastMsg = null },
+                Modifier.fillMaxWidth(),
+                ButtonKind.PRIMARY,
+            )
+        }
     }
 }
 
@@ -382,10 +509,14 @@ private fun Sidebar(
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PinkText(stringResource(R.string.app_short_name), style = PinkType.title)
-                val badgeRes = when {
-                    !syncSession.isSignedIn -> R.string.local_offline
-                    syncSession.profile?.role == StaffRole.ANM -> R.string.sync_pill_role_anm
-                    else -> R.string.sync_pill_role_asha
+                val badgeRes = when (syncSession.syncMode) {
+                    SyncMode.OFFLINE_ONLY -> R.string.local_offline
+                    SyncMode.WHATSAPP_SYNC -> R.string.wa_sidebar_pill
+                    SyncMode.SUPABASE_SYNC -> when {
+                        !syncSession.isSignedIn -> R.string.local_offline
+                        syncSession.profile?.role == StaffRole.ANM -> R.string.sync_pill_role_anm
+                        else -> R.string.sync_pill_role_asha
+                    }
                 }
                 Pill(stringResource(badgeRes), Tone(colors.accentDeep, colors.accentSoft))
             }
@@ -397,7 +528,7 @@ private fun Sidebar(
             PinkType.caption, colors.textSecondary,
         )
         if (areas.isNotEmpty()) {
-            val isSignedInAnm = syncSession.isSignedIn && syncSession.profile?.role == StaffRole.ANM
+            val isSignedInAnm = syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM
             val noAshaLabel = stringResource(R.string.sync_area_no_asha)
             Column(
                 Modifier.fillMaxWidth().clip(SidebarAreaShape).background(colors.canvas)
@@ -405,7 +536,7 @@ private fun Sidebar(
             ) {
                 areas.forEachIndexed { index, area ->
                     if (index > 0) Hairline(startInset = 50.dp)
-                    val assignedAsha = syncSession.areaAshaMap[area.recordUuid]
+                    val assignedAsha = if (syncSession.isSupabaseActive) syncSession.areaAshaMap[area.recordUuid] else null
                     val ashaSubtitle = assignedAsha ?: if (isSignedInAnm) noAshaLabel else null
                     SidebarRow(
                         label = displayName(area.name),
@@ -418,7 +549,7 @@ private fun Sidebar(
                 }
             }
         }
-        if (syncSession.profile?.role != StaffRole.ASHA) {
+        if (!(syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ASHA)) {
             Hairline(Modifier.padding(vertical = 8.dp))
             CupertinoButton(
                 stringResource(R.string.areas_manage), { onGo("areas") },

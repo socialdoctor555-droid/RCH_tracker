@@ -37,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R
 import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.AreaEntity
+import org.rch.register.data.sync.SyncMode
 import org.rch.register.di.AppContainer
 import org.rch.register.security.RECOVERY_QUESTION_RES
 import org.rch.register.ui.cupertino.*
@@ -67,6 +68,7 @@ fun AreasScreen(
     canManage: Boolean = true,
     areaAshaMap: Map<String, String> = emptyMap(),
     showUnassignedHint: Boolean = false,
+    onShareArea: ((AreaEntity) -> Unit)? = null,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var editingId by rememberSaveable { mutableStateOf(0L) }
@@ -130,18 +132,26 @@ fun AreasScreen(
                             subtitle = ashaSubtitle,
                             icon = R.drawable.ic_location,
                             showChevron = false,
-                            trailing = if (canManage) {
+                            trailing = if (canManage || onShareArea != null) {
                                 {
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Box(
-                                            Modifier.pressScaleClickable(shape = CircleShape) {
-                                                editingId = area.id; name = area.name; model.clearError()
-                                            }.background(colors.accentSoft).padding(horizontal = 10.dp, vertical = 6.dp),
-                                        ) { PinkText(stringResource(R.string.area_rename), style = PinkType.caption, color = colors.accentDeep) }
-                                        Box(
-                                            Modifier.pressScaleClickable(shape = CircleShape) { model.delete(area) }
-                                                .background(colors.highRisk.fill).padding(horizontal = 10.dp, vertical = 6.dp),
-                                        ) { PinkText(stringResource(R.string.action_delete), style = PinkType.caption, color = colors.highRisk.ink) }
+                                        if (onShareArea != null) {
+                                            Box(
+                                                Modifier.pressScaleClickable(shape = CircleShape) { onShareArea(area) }
+                                                    .background(colors.noRisk.fill).padding(horizontal = 10.dp, vertical = 6.dp),
+                                            ) { PinkText(stringResource(R.string.wa_area_share_chip), style = PinkType.caption, color = colors.noRisk.ink) }
+                                        }
+                                        if (canManage) {
+                                            Box(
+                                                Modifier.pressScaleClickable(shape = CircleShape) {
+                                                    editingId = area.id; name = area.name; model.clearError()
+                                                }.background(colors.accentSoft).padding(horizontal = 10.dp, vertical = 6.dp),
+                                            ) { PinkText(stringResource(R.string.area_rename), style = PinkType.caption, color = colors.accentDeep) }
+                                            Box(
+                                                Modifier.pressScaleClickable(shape = CircleShape) { model.delete(area) }
+                                                    .background(colors.highRisk.fill).padding(horizontal = 10.dp, vertical = 6.dp),
+                                            ) { PinkText(stringResource(R.string.action_delete), style = PinkType.caption, color = colors.highRisk.ink) }
+                                        }
                                     }
                                 }
                             } else null,
@@ -160,6 +170,7 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
     val failed by model.failed.collectAsStateWithLifecycle()
     val pinState by container.pin.state.collectAsStateWithLifecycle()
     val autoState by container.autoBackup.state.collectAsStateWithLifecycle()
+    val syncSession by container.syncManager.sessionState.collectAsStateWithLifecycle()
     val themeStore = LocalThemeStore.current
     val colors = Pink.colors
     val context = LocalContext.current
@@ -238,14 +249,33 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
     }
 
     FormColumn(modifier) {
-        TeamSyncSettingsSection(
+        SyncModeSettingsSection(
             container = container,
-            areas = areas,
             onMessage = { msg, isErr ->
                 autoStatusMsg = msg
                 autoStatusError = isErr
             },
         )
+
+        when (syncSession.syncMode) {
+            SyncMode.OFFLINE_ONLY -> Unit
+            SyncMode.WHATSAPP_SYNC -> WhatsAppSyncSettingsSection(
+                container = container,
+                areas = areas,
+                onMessage = { msg, isErr ->
+                    autoStatusMsg = msg
+                    autoStatusError = isErr
+                },
+            )
+            SyncMode.SUPABASE_SYNC -> TeamSyncSettingsSection(
+                container = container,
+                areas = areas,
+                onMessage = { msg, isErr ->
+                    autoStatusMsg = msg
+                    autoStatusError = isErr
+                },
+            )
+        }
 
         InsetGroupedSection(header = stringResource(R.string.theme_header)) {
             row {
