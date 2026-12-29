@@ -25,9 +25,14 @@ val RECOVERY_QUESTION_RES: List<Int> = listOf(
     R.string.pin_q_6,
 )
 
-fun pbkdf2(secret: CharArray, salt: ByteArray): ByteArray =
-    SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        .generateSecret(PBEKeySpec(secret, salt, 210_000, 256)).encoded
+fun pbkdf2(secret: CharArray, salt: ByteArray): ByteArray {
+    val spec = PBEKeySpec(secret, salt, 210_000, 256)
+    return try {
+        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+    } finally {
+        spec.clearPassword()
+    }
+}
 
 data class PinLockState(
     val enabled: Boolean = false,
@@ -76,7 +81,7 @@ class PinManager(context: Context, private val crypto: KeystoreCrypto) {
     }
 
     private fun normalizeAnswer(answer: String): String =
-        answer.trim().lowercase().replace(Regex("\\s+"), " ")
+        answer.trim().lowercase().replace(MULTI_SPACE_REGEX, " ")
 
     private fun encodeSecretHash(secret: CharArray): String {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -245,5 +250,9 @@ class PinManager(context: Context, private val crypto: KeystoreCrypto) {
         editor.commit()
         refresh()
         return ok
+    }
+
+    companion object {
+        private val MULTI_SPACE_REGEX = Regex("""\s+""")
     }
 }

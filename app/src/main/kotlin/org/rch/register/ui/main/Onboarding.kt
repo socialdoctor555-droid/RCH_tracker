@@ -37,7 +37,7 @@ class OnboardingStore(context: Context) {
 
     fun markCompleted() {
         completed = true
-        prefs.edit().putBoolean(KEY_COMPLETED, true).commit()
+        prefs.edit().putBoolean(KEY_COMPLETED, true).apply()
     }
 
     companion object {

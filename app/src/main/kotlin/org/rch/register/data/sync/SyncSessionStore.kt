@@ -67,6 +67,11 @@ data class SyncSessionState(
 class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    private val cacheLock = Any()
+    private var uploadedPhotosCache: HashSet<String>? = null
+    private var clearedPhotosCache: HashSet<String>? = null
+    private var waExportCursorsCache: HashMap<String, Long>? = null
+
     private val _state = MutableStateFlow(loadState())
     val state: StateFlow<SyncSessionState> = _state.asStateFlow()
 
@@ -120,7 +125,7 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
     }
 
     fun setSyncMode(mode: SyncMode) {
-        prefs.edit().putString(K_SYNC_MODE, mode.name).commit()
+        prefs.edit().putString(K_SYNC_MODE, mode.name).apply()
         refreshState()
     }
 
@@ -141,7 +146,7 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
         prefs.edit()
             .putString(K_WA_ROLE, role.name)
             .putString(K_WA_NAME, displayName.trim())
-            .commit()
+            .apply()
         refreshState()
     }
 
@@ -173,18 +178,36 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
         refreshState()
     }
 
-    fun getWhatsAppLastExportFor(scopeKey: String): Long {
-        val raw = prefs.getString(K_WA_EXPORT_CURSORS, null) ?: return 0L
-        return runCatching { JSONObject(raw).optLong(scopeKey, 0L) }.getOrDefault(0L)
+    private fun waCursorsLocked(): HashMap<String, Long> {
+        waExportCursorsCache?.let { return it }
+        val raw = prefs.getString(K_WA_EXPORT_CURSORS, null)
+        val parsed = HashMap<String, Long>()
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                val obj = JSONObject(raw)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    parsed[k] = obj.optLong(k, 0L)
+                }
+            }
+        }
+        waExportCursorsCache = parsed
+        return parsed
+    }
+
+    fun getWhatsAppLastExportFor(scopeKey: String): Long = synchronized(cacheLock) {
+        waCursorsLocked()[scopeKey] ?: 0L
     }
 
     fun recordWhatsAppExport(scopeKey: String, now: Long = System.currentTimeMillis()) {
-        val obj = runCatching {
-            JSONObject(prefs.getString(K_WA_EXPORT_CURSORS, null) ?: "{}")
-        }.getOrElse { JSONObject() }
-        obj.put(scopeKey, now)
+        val encoded = synchronized(cacheLock) {
+            val map = waCursorsLocked()
+            map[scopeKey] = now
+            JSONObject().apply { map.forEach { (k, v) -> put(k, v) } }.toString()
+        }
         prefs.edit()
-            .putString(K_WA_EXPORT_CURSORS, obj.toString())
+            .putString(K_WA_EXPORT_CURSORS, encoded)
             .putLong(K_WA_LAST_EXPORT, now)
             .apply()
         refreshState()
@@ -277,27 +300,49 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
         refreshState()
     }
 
-    fun isPhotoUploaded(name: String): Boolean =
-        name in prefs.getStringSet(K_UPLOADED_PHOTOS, emptySet()).orEmpty()
-
-    fun markPhotoUploaded(name: String) {
-        val updated = HashSet(prefs.getStringSet(K_UPLOADED_PHOTOS, emptySet()).orEmpty())
-        if (updated.add(name)) {
-            prefs.edit().putStringSet(K_UPLOADED_PHOTOS, updated).apply()
+    private fun uploadedLocked(): HashSet<String> {
+        uploadedPhotosCache?.let { return it }
+        return HashSet(prefs.getStringSet(K_UPLOADED_PHOTOS, emptySet()).orEmpty()).also {
+            uploadedPhotosCache = it
         }
     }
 
-    fun isPhotoCloudCleared(name: String): Boolean =
-        name in prefs.getStringSet(K_CLEARED_PHOTOS, emptySet()).orEmpty()
+    private fun clearedLocked(): HashSet<String> {
+        clearedPhotosCache?.let { return it }
+        return HashSet(prefs.getStringSet(K_CLEARED_PHOTOS, emptySet()).orEmpty()).also {
+            clearedPhotosCache = it
+        }
+    }
+
+    fun isPhotoUploaded(name: String): Boolean = synchronized(cacheLock) {
+        name in uploadedLocked()
+    }
+
+    fun markPhotoUploaded(name: String) {
+        val snapshot = synchronized(cacheLock) {
+            val set = uploadedLocked()
+            if (set.add(name)) HashSet(set) else null
+        }
+        if (snapshot != null) {
+            prefs.edit().putStringSet(K_UPLOADED_PHOTOS, snapshot).apply()
+        }
+    }
+
+    fun isPhotoCloudCleared(name: String): Boolean = synchronized(cacheLock) {
+        name in clearedLocked()
+    }
 
     fun markPhotoCloudCleared(name: String) {
-        val cleared = HashSet(prefs.getStringSet(K_CLEARED_PHOTOS, emptySet()).orEmpty())
-        cleared.add(name)
-        val uploaded = HashSet(prefs.getStringSet(K_UPLOADED_PHOTOS, emptySet()).orEmpty())
-        uploaded.remove(name)
+        val (clearedSnap, uploadedSnap) = synchronized(cacheLock) {
+            val cleared = clearedLocked()
+            cleared.add(name)
+            val uploaded = uploadedLocked()
+            uploaded.remove(name)
+            HashSet(cleared) to HashSet(uploaded)
+        }
         prefs.edit()
-            .putStringSet(K_CLEARED_PHOTOS, cleared)
-            .putStringSet(K_UPLOADED_PHOTOS, uploaded)
+            .putStringSet(K_CLEARED_PHOTOS, clearedSnap)
+            .putStringSet(K_UPLOADED_PHOTOS, uploadedSnap)
             .apply()
     }
 
@@ -336,6 +381,10 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
 
     /** Clears only Supabase session keys; keeps active SyncMode and WhatsApp settings intact. */
     fun signOut() {
+        synchronized(cacheLock) {
+            uploadedPhotosCache = null
+            clearedPhotosCache = null
+        }
         prefs.edit()
             .remove(K_ACCESS_TOKEN)
             .remove(K_REFRESH_TOKEN)

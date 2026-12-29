@@ -225,6 +225,24 @@ object VisitPhotoPaths {
         return out
     }
 
+    /** Zero-allocation count for list badges (avoids creating lists/sets on recomposition). */
+    fun count(raw: String?): Int {
+        if (raw.isNullOrBlank()) return 0
+        var n = 0
+        var start = 0
+        val len = raw.length
+        while (start < len) {
+            val comma = raw.indexOf(',', start).let { if (it == -1) len else it }
+            var s = start
+            var e = comma
+            while (s < e && raw[s].isWhitespace()) s++
+            while (e > s && raw[e - 1].isWhitespace()) e--
+            if (e - s >= 5) n++
+            start = comma + 1
+        }
+        return n
+    }
+
     fun encode(paths: List<String>): String {
         if (paths.isEmpty()) return ""
         val seen = LinkedHashSet<String>()

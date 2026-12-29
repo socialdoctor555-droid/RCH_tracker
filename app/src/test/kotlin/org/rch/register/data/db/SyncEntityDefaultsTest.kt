@@ -79,5 +79,9 @@ class SyncEntityDefaultsTest {
         assertEquals("a1.enc,b2.enc,c3.enc,d4.enc", encoded)
         assertEquals(listOf("a1.enc", "b2.enc", "c3.enc", "d4.enc"), VisitPhotoPaths.parse(encoded))
         assertEquals(listOf("p1.enc", "p2.enc"), VisitPhotoPaths.parse(" p1.enc , , p2.enc , p1.enc "))
+        assertEquals(0, VisitPhotoPaths.count(""))
+        assertEquals(0, VisitPhotoPaths.count("   "))
+        assertEquals(1, VisitPhotoPaths.count("a1.enc"))
+        assertEquals(4, VisitPhotoPaths.count(encoded))
     }
 }

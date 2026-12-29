@@ -25,7 +25,7 @@ import org.rch.register.data.db.currentAgeYears
 import kotlinx.coroutines.launch
 import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.displayPhotoPath
-import org.rch.register.data.db.reportPhotoList
+import org.rch.register.data.db.VisitPhotoPaths
 import org.rch.register.data.sync.StaffRole
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.DueState
@@ -338,9 +338,9 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                     val hasAnyPhoto = w.profilePhotoPath != null ||
                         w.aadhaarFrontPhotoPath != null ||
                         w.aadhaarBackPhotoPath != null ||
-                        d.visits.any { it.usgEncryptedPhotoPath != null || it.reportPhotoList().isNotEmpty() } ||
-                        d.pnc.any { it.reportPhotoList().isNotEmpty() } ||
-                        d.delivery?.babies.orEmpty().any { b -> b.visits.any { it.reportPhotoList().isNotEmpty() } }
+                        d.visits.any { it.usgEncryptedPhotoPath != null || it.reportPhotoPaths.isNotBlank() } ||
+                        d.pnc.any { it.reportPhotoPaths.isNotBlank() } ||
+                        d.delivery?.babies.orEmpty().any { b -> b.visits.any { it.reportPhotoPaths.isNotBlank() } }
                     if (syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM && hasAnyPhoto) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             CupertinoButton(
@@ -430,7 +430,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                         val docManyFmt = stringResource(R.string.visit_reports_badge_many)
                         InsetGroupedSection(header = stringResource(S.sec_anc_history)) {
                             d.visits.forEach { v ->
-                                val docCount = v.reportPhotoList().size
+                                val docCount = VisitPhotoPaths.count(v.reportPhotoPaths)
                                 val docBadge = when (docCount) {
                                     0 -> null
                                     1 -> docOne
@@ -481,7 +481,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                         InsetGroupedSection(header = stringResource(S.sec_pnc_schedule)) {
                             d.pnc.forEach { v ->
                                 val state = container.rules.followUpState(v.status, v.scheduledDate, today)
-                                val docCount = v.reportPhotoList().size
+                                val docCount = VisitPhotoPaths.count(v.reportPhotoPaths)
                                 val docBadge = when (docCount) {
                                     0 -> null
                                     1 -> postDocOne
@@ -508,7 +508,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                         InsetGroupedSection(header = "${record.baby.label} · ${pretty(record.baby.outcomeType)}") {
                             record.visits.forEach { v ->
                                 val state = container.rules.followUpState(v.status, v.scheduledDate, today)
-                                val docCount = v.reportPhotoList().size
+                                val docCount = VisitPhotoPaths.count(v.reportPhotoPaths)
                                 val docBadge = when (docCount) {
                                     0 -> null
                                     1 -> postDocOne

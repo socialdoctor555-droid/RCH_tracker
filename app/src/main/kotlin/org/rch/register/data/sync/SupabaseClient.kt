@@ -1,5 +1,6 @@
 package org.rch.register.data.sync
 
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -452,6 +453,8 @@ class SupabaseClient(
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(45, TimeUnit.SECONDS)
+            .callTimeout(60, TimeUnit.SECONDS)
+            .connectionPool(ConnectionPool(3, 2, TimeUnit.MINUTES))
             .retryOnConnectionFailure(true)
             .build()
     }

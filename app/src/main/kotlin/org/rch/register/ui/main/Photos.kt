@@ -63,6 +63,8 @@ import kotlin.math.roundToInt
 
 private val secureFullScreen =
     DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+private val DocThumbShape = RoundedCornerShape(10.dp)
+private val ReportThumbShape = RoundedCornerShape(12.dp)
 
 /**
  * Small circular patient avatar:
@@ -84,7 +86,9 @@ fun PatientAvatar(
         initialValue = photoPath?.let(container.repository::cachedThumbnail),
         key1 = photoPath,
     ) {
-        value = photoPath?.let { name -> runCatching { container.repository.loadThumbnail(name) }.getOrNull() }
+        if (value == null && photoPath != null) {
+            value = runCatching { container.repository.loadThumbnail(photoPath) }.getOrNull()
+        }
     }
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
 
@@ -138,10 +142,12 @@ private fun DocumentThumbnail(
         initialValue = container.repository.cachedThumbnail(photoPath),
         key1 = photoPath,
     ) {
-        value = runCatching { container.repository.loadThumbnail(photoPath) }.getOrNull()
+        if (value == null) {
+            value = runCatching { container.repository.loadThumbnail(photoPath) }.getOrNull()
+        }
     }
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = DocThumbShape
     Box(
         Modifier.size(width = 64.dp, height = 44.dp)
             .pressScaleClickable(shape = shape, onClick = onClick)
@@ -669,10 +675,12 @@ private fun ReportPageThumbnail(
         initialValue = container.repository.cachedThumbnail(photoPath),
         key1 = photoPath,
     ) {
-        value = runCatching { container.repository.loadThumbnail(photoPath) }.getOrNull()
+        if (value == null) {
+            value = runCatching { container.repository.loadThumbnail(photoPath) }.getOrNull()
+        }
     }
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = ReportThumbShape
     Box(
         Modifier.size(width = 82.dp, height = 106.dp)
             .pressScaleClickable(shape = shape, onClick = onClick)

@@ -125,7 +125,8 @@ class WhatsAppSyncManager(
             val fileKey = WhatsAppSyncCrypto.deriveFileKey(masterKey, fileSalt)
             val keyId = WhatsAppSyncCrypto.keyFingerprint(masterKey)
             try {
-                val dao = dbProvider().syncDao()
+                val db = dbProvider()
+                val dao = db.syncDao()
                 val scopeKey = area?.recordUuid ?: SCOPE_ALL
                 val lastExport = if (mode == WhatsAppExportMode.DELTA) {
                     session.getWhatsAppLastExportFor(scopeKey)
@@ -136,30 +137,30 @@ class WhatsAppSyncManager(
                     WhatsAppExportMode.FULL
                 }
 
-                val allAreas = if (area != null) {
-                    listOfNotNull(dao.findAreaById(area.id))
-                } else {
-                    dao.allAreas()
+                lateinit var allAreas: List<AreaEntity>
+                lateinit var allWomen: List<PregnantWomanEntity>
+                lateinit var allAnc: List<AncVisitEntity>
+                lateinit var allDeliveries: List<DeliveryOutcomeEntity>
+                lateinit var allNewborns: List<NewbornEntity>
+                lateinit var allPnc: List<PncVisitEntity>
+                lateinit var allHbnc: List<HbncVisitEntity>
+                // Read all 7 tables inside one transaction for a consistent point-in-time snapshot.
+                db.withTransaction {
+                    allAreas = if (area != null) listOfNotNull(dao.findAreaById(area.id)) else dao.allAreas()
+                    allWomen = if (area != null) dao.womenByArea(area.id) else dao.allWomen()
+                    val pwIds = allWomen.map { it.id }
+                    allAnc = pwIds.chunked(400).flatMap { dao.ancByPwIds(it) }
+                    allDeliveries = pwIds.chunked(400).flatMap { dao.deliveriesByPwIds(it) }
+                    val deliveryIds = allDeliveries.map { it.id }
+                    allNewborns = deliveryIds.chunked(400).flatMap { dao.newbornsByDeliveryIds(it) }
+                    val newbornIds = allNewborns.map { it.id }
+                    allPnc = pwIds.chunked(400).flatMap { dao.pncByPwIds(it) }
+                    allHbnc = newbornIds.chunked(400).flatMap { dao.hbncByNewbornIds(it) }
                 }
                 val areaById = allAreas.associateBy { it.id }
-
-                val allWomen = if (area != null) {
-                    dao.womenByArea(area.id)
-                } else {
-                    dao.allWomen()
-                }
                 val womanById = allWomen.associateBy { it.id }
-                val pwIds = allWomen.map { it.id }
-
-                val allAnc = pwIds.chunked(400).flatMap { dao.ancByPwIds(it) }
-                val allDeliveries = pwIds.chunked(400).flatMap { dao.deliveriesByPwIds(it) }
                 val deliveryById = allDeliveries.associateBy { it.id }
-                val deliveryIds = allDeliveries.map { it.id }
-                val allNewborns = deliveryIds.chunked(400).flatMap { dao.newbornsByDeliveryIds(it) }
                 val newbornById = allNewborns.associateBy { it.id }
-                val newbornIds = allNewborns.map { it.id }
-                val allPnc = pwIds.chunked(400).flatMap { dao.pncByPwIds(it) }
-                val allHbnc = newbornIds.chunked(400).flatMap { dao.hbncByNewbornIds(it) }
 
                 // Filter for delta mode while keeping parent closure so foreign keys always resolve on import.
                 val since = if (effectiveMode == WhatsAppExportMode.DELTA) lastExport else -1L
@@ -523,6 +524,27 @@ class WhatsAppSyncManager(
             var skipped = 0
             val wantedPhotos = HashSet<String>()
 
+            val areaUuidToId = HashMap<String, Long?>()
+            val womanUuidToId = HashMap<String, Long?>()
+            val deliveryUuidToId = HashMap<String, Long?>()
+            val newbornUuidToId = HashMap<String, Long?>()
+
+            suspend fun resolveAreaId(uuid: String): Long? =
+                if (areaUuidToId.containsKey(uuid)) areaUuidToId[uuid]
+                else dao.findAreaByUuid(uuid)?.id.also { areaUuidToId[uuid] = it }
+
+            suspend fun resolveWomanId(uuid: String): Long? =
+                if (womanUuidToId.containsKey(uuid)) womanUuidToId[uuid]
+                else dao.findWomanByUuid(uuid)?.id.also { womanUuidToId[uuid] = it }
+
+            suspend fun resolveDeliveryId(uuid: String): Long? =
+                if (deliveryUuidToId.containsKey(uuid)) deliveryUuidToId[uuid]
+                else dao.findDeliveryByUuid(uuid)?.id.also { deliveryUuidToId[uuid] = it }
+
+            suspend fun resolveNewbornId(uuid: String): Long? =
+                if (newbornUuidToId.containsKey(uuid)) newbornUuidToId[uuid]
+                else dao.findNewbornByUuid(uuid)?.id.also { newbornUuidToId[uuid] = it }
+
             db.withTransaction {
                 // 1. Areas
                 for (i in 0 until areasArr.length()) {
@@ -531,13 +553,16 @@ class WhatsAppSyncManager(
                     val remoteTs = row.optLong("client_updated_at", 0L)
                     val existing = dao.findAreaByUuid(uuid)
                     if (existing == null) {
-                        dao.insertArea(SyncPayloadMapper.areaFromRemote(row, 0L))
+                        areaUuidToId[uuid] = dao.insertArea(SyncPayloadMapper.areaFromRemote(row, 0L))
                         added++
-                    } else if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
-                        dao.updateArea(SyncPayloadMapper.areaFromRemote(row, existing.id))
-                        updated++
                     } else {
-                        skipped++
+                        areaUuidToId[uuid] = existing.id
+                        if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
+                            dao.updateArea(SyncPayloadMapper.areaFromRemote(row, existing.id))
+                            updated++
+                        } else {
+                            skipped++
+                        }
                     }
                 }
 
@@ -546,7 +571,7 @@ class WhatsAppSyncManager(
                     val row = womenArr.getJSONObject(i)
                     val uuid = row.getString("uuid")
                     val areaUuid = row.optString("area_uuid")
-                    val area = dao.findAreaByUuid(areaUuid) ?: continue
+                    val areaId = resolveAreaId(areaUuid) ?: continue
                     val remoteTs = row.optLong("client_updated_at", 0L)
                     val existing = dao.findWomanByUuid(uuid)
                     val payload = row.optJSONObject("payload") ?: JSONObject()
@@ -565,16 +590,18 @@ class WhatsAppSyncManager(
                             TeamE2eeCrypto.isEncryptedString(aadhaarRaw) -> existing?.aadhaarEncrypted
                             else -> crypto.encryptText(aadhaarRaw)
                         }
-                        val entity = SyncPayloadMapper.womanFromRemote(row, existing?.id ?: 0L, area.id, localAadhaar)
+                        val entity = SyncPayloadMapper.womanFromRemote(row, existing?.id ?: 0L, areaId, localAadhaar)
                         if (existing == null) {
-                            dao.insertWoman(entity)
+                            womanUuidToId[uuid] = dao.insertWoman(entity)
                             added++
                         } else {
                             dao.updateWoman(entity)
+                            womanUuidToId[uuid] = existing.id
                             updated++
                         }
                         incomingPhotos.forEach { wantedPhotos.add(it) }
                     } else {
+                        womanUuidToId[uuid] = existing.id
                         incomingPhotos.filter { !photos.exists(it) }.forEach { wantedPhotos.add(it) }
                         skipped++
                     }
@@ -584,7 +611,7 @@ class WhatsAppSyncManager(
                 for (i in 0 until ancArr.length()) {
                     val row = ancArr.getJSONObject(i)
                     val uuid = row.getString("uuid")
-                    val pw = dao.findWomanByUuid(row.optString("pw_uuid")) ?: continue
+                    val pwId = resolveWomanId(row.optString("pw_uuid")) ?: continue
                     val remoteTs = row.optLong("client_updated_at", 0L)
                     val payload = row.optJSONObject("payload") ?: JSONObject()
                     val usgPhoto = if (payload.isNull("usgEncryptedPhotoPath")) null
@@ -594,7 +621,7 @@ class WhatsAppSyncManager(
                     val existing = dao.findAncByUuid(uuid)
                     if (existing != null) {
                         if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
-                            dao.updateAnc(SyncPayloadMapper.ancFromRemote(row, existing.id, pw.id))
+                            dao.updateAnc(SyncPayloadMapper.ancFromRemote(row, existing.id, pwId))
                             visitPhotos.forEach { wantedPhotos.add(it) }
                             updated++
                         } else {
@@ -603,12 +630,12 @@ class WhatsAppSyncManager(
                         }
                     } else {
                         var visitNum = payload.optInt("visitNumber", 1)
-                        if (dao.findAncByNaturalKey(pw.id, visitNum) != null) {
+                        if (dao.findAncByNaturalKey(pwId, visitNum) != null) {
                             var candidate = visitNum + 1
-                            while (dao.findAncByNaturalKey(pw.id, candidate) != null) candidate++
+                            while (dao.findAncByNaturalKey(pwId, candidate) != null) candidate++
                             visitNum = candidate
                         }
-                        dao.insertAnc(SyncPayloadMapper.ancFromRemote(row, 0L, pw.id, visitNumberOverride = visitNum))
+                        dao.insertAnc(SyncPayloadMapper.ancFromRemote(row, 0L, pwId, visitNumberOverride = visitNum))
                         visitPhotos.forEach { wantedPhotos.add(it) }
                         added++
                     }
@@ -618,17 +645,20 @@ class WhatsAppSyncManager(
                 for (i in 0 until deliveriesArr.length()) {
                     val row = deliveriesArr.getJSONObject(i)
                     val uuid = row.getString("uuid")
-                    val pw = dao.findWomanByUuid(row.optString("pw_uuid")) ?: continue
+                    val pwId = resolveWomanId(row.optString("pw_uuid")) ?: continue
                     val remoteTs = row.optLong("client_updated_at", 0L)
-                    val existing = dao.findDeliveryByUuid(uuid) ?: dao.findDeliveryByPwId(pw.id)
+                    val existing = dao.findDeliveryByUuid(uuid) ?: dao.findDeliveryByPwId(pwId)
                     if (existing == null) {
-                        dao.insertDelivery(SyncPayloadMapper.deliveryFromRemote(row, 0L, pw.id))
+                        deliveryUuidToId[uuid] = dao.insertDelivery(SyncPayloadMapper.deliveryFromRemote(row, 0L, pwId))
                         added++
-                    } else if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
-                        dao.updateDelivery(SyncPayloadMapper.deliveryFromRemote(row, existing.id, pw.id))
-                        updated++
                     } else {
-                        skipped++
+                        deliveryUuidToId[uuid] = existing.id
+                        if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
+                            dao.updateDelivery(SyncPayloadMapper.deliveryFromRemote(row, existing.id, pwId))
+                            updated++
+                        } else {
+                            skipped++
+                        }
                     }
                 }
 
@@ -637,20 +667,23 @@ class WhatsAppSyncManager(
                     val row = newbornsArr.getJSONObject(i)
                     val uuid = row.getString("uuid")
                     val payload = row.optJSONObject("payload") ?: JSONObject()
-                    val delivery = dao.findDeliveryByUuid(payload.optString("deliveryUuid"))
-                        ?: dao.findWomanByUuid(row.optString("pw_uuid"))?.let { dao.findDeliveryByPwId(it.id) }
+                    val deliveryId = resolveDeliveryId(payload.optString("deliveryUuid"))
+                        ?: resolveWomanId(row.optString("pw_uuid"))?.let { dao.findDeliveryByPwId(it)?.id }
                         ?: continue
                     val babyIndex = payload.optInt("babyIndex", 1)
                     val remoteTs = row.optLong("client_updated_at", 0L)
-                    val existing = dao.findNewbornByUuid(uuid) ?: dao.findNewbornByNaturalKey(delivery.id, babyIndex)
+                    val existing = dao.findNewbornByUuid(uuid) ?: dao.findNewbornByNaturalKey(deliveryId, babyIndex)
                     if (existing == null) {
-                        dao.insertNewborn(SyncPayloadMapper.newbornFromRemote(row, 0L, delivery.id))
+                        newbornUuidToId[uuid] = dao.insertNewborn(SyncPayloadMapper.newbornFromRemote(row, 0L, deliveryId))
                         added++
-                    } else if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
-                        dao.updateNewborn(SyncPayloadMapper.newbornFromRemote(row, existing.id, delivery.id))
-                        updated++
                     } else {
-                        skipped++
+                        newbornUuidToId[uuid] = existing.id
+                        if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
+                            dao.updateNewborn(SyncPayloadMapper.newbornFromRemote(row, existing.id, deliveryId))
+                            updated++
+                        } else {
+                            skipped++
+                        }
                     }
                 }
 
@@ -658,18 +691,18 @@ class WhatsAppSyncManager(
                 for (i in 0 until pncArr.length()) {
                     val row = pncArr.getJSONObject(i)
                     val uuid = row.getString("uuid")
-                    val pw = dao.findWomanByUuid(row.optString("pw_uuid")) ?: continue
+                    val pwId = resolveWomanId(row.optString("pw_uuid")) ?: continue
                     val payload = row.optJSONObject("payload") ?: JSONObject()
                     val dayNum = payload.optInt("dayNumber", 1)
                     val remoteTs = row.optLong("client_updated_at", 0L)
                     val pncPhotos = VisitPhotoPaths.parse(payload.optString("reportPhotoPaths", ""))
-                    val existing = dao.findPncByUuid(uuid) ?: dao.findPncByNaturalKey(pw.id, dayNum)
+                    val existing = dao.findPncByUuid(uuid) ?: dao.findPncByNaturalKey(pwId, dayNum)
                     if (existing == null) {
-                        dao.insertPnc(SyncPayloadMapper.pncFromRemote(row, 0L, pw.id))
+                        dao.insertPnc(SyncPayloadMapper.pncFromRemote(row, 0L, pwId))
                         pncPhotos.forEach { wantedPhotos.add(it) }
                         added++
                     } else if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
-                        dao.updatePnc(SyncPayloadMapper.pncFromRemote(row, existing.id, pw.id))
+                        dao.updatePnc(SyncPayloadMapper.pncFromRemote(row, existing.id, pwId))
                         pncPhotos.forEach { wantedPhotos.add(it) }
                         updated++
                     } else {
@@ -683,17 +716,17 @@ class WhatsAppSyncManager(
                     val row = hbncArr.getJSONObject(i)
                     val uuid = row.getString("uuid")
                     val payload = row.optJSONObject("payload") ?: JSONObject()
-                    val newborn = dao.findNewbornByUuid(payload.optString("newbornUuid")) ?: continue
+                    val newbornId = resolveNewbornId(payload.optString("newbornUuid")) ?: continue
                     val dayNum = payload.optInt("dayNumber", 1)
                     val remoteTs = row.optLong("client_updated_at", 0L)
                     val hbncPhotos = VisitPhotoPaths.parse(payload.optString("reportPhotoPaths", ""))
-                    val existing = dao.findHbncByUuid(uuid) ?: dao.findHbncByNaturalKey(newborn.id, dayNum)
+                    val existing = dao.findHbncByUuid(uuid) ?: dao.findHbncByNaturalKey(newbornId, dayNum)
                     if (existing == null) {
-                        dao.insertHbnc(SyncPayloadMapper.hbncFromRemote(row, 0L, newborn.id))
+                        dao.insertHbnc(SyncPayloadMapper.hbncFromRemote(row, 0L, newbornId))
                         hbncPhotos.forEach { wantedPhotos.add(it) }
                         added++
                     } else if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
-                        dao.updateHbnc(SyncPayloadMapper.hbncFromRemote(row, existing.id, newborn.id))
+                        dao.updateHbnc(SyncPayloadMapper.hbncFromRemote(row, existing.id, newbornId))
                         hbncPhotos.forEach { wantedPhotos.add(it) }
                         updated++
                     } else {
@@ -703,15 +736,22 @@ class WhatsAppSyncManager(
                 }
             }
 
-            // Pass 3: commit verified pre-encrypted photos into PhotoStore.
+            // Drop parsed table JSON arrays before moving photos so GC can reclaim heap promptly.
+            areasArr = JSONArray()
+            womenArr = JSONArray()
+            ancArr = JSONArray()
+            deliveriesArr = JSONArray()
+            newbornsArr = JSONArray()
+            pncArr = JSONArray()
+            hbncArr = JSONArray()
+
+            // Pass 3: move verified pre-encrypted photos into PhotoStore with zero-copy atomic rename.
             var photosSaved = 0
             for (name in stagedPhotos) {
                 if (name in wantedPhotos) {
                     val staged = File(tempDir, name)
-                    if (staged.exists() && staged.length() > 0L) {
-                        if (photos.writePreEncrypted(name, staged.readBytes())) {
-                            photosSaved++
-                        }
+                    if (photos.movePreEncryptedFrom(name, staged)) {
+                        photosSaved++
                     }
                 }
             }

@@ -27,3 +27,4 @@ HPLorg/rch/register/ui/main/Onboarding**;->**(**)**
 HPLorg/rch/register/data/sync/**;->**(**)**
 HPLorg/rch/register/ui/main/SyncUi**;->**(**)**
 HPLorg/rch/register/ui/main/SyncInvitesUi**;->**(**)**
+HPLorg/rch/register/ui/main/WhatsAppSyncUi**;->**(**)**

@@ -25,3 +25,8 @@ Lorg/rch/register/ui/viewmodel/BaseViewModel;
 Lorg/rch/register/ui/viewmodel/DashboardViewModel;
 Lorg/rch/register/ui/viewmodel/AreaViewModel;
 Lorg/rch/register/ui/viewmodel/ViewModels;
+Lorg/rch/register/data/sync/SyncConfig;
+Lorg/rch/register/data/sync/SyncMode;
+Lorg/rch/register/data/sync/SyncSessionState;
+Lorg/rch/register/data/sync/SyncSessionStore;
+Lorg/rch/register/data/sync/SyncRunState;

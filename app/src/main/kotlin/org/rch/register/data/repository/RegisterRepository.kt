@@ -397,9 +397,12 @@ class RegisterRepository(
 
     fun cachedThumbnail(name: String): Bitmap? = photos.cachedThumbnail(name)
 
-    suspend fun loadThumbnail(name: String): Bitmap? = withContext(Dispatchers.IO) {
-        if (!photos.exists(name) && !ensurePhotoLocal(name)) return@withContext null
-        runCatching { photos.loadThumbnail(name) }.getOrNull()
+    suspend fun loadThumbnail(name: String): Bitmap? {
+        photos.cachedThumbnail(name)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            if (!photos.exists(name) && !ensurePhotoLocal(name)) return@withContext null
+            runCatching { photos.loadThumbnail(name) }.getOrNull()
+        }
     }
 
     suspend fun loadPhoto(name: String): Bitmap? = withContext(Dispatchers.IO) {
