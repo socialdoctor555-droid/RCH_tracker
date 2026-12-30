@@ -36,6 +36,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -468,7 +470,13 @@ fun CupertinoButton(
     }
 }
 
-/** [inline] puts the label left and the value right, for rows inside an InsetGroupedSection. */
+private val PasswordDefaultKeyboard = KeyboardOptions(keyboardType = KeyboardType.Password)
+
+/**
+ * [inline] puts the label left and the value right, for rows inside an InsetGroupedSection.
+ * Any field using [PasswordVisualTransformation] automatically gets a trailing eye icon
+ * to toggle visibility without keeping plaintext across screen/lock resets.
+ */
 @Composable
 fun CupertinoTextField(
     value: String,
@@ -488,6 +496,22 @@ fun CupertinoTextField(
     val focused by source.collectIsFocusedAsState()
     val errTone = colors.fieldError
     val hasError = error != null
+    val isPasswordField = visualTransformation is PasswordVisualTransformation
+    var passwordVisible by remember(isPasswordField) { mutableStateOf(false) }
+    val effectiveTransformation = if (isPasswordField && passwordVisible) {
+        VisualTransformation.None
+    } else {
+        visualTransformation
+    }
+    val effectiveKeyboard = if (isPasswordField && keyboardOptions == KeyboardOptions.Default) {
+        PasswordDefaultKeyboard
+    } else {
+        keyboardOptions
+    }
+    val toggleContentDesc = if (isPasswordField) {
+        stringResource(if (passwordVisible) R.string.cd_hide_password else R.string.cd_show_password)
+    } else null
+
     val ring by animateColorAsState(
         when {
             hasError -> errTone.ink
@@ -512,8 +536,8 @@ fun CupertinoTextField(
             textAlign = align,
             fontFeatureSettings = "tnum",
         ),
-        keyboardOptions = keyboardOptions,
-        visualTransformation = visualTransformation,
+        keyboardOptions = effectiveKeyboard,
+        visualTransformation = effectiveTransformation,
         interactionSource = source,
         cursorBrush = SolidColor(if (hasError) errTone.ink else colors.accent),
         decorationBox = { field ->
@@ -529,6 +553,29 @@ fun CupertinoTextField(
                     field()
                 }
             }
+            val eyeToggle: @Composable () -> Unit = {
+                Box(
+                    Modifier.size(34.dp)
+                        .pressScaleClickable(
+                            enabled = enabled,
+                            shape = CircleShape,
+                            onClickLabel = toggleContentDesc,
+                            onClick = { passwordVisible = !passwordVisible },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PinkIcon(
+                        icon = if (passwordVisible) R.drawable.ic_eye_off else R.drawable.ic_eye,
+                        contentDescription = toggleContentDesc,
+                        tint = when {
+                            !enabled -> colors.textTertiary
+                            passwordVisible -> colors.accentDeep
+                            else -> colors.textSecondary
+                        },
+                        size = 20.dp,
+                    )
+                }
+            }
             Column {
                 if (inline) {
                     Row(
@@ -537,7 +584,7 @@ fun CupertinoTextField(
                             .border(1.5.dp, ring, InlineFieldShape)
                             .heightIn(min = 44.dp).padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         PinkText(
                             label,
@@ -545,6 +592,7 @@ fun CupertinoTextField(
                             color = if (hasError) errTone.ink else colors.textPrimary,
                         )
                         input(Modifier.weight(1f))
+                        if (isPasswordField) eyeToggle()
                     }
                 } else {
                     PinkText(
@@ -553,13 +601,23 @@ fun CupertinoTextField(
                         PinkType.footnote,
                         if (hasError) errTone.ink else colors.textSecondary,
                     )
-                    Box(
+                    Row(
                         Modifier.fillMaxWidth().clip(BoxFieldShape)
                             .background(if (hasError) errTone.fill else colors.field)
                             .border(1.5.dp, ring, BoxFieldShape)
-                            .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) { input(Modifier.fillMaxWidth()) }
+                            .heightIn(min = 48.dp)
+                            .padding(
+                                start = 14.dp,
+                                end = if (isPasswordField) 8.dp else 14.dp,
+                                top = if (isPasswordField) 6.dp else 12.dp,
+                                bottom = if (isPasswordField) 6.dp else 12.dp,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        input(Modifier.weight(1f))
+                        if (isPasswordField) eyeToggle()
+                    }
                 }
                 if (error != null) PinkText(
                     error, Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),

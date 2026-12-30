@@ -103,4 +103,6 @@
     <string name="auto_backup_notif_failed_body">Could not write to backup folder. Open Settings to check folder.</string>
     <string name="auto_backup_banner_now">Backup now</string>
     <string name="auto_backup_banner_saving">Backing up…</string>
+    <string name="cd_show_password">Show password</string>
+    <string name="cd_hide_password">Hide password</string>
 </resources>
