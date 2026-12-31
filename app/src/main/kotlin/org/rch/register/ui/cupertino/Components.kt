@@ -683,6 +683,7 @@ fun CupertinoSheet(
     if (!visible) return
     val colors = Pink.colors
     val motion = LocalMotionLevel.current
+    val blurEnabled = LocalBlurEnabled.current
     val enterProgress = remember(motion) { Animatable(if (motion == AnimationLevel.NONE) 1f else 0f) }
     if (motion != AnimationLevel.NONE) {
         LaunchedEffect(motion) {
@@ -696,9 +697,14 @@ fun CupertinoSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        DialogBackdropBlurEffect(radiusDp = 22.dp)
+        val scrimFactor = if (blurEnabled) 0.72f else 1f
+        val sheetBg = if (blurEnabled) {
+            colors.surface.copy(alpha = if (colors.isDark) 0.91f else 0.93f)
+        } else colors.surface
         Box(
             Modifier.fillMaxSize()
-                .drawBehind { drawRect(colors.scrim.copy(alpha = colors.scrim.alpha * enterProgress.value)) }
+                .drawBehind { drawRect(colors.scrim.copy(alpha = colors.scrim.alpha * scrimFactor * enterProgress.value)) }
                 .pointerInput(Unit) { detectTapGestures { onDismiss() } },
         ) {
             Column(
@@ -718,8 +724,12 @@ fun CupertinoSheet(
                     }
                     .statusBarsPadding().widthIn(max = 640.dp).fillMaxWidth()
                     .clip(SheetShape)
-                    .background(colors.surface)
-                    .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, SheetShape) else Modifier)
+                    .background(sheetBg)
+                    .then(
+                        if (colors.isDark || blurEnabled) {
+                            Modifier.border(0.75.dp, colors.hairline.copy(alpha = if (blurEnabled) 0.85f else 1f), SheetShape)
+                        } else Modifier,
+                    )
                     .pointerInput(Unit) { detectTapGestures { } }
                     .navigationBarsPadding().imePadding()
                     .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
@@ -752,7 +762,13 @@ fun CupertinoTopBar(
 ) {
     val colors = Pink.colors
     val motion = LocalMotionLevel.current
-    val targetFill = if (collapsed) colors.surface.copy(alpha = 0.94f) else colors.canvas.copy(alpha = 0f)
+    val blurEnabled = LocalBlurEnabled.current
+    val barAlpha = when {
+        !blurEnabled -> 0.98f
+        colors.isDark -> 0.80f
+        else -> 0.84f
+    }
+    val targetFill = if (collapsed) colors.surface.copy(alpha = barAlpha) else colors.canvas.copy(alpha = 0f)
     val targetTitleAlpha = if (collapsed) 1f else 0f
     val barFill = if (motion == AnimationLevel.NONE) targetFill else animateColorAsState(
         targetFill, IosMotion.MinimalColor, label = "barFill",
@@ -794,10 +810,15 @@ fun CircleIconButton(
     modifier: Modifier = Modifier,
 ) {
     val c = Pink.colors
+    val blurEnabled = LocalBlurEnabled.current
+    val bg = if (blurEnabled) c.surface.copy(alpha = if (c.isDark) 0.84f else 0.88f) else c.surface
     Box(
         modifier.size(44.dp).pressScaleClickable(shape = CircleShape, onClick = onClick)
-            .background(c.surface)
-            .then(if (c.isDark) Modifier.border(0.5.dp, c.hairline, CircleShape) else Modifier),
+            .background(bg)
+            .then(
+                if (c.isDark || blurEnabled) Modifier.border(0.6.dp, c.hairline.copy(alpha = 0.8f), CircleShape)
+                else Modifier,
+            ),
         contentAlignment = Alignment.Center,
     ) { PinkIcon(icon, contentDescription, tint = c.accentDeep) }
 }
@@ -855,8 +876,11 @@ fun AnimatedSettingsIconButton(
                     opening = false
                 }
             }
-            .background(c.surface)
-            .then(if (c.isDark) Modifier.border(0.5.dp, c.hairline, CircleShape) else Modifier),
+            .background(if (LocalBlurEnabled.current) c.surface.copy(alpha = if (c.isDark) 0.84f else 0.88f) else c.surface)
+            .then(
+                if (c.isDark || LocalBlurEnabled.current) Modifier.border(0.6.dp, c.hairline.copy(alpha = 0.8f), CircleShape)
+                else Modifier,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         PinkIcon(

@@ -330,6 +330,22 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
                     color = colors.textSecondary,
                 )
             }
+            row {
+                val blurOn = container.motionStore.blurEnabled
+                GroupedRow(
+                    title = stringResource(R.string.blur_toggle_title),
+                    subtitle = stringResource(
+                        if (blurOn) R.string.blur_toggle_on_sub else R.string.blur_toggle_off_sub,
+                    ),
+                    showChevron = false,
+                    trailing = {
+                        CupertinoSwitch(
+                            checked = blurOn,
+                            onCheckedChange = { container.motionStore.blurEnabled = it },
+                        )
+                    },
+                )
+            }
         }
 
         InsetGroupedSection(header = stringResource(R.string.pin_settings_header)) {
@@ -654,13 +670,15 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
 
     // Full-screen PIN setup / change dialog
     if (showPinSetup) {
+        val blurOn = LocalBlurEnabled.current
         Dialog(
             onDismissRequest = { showPinSetup = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
+            DialogBackdropBlurEffect(radiusDp = 24.dp)
             Box(
                 Modifier.fillMaxSize()
-                    .background(colors.canvas)
+                    .background(if (blurOn) colors.canvas.copy(alpha = 0.88f) else colors.canvas)
                     .safeDrawingPadding()
                     .imePadding()
                     .padding(24.dp),

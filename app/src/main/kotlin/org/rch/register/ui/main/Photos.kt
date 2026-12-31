@@ -1024,12 +1024,18 @@ internal fun PhotoViewer(
         offset = clampOffset(offset, scale, boxSize)
     }
 
+    val blurEnabled = LocalBlurEnabled.current
     Dialog(onDismissRequest = onClose, properties = secureFullScreen) {
-        Column(Modifier.fillMaxSize().background(colors.canvas).safeDrawingPadding()) {
+        DialogBackdropBlurEffect(radiusDp = 22.dp)
+        Column(
+            Modifier.fillMaxSize()
+                .background(if (blurEnabled) colors.canvas.copy(alpha = 0.88f) else colors.canvas)
+                .safeDrawingPadding(),
+        ) {
             Box(
                 Modifier.weight(1f)
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.92f))
+                    .background(Color.Black.copy(alpha = if (blurEnabled) 0.82f else 0.94f))
                     .clipToBounds()
                     .onSizeChanged {
                         boxSize = it

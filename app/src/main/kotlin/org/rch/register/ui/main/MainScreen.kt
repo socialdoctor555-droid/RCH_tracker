@@ -94,7 +94,11 @@ fun MainScreen(
     onConsumeIncomingSyncUri: () -> Unit = {},
 ) {
     val motionLevel = container.motionStore.level
-    CompositionLocalProvider(LocalMotionLevel provides motionLevel) {
+    val blurEnabled = container.motionStore.blurEnabled
+    CompositionLocalProvider(
+        LocalMotionLevel provides motionLevel,
+        LocalBlurEnabled provides blurEnabled,
+    ) {
     MainScreenBody(
         container = container,
         unlockSession = unlockSession,
@@ -112,6 +116,7 @@ private fun MainScreenBody(
     onConsumeIncomingSyncUri: () -> Unit,
 ) {
     val motionLevel = LocalMotionLevel.current
+    val blurEnabled = LocalBlurEnabled.current
     var route by rememberSaveable { mutableStateOf("home") }
     var drawerOpen by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
@@ -308,21 +313,24 @@ private fun MainScreenBody(
                 },
                 onGo = { go(it) },
             )
-            val contentParallaxMod = if (!wide && motionLevel == AnimationLevel.COMPLETE) {
-                Modifier.weight(1f).fillMaxHeight().graphicsLayer {
-                    val p = progress.value
-                    if (p > 0.001f) {
-                        translationX = p * 20.dp.toPx()
-                        val s = 1f - p * 0.032f
-                        scaleX = s
-                        scaleY = s
-                        shape = RoundedCornerShape(22.dp * p)
-                        clip = true
-                    }
-                }
-            } else {
-                Modifier.weight(1f).fillMaxHeight()
-            }
+            val drawerBlurRadius = if (!wide && drawerVisible) 12.dp * progress.value else 0.dp
+            val contentParallaxMod = Modifier.weight(1f).fillMaxHeight()
+                .iosBackgroundBlur(drawerBlurRadius)
+                .then(
+                    if (!wide && motionLevel == AnimationLevel.COMPLETE) {
+                        Modifier.graphicsLayer {
+                            val p = progress.value
+                            if (p > 0.001f) {
+                                translationX = p * 20.dp.toPx()
+                                val s = 1f - p * 0.032f
+                                scaleX = s
+                                scaleY = s
+                                shape = RoundedCornerShape(22.dp * p)
+                                clip = true
+                            }
+                        }
+                    } else Modifier,
+                )
 
             AnimatedContent(
                 targetState = route,
@@ -520,7 +528,7 @@ private fun MainScreenBody(
         if (!wide && drawerVisible) {
             Box(
                 Modifier.fillMaxSize()
-                    .graphicsLayer { alpha = progress.value }
+                    .graphicsLayer { alpha = progress.value * (if (blurEnabled) 0.68f else 1f) }
                     .background(Pink.colors.scrim)
                     .pointerInput(Unit) { detectTapGestures { setDrawer(false) } }
                     .draggable(
@@ -667,6 +675,7 @@ private fun AutoBackupPromptDialog(
     onContinue: () -> Unit,
 ) {
     val c = Pink.colors
+    val blurEnabled = LocalBlurEnabled.current
     Dialog(
         onDismissRequest = { if (!running) onContinue() },
         properties = DialogProperties(
@@ -675,14 +684,17 @@ private fun AutoBackupPromptDialog(
             usePlatformDefaultWidth = false,
         ),
     ) {
+        DialogBackdropBlurEffect(radiusDp = 24.dp)
+        val scrimCol = if (blurEnabled) c.scrim.copy(alpha = c.scrim.alpha * 0.72f) else c.scrim
+        val cardBg = if (blurEnabled) c.surface.copy(alpha = if (c.isDark) 0.90f else 0.93f) else c.surface
         Box(
-            Modifier.fillMaxSize().background(c.scrim).padding(24.dp),
+            Modifier.fillMaxSize().background(scrimCol).padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 Modifier.widthIn(max = 380.dp).fillMaxWidth()
-                    .clip(DialogCardShape).background(c.surface)
-                    .then(if (c.isDark) Modifier.border(0.5.dp, c.hairline, DialogCardShape) else Modifier)
+                    .clip(DialogCardShape).background(cardBg)
+                    .then(if (c.isDark || blurEnabled) Modifier.border(0.75.dp, c.hairline, DialogCardShape) else Modifier)
                     .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -773,9 +785,11 @@ private fun Sidebar(
         else -> stringResource(R.string.prof_sidebar_view_sub)
     }
 
+    val blurEnabled = LocalBlurEnabled.current
+    val sbBg = if (blurEnabled) colors.surface.copy(alpha = if (colors.isDark) 0.89f else 0.92f) else colors.surface
     Column(
-        modifier.fillMaxHeight().shadow(if (colors.isDark) 0.dp else 8.dp, SidebarShape).clip(SidebarShape).background(colors.surface)
-            .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, SidebarShape) else Modifier)
+        modifier.fillMaxHeight().shadow(if (colors.isDark) 0.dp else 8.dp, SidebarShape).clip(SidebarShape).background(sbBg)
+            .then(if (colors.isDark || blurEnabled) Modifier.border(0.75.dp, colors.hairline, SidebarShape) else Modifier)
             // Taps on empty space must not reach the scrim behind.
             .pointerInput(Unit) { detectTapGestures { } }
             .statusBarsPadding().navigationBarsPadding()

@@ -2,9 +2,10 @@ package org.rch.register.ui.main
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -824,11 +825,15 @@ fun NotificationsScreen(
             else slideOutVertically { it / 2 } + fadeOut(IosMotion.MinimalFloat),
         ) {
             lastClearedUndo?.let { (msg, undoAction) ->
+                val blurOn = LocalBlurEnabled.current
+                val pillBg = (if (c.isDark) c.surface else c.textPrimary).let {
+                    if (blurOn) it.copy(alpha = 0.88f) else it
+                }
                 Row(
                     Modifier.fillMaxWidth()
                         .clip(CircleShape)
-                        .background(if (c.isDark) c.surface else c.textPrimary)
-                        .border(0.75.dp, c.hairline, CircleShape)
+                        .background(pillBg)
+                        .border(0.75.dp, c.hairline.copy(alpha = if (blurOn) 0.9f else 1f), CircleShape)
                         .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -994,10 +999,11 @@ private fun NotifSectionHeader(title: String, accentTone: Tone) {
 }
 
 /**
- * Apple iOS-style swipe-to-left notification row for clearing alerts:
- * - COMPLETE: Rubber-band drag, progressive red Clear pill reveal, fluid spring glide-off + collapse.
- * - MINIMAL: Fast 120ms slide-off.
- * - NONE: Instant snap-clear past threshold (zero animation lag).
+ * Instant, zero-delay Apple iOS-style swipe-to-left notification row:
+ * - COMPLETE: Smooth rubber-band drag -> fast velocity-aware slide-out (75-135 ms) with
+ *             simultaneous fade-out of the red Clear pill -> immediate dismissal (zero spring tail delay).
+ * - MINIMAL: Crisp 95 ms slide-out -> immediate dismissal.
+ * - NONE: Instant snap-clear past threshold.
  */
 @Composable
 private fun SwipeToClearNotificationRow(
@@ -1009,99 +1015,103 @@ private fun SwipeToClearNotificationRow(
     val scope = rememberCoroutineScope()
     val offsetX = remember { Animatable(0f) }
     var rowWidthPx by remember { mutableFloatStateOf(0f) }
-    var dismissed by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
 
     val dragState = rememberDraggableState { delta ->
-        if (dismissed) return@rememberDraggableState
+        if (clearing) return@rememberDraggableState
         val w = rowWidthPx.coerceAtLeast(360f)
         val raw = (offsetX.value + delta).coerceAtMost(0f)
         val clamped = if (motion == AnimationLevel.COMPLETE) {
-            val softLimit = -w * 0.45f
-            if (raw < softLimit) softLimit + (raw - softLimit) * 0.35f else raw
+            val softLimit = -w * 0.48f
+            if (raw < softLimit) softLimit + (raw - softLimit) * 0.42f else raw
         } else {
-            raw.coerceAtLeast(-w * 0.65f)
+            raw.coerceAtLeast(-w * 0.72f)
         }
         scope.launch { offsetX.snapTo(clamped) }
     }
 
-    AnimatedVisibility(
-        visible = !dismissed,
-        exit = when (motion) {
-            AnimationLevel.NONE -> fadeOut(androidx.compose.animation.core.snap())
-            AnimationLevel.MINIMAL -> fadeOut(IosMotion.MinimalFloat)
-            AnimationLevel.COMPLETE -> shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeOut(IosMotion.MinimalFloat)
-        },
+    Box(
+        Modifier.fillMaxWidth()
+            .clipToBounds()
+            .onSizeChanged { rowWidthPx = it.width.toFloat() },
     ) {
-        Box(
-            Modifier.fillMaxWidth()
-                .clipToBounds()
-                .onSizeChanged { rowWidthPx = it.width.toFloat() },
-        ) {
-            val w = rowWidthPx.coerceAtLeast(360f)
-            val threshold = w * 0.30f
-            val progress = (abs(offsetX.value) / threshold).coerceIn(0f, 1.2f)
+        val w = rowWidthPx.coerceAtLeast(360f)
+        val threshold = w * 0.28f
+        val dragAbs = abs(offsetX.value)
+        val revealProgress = (dragAbs / threshold).coerceIn(0f, 1.2f)
+        // As the row finishes flying off past 65% width, dissolve the red Clear bar too so nothing lingers.
+        val exitFade = if (clearing && dragAbs > w * 0.60f) {
+            (1f - ((dragAbs - w * 0.60f) / (w * 0.40f))).coerceIn(0f, 1f)
+        } else 1f
 
-            // Trailing red iOS Clear action revealed behind the swiping row
-            if (offsetX.value < -2f) {
-                Box(
-                    Modifier.matchParentSize()
-                        .background(c.highRisk.ink.copy(alpha = (0.14f + 0.78f * progress.coerceAtMost(1f))))
-                        .padding(horizontal = 20.dp),
-                    contentAlignment = Alignment.CenterEnd,
+        if (offsetX.value < -2f) {
+            Box(
+                Modifier.matchParentSize()
+                    .background(c.highRisk.ink.copy(alpha = (0.14f + 0.78f * revealProgress.coerceAtMost(1f)) * exitFade))
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Row(
+                    Modifier.graphicsLayer {
+                        val s = if (motion == AnimationLevel.COMPLETE) 0.84f + 0.16f * revealProgress.coerceAtMost(1f) else 1f
+                        scaleX = s
+                        scaleY = s
+                        alpha = revealProgress.coerceIn(0f, 1f) * exitFade
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        Modifier.graphicsLayer {
-                            val s = if (motion == AnimationLevel.COMPLETE) 0.82f + 0.18f * progress.coerceAtMost(1f) else 1f
-                            scaleX = s
-                            scaleY = s
-                            alpha = progress.coerceIn(0f, 1f)
-                        },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        PinkIcon(R.drawable.ic_clear, null, tint = androidx.compose.ui.graphics.Color.White, size = 18.dp)
-                        PinkText(
-                            stringResource(R.string.notif_swipe_clear),
-                            style = NotifBadgeBold,
-                            color = androidx.compose.ui.graphics.Color.White,
-                        )
-                    }
+                    PinkIcon(R.drawable.ic_clear, null, tint = androidx.compose.ui.graphics.Color.White, size = 18.dp)
+                    PinkText(
+                        stringResource(R.string.notif_swipe_clear),
+                        style = NotifBadgeBold,
+                        color = androidx.compose.ui.graphics.Color.White,
+                    )
                 }
             }
+        }
 
-            // Foreground notification row sliding left on RenderThread graphicsLayer
-            Box(
-                Modifier.fillMaxWidth()
-                    .graphicsLayer { translationX = offsetX.value }
-                    .background(c.surface)
-                    .draggable(
-                        state = dragState,
-                        orientation = Orientation.Horizontal,
-                        enabled = !dismissed,
-                        onDragStopped = { velocity ->
-                            val shouldClear = offsetX.value <= -threshold || velocity < -950f
-                            scope.launch {
-                                if (shouldClear) {
-                                    when (motion) {
-                                        AnimationLevel.NONE -> offsetX.snapTo(-w)
-                                        AnimationLevel.MINIMAL -> offsetX.animateTo(-w, IosMotion.MinimalFloat)
-                                        AnimationLevel.COMPLETE -> offsetX.animateTo(-w, IosMotion.FluidFloat)
-                                    }
-                                    dismissed = true
-                                    onClear()
-                                } else {
-                                    when (motion) {
-                                        AnimationLevel.NONE -> offsetX.snapTo(0f)
-                                        AnimationLevel.MINIMAL -> offsetX.animateTo(0f, IosMotion.MinimalFloat)
-                                        AnimationLevel.COMPLETE -> offsetX.animateTo(0f, IosMotion.SwipeReturnSpring)
+        Box(
+            Modifier.fillMaxWidth()
+                .graphicsLayer { translationX = offsetX.value }
+                .background(c.surface)
+                .draggable(
+                    state = dragState,
+                    orientation = Orientation.Horizontal,
+                    enabled = !clearing,
+                    onDragStopped = { velocity ->
+                        val shouldClear = offsetX.value <= -threshold || velocity < -850f
+                        scope.launch {
+                            if (shouldClear) {
+                                clearing = true
+                                val remaining = w - abs(offsetX.value)
+                                when (motion) {
+                                    AnimationLevel.NONE -> offsetX.snapTo(-w)
+                                    AnimationLevel.MINIMAL -> offsetX.animateTo(
+                                        -w,
+                                        tween(durationMillis = 90, easing = FastOutSlowInEasing),
+                                    )
+                                    AnimationLevel.COMPLETE -> {
+                                        val dur = MotionStore.swipeExitDurationMs(remaining, w, velocity)
+                                        offsetX.animateTo(
+                                            -w,
+                                            tween(durationMillis = dur, easing = FastOutSlowInEasing),
+                                        )
                                     }
                                 }
+                                onClear()
+                            } else {
+                                when (motion) {
+                                    AnimationLevel.NONE -> offsetX.snapTo(0f)
+                                    AnimationLevel.MINIMAL -> offsetX.animateTo(0f, IosMotion.MinimalFloat)
+                                    AnimationLevel.COMPLETE -> offsetX.animateTo(0f, IosMotion.SwipeReturnSpring)
+                                }
                             }
-                        },
-                    ),
-            ) {
-                content()
-            }
+                        }
+                    },
+                ),
+        ) {
+            content()
         }
     }
 }

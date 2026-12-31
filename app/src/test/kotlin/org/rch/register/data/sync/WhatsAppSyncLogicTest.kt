@@ -329,4 +329,15 @@ class WhatsAppSyncLogicTest {
             NotificationFeedStore.effectiveDismissedForDay("2026-12-31", dismissed, "2027-01-01"),
         )
     }
+
+    @Test
+    fun motionStore_swipeExitDuration_isSnappyWithoutLag_andBlurDefaultsOn() {
+        assertTrue(MotionStore.DEFAULT_BLUR_ENABLED)
+        val slowRemaining = MotionStore.swipeExitDurationMs(remainingPx = 700f, widthPx = 1000f, velocityPxPerSec = 0f)
+        val fastFling = MotionStore.swipeExitDurationMs(remainingPx = 700f, widthPx = 1000f, velocityPxPerSec = -2500f)
+        val nearlyOff = MotionStore.swipeExitDurationMs(remainingPx = 100f, widthPx = 1000f, velocityPxPerSec = -400f)
+        assertTrue(slowRemaining in 75..135)
+        assertTrue(fastFling in 75..135 && fastFling <= slowRemaining)
+        assertEquals(75, nearlyOff)
+    }
 }

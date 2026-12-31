@@ -320,11 +320,17 @@ fun Dashboard(
         }
 
         val accent = Pink.colors.accent
+        val blurOn = LocalBlurEnabled.current
         Row(
             Modifier.align(Alignment.BottomEnd).navigationBarsPadding().imePadding().padding(20.dp)
-                .shadow(8.dp, FabShape, ambientColor = accent, spotColor = accent)
+                .shadow(if (blurOn) 12.dp else 6.dp, FabShape, ambientColor = accent, spotColor = accent)
                 .pressScaleClickable(shape = FabShape, onClick = onRegister)
-                .background(accent).heightIn(min = 52.dp).padding(horizontal = 20.dp),
+                .background(if (blurOn) accent.copy(alpha = 0.93f) else accent)
+                .then(
+                    if (blurOn) Modifier.border(0.75.dp, Pink.colors.onAccent.copy(alpha = 0.28f), FabShape)
+                    else Modifier,
+                )
+                .heightIn(min = 52.dp).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

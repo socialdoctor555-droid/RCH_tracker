@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Settings: Animation Level (3 Categories) -->
-    <string name="anim_settings_header">Animations</string>
+    <!-- Settings: Animation Level (3 Categories) & Blur Toggle -->
+    <string name="anim_settings_header">Animations &amp; Blur</string>
     <string name="anim_level_none">No animation</string>
     <string name="anim_level_minimal">Minimal</string>
     <string name="anim_level_complete">Complete</string>
     <string name="anim_desc_none">All animations are turned off. Best for low-end smartphones to prevent lag while scrolling or filling forms.</string>
     <string name="anim_desc_minimal">Light, fast fades and transitions only — smooth on budget phones with very low CPU and battery usage.</string>
     <string name="anim_desc_complete">Full iOS-style fluid springs, list scroll animations, left/right swipe parallax, Settings gear spin, and swipe-to-clear notifications.</string>
+    <string name="blur_toggle_title">Blur &amp; glass effects</string>
+    <string name="blur_toggle_on_sub">Frosted blur behind menus, bottom sheets, top bars, and dialogs</string>
+    <string name="blur_toggle_off_sub">Off — crisp solid surfaces to save GPU &amp; battery on low-end phones</string>
 
     <!-- Notification Swipe-Left to Clear -->
     <string name="notif_swipe_clear">Clear</string>
