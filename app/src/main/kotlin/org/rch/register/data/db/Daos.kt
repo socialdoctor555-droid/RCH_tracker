@@ -364,6 +364,20 @@ interface SyncDao {
     )
     suspend fun allActiveNewbornAlerts(): List<LiveNewbornAlertRow>
 
+    @Query(
+        """SELECT p.id AS pwId, p.areaId AS areaId, p.name AS motherName,
+        n.label AS babyLabel, d.deliveryDate AS deliveryDate, n.outcomeType AS outcomeType,
+        n.notes AS notes
+        FROM newborns n
+        JOIN delivery_outcomes d ON d.id = n.deliveryId
+        JOIN pregnant_women p ON p.id = d.pwId
+        WHERE n.isDeleted = 0 AND d.isDeleted = 0 AND p.isDeleted = 0
+        AND p.status IN ('DELIVERED_PNC_HBNC', 'ACTIVE_ANC')
+        ORDER BY d.deliveryDate DESC, p.name ASC
+        LIMIT 300"""
+    )
+    fun observeActiveNewbornAlerts(): Flow<List<LiveNewbornAlertRow>>
+
     // --- Area-scoped export queries for WhatsApp .rchsync (read-only, zero schema change) ---
     @Query("SELECT * FROM areas")
     suspend fun allAreas(): List<AreaEntity>

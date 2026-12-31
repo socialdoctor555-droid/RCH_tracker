@@ -86,4 +86,15 @@
     <string name="notif_vacc_overdue_n">%1$d overdue vaccine(s)</string>
     <string name="notif_vacc_due_n">%1$d vaccine(s) due soon</string>
     <string name="notif_open_child_tab_btn">Open Child &amp; Vaccine tab</string>
+
+    <!-- Dashboard Immunization KPI cards & drill-down lists -->
+    <string name="kpi_imm_due">Child immunization due</string>
+    <string name="kpi_imm_overdue">Immunization overdue</string>
+    <string name="imm_list_due_title">Child Immunization Due</string>
+    <string name="imm_list_overdue_title">Immunization Overdue</string>
+    <string name="imm_list_search_hint">Search child, mother, or area…</string>
+    <string name="imm_list_empty_due">No newborn or child immunization due in the next 3 days.</string>
+    <string name="imm_list_empty_overdue">No overdue newborn or child immunizations.</string>
+    <string name="imm_list_due_sub">Due today or in next 3 days · Tap a child to record dose</string>
+    <string name="imm_list_overdue_sub">All overdue NIS doses · Tap a child to record dose</string>
 </resources>

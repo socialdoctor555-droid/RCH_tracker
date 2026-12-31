@@ -47,6 +47,9 @@ import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.LoginMethod
+import org.rch.register.data.sync.ChildHealth
+import org.rch.register.data.sync.ChildImmunizationAlert
+import org.rch.register.data.sync.DashboardImmunizationStats
 import org.rch.register.data.sync.NotificationFeedStore
 import org.rch.register.data.sync.ProfileActivityState
 import org.rch.register.data.sync.SyncMode
@@ -91,6 +94,32 @@ fun MainScreen(
     val notifFeedState by container.notificationFeed.state.collectAsStateWithLifecycle()
     val dashboardToday by container.repository.today.collectAsStateWithLifecycle()
     val dashboardSummaries by container.repository.summaries.collectAsStateWithLifecycle()
+    val activeNewbornsFlow = remember(container) { container.database.syncDao().observeActiveNewbornAlerts() }
+    val activeNewborns by activeNewbornsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val immStats by produceState(DashboardImmunizationStats(), activeNewborns, dashboardToday) {
+        value = withContext(Dispatchers.Default) {
+            val dueList = ArrayList<ChildImmunizationAlert>()
+            val overdueList = ArrayList<ChildImmunizationAlert>()
+            for (nb in activeNewborns) {
+                val (dueAlert, overdueAlert) = ChildHealth.evaluateChildAlerts(
+                    pwId = nb.pwId,
+                    areaId = nb.areaId,
+                    motherName = nb.motherName,
+                    babyLabel = nb.babyLabel,
+                    deliveryDate = nb.deliveryDate,
+                    outcomeType = nb.outcomeType,
+                    rawNotes = nb.notes,
+                    today = dashboardToday,
+                )
+                if (dueAlert != null) dueList.add(dueAlert)
+                if (overdueAlert != null) overdueList.add(overdueAlert)
+            }
+            DashboardImmunizationStats(
+                dueItems = dueList.sortedWith(compareBy<ChildImmunizationAlert> { it.earliestDaysFromToday }.thenBy { it.childName }),
+                overdueItems = overdueList.sortedWith(compareBy<ChildImmunizationAlert> { it.earliestDaysFromToday }.thenBy { it.childName }),
+            )
+        }
+    }
     var showStaffManageSheet by rememberSaveable { mutableStateOf(false) }
     var pwReturnRoute by rememberSaveable { mutableStateOf("home") }
     var pwInitialTab by rememberSaveable { mutableIntStateOf(0) }
@@ -190,8 +219,9 @@ fun MainScreen(
             route = "pw:$id"
         }
     }
-    val hasDueAlertsToday = remember(dashboardSummaries) {
-        dashboardSummaries.any { it.ancDue || it.ancMissed || it.deliveryDue || it.pncDue || it.hbncDueBabies > 0 }
+    val hasDueAlertsToday = remember(dashboardSummaries, immStats) {
+        immStats.dueCount > 0 || immStats.overdueCount > 0 ||
+            dashboardSummaries.any { it.ancDue || it.ancMissed || it.deliveryDue || it.pncDue || it.hbncDueBabies > 0 }
     }
     val hasUnreadNotifications = NotificationFeedStore.shouldShowBellDot(
         unreadSyncCount = notifFeedState.unreadSyncCount,
@@ -337,6 +367,22 @@ fun MainScreen(
                         onOpenWomanTab = openWomanTabFromNotifications,
                         modifier = content,
                     )
+                    route == "imm:due" || route == "imm:overdue" -> {
+                        val overdueOnly = route == "imm:overdue"
+                        ImmunizationListScreen(
+                            items = if (overdueOnly) immStats.overdueItems else immStats.dueItems,
+                            areas = areas,
+                            overdueOnly = overdueOnly,
+                            today = dashboardToday,
+                            onBack = { go("home") },
+                            onOpenChild = { pwId ->
+                                pwReturnRoute = route
+                                pwInitialTab = 3
+                                route = "pw:$pwId"
+                            },
+                            modifier = content,
+                        )
+                    }
                     kpi != null || areaId != null || extraFilter != null -> FilteredList(
                         container, areas, areaId, kpi, title,
                         onBack = { go("home") },
@@ -352,7 +398,10 @@ fun MainScreen(
                         onSettings = { go("settings") },
                         onRegister = { go("new") },
                         onKpi = { go("kpi:${it.name}") },
-                        onArea = { go("area:$it") },
+                        onImmunizationDue = { go("imm:due") },
+                        onImmunizationOverdue = { go("imm:overdue") },
+                        immunizationDueCount = immStats.dueCount,
+                        immunizationOverdueCount = immStats.overdueCount,
                         onExtra = { go("extra:$it") },
                         onWoman = openWomanFromHome,
                         modifier = content,

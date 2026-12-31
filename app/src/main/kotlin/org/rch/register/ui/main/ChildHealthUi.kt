@@ -3,6 +3,9 @@ package org.rch.register.ui.main
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,7 +14,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -23,7 +28,9 @@ import org.rch.register.R
 import org.rch.register.data.db.NewbornEntity
 import org.rch.register.data.repository.BabyRecord
 import org.rch.register.data.repository.PwDetail
+import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.sync.ChildHealth
+import org.rch.register.data.sync.ChildImmunizationAlert
 import org.rch.register.data.sync.ChildProfileMeta
 import org.rch.register.data.sync.DoseStatus
 import org.rch.register.data.sync.EvaluatedVaccineDose
@@ -824,6 +831,155 @@ private fun EditHbycVisitSheet(
                 ButtonKind.PRIMARY,
                 enabled = !saving,
             )
+        }
+    }
+}
+
+private val ImmRowTopShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+private val ImmRowBottomShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+private val ImmDateShortFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+
+/**
+ * Searchable drill-down list opened from the Dashboard's
+ * "Child immunization due" and "Immunization overdue" KPI cards.
+ * Tapping any child jumps straight into the mother's Child & Vaccine tab.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ImmunizationListScreen(
+    items: List<ChildImmunizationAlert>,
+    areas: List<AreaEntity>,
+    overdueOnly: Boolean,
+    today: LocalDate,
+    onBack: () -> Unit,
+    onOpenChild: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Pink.colors
+    val title = stringResource(if (overdueOnly) R.string.imm_list_overdue_title else R.string.imm_list_due_title)
+    val subNote = stringResource(if (overdueOnly) R.string.imm_list_overdue_sub else R.string.imm_list_due_sub)
+    val emptyText = stringResource(if (overdueOnly) R.string.imm_list_empty_overdue else R.string.imm_list_empty_due)
+    val overdueFmt = stringResource(R.string.notif_status_overdue)
+    val todayFmt = stringResource(R.string.notif_status_today)
+    val upcomingFmt = stringResource(R.string.notif_status_upcoming)
+
+    var query by rememberSaveable(overdueOnly) { mutableStateOf("") }
+    val areaNames = remember(areas) { areas.associate { it.id to displayName(it.name) } }
+    val shown = remember(items, query, areaNames) {
+        val q = query.trim()
+        if (q.isEmpty()) items
+        else items.filter { item ->
+            item.childName.contains(q, ignoreCase = true) ||
+                item.motherName.contains(q, ignoreCase = true) ||
+                areaNames[item.areaId].orEmpty().contains(q, ignoreCase = true) ||
+                item.doses.any { it.def.shortName.contains(q, ignoreCase = true) }
+        }
+    }
+
+    val listState = rememberLazyListState()
+    val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    val accentTone = if (overdueOnly) c.highRisk else c.deliveryDue
+
+    Column(modifier.fillMaxSize()) {
+        CupertinoTopBar(
+            title,
+            collapsed,
+            leading = { CircleIconButton(R.drawable.ic_back, stringResource(R.string.back), onBack) },
+        )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val side = if (maxWidth > 872.dp) (maxWidth - 840.dp) / 2 else 16.dp
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().imePadding(),
+                contentPadding = PaddingValues(
+                    start = side,
+                    end = side,
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp,
+                ),
+            ) {
+                item(key = "title") {
+                    Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        CupertinoLargeTitle(title)
+                        PinkText(subNote, style = PinkType.caption, color = c.textSecondary)
+                    }
+                }
+                item(key = "search") {
+                    CupertinoSearchBar(
+                        query,
+                        { query = it },
+                        stringResource(R.string.imm_list_search_hint),
+                        Modifier.padding(bottom = 12.dp),
+                    )
+                }
+                if (shown.isEmpty()) {
+                    item(key = "empty") {
+                        Box(
+                            Modifier.fillMaxWidth().clip(ChildCardShape).background(c.surface).padding(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PinkText(emptyText, style = PinkType.footnote, color = c.textSecondary)
+                        }
+                    }
+                } else {
+                    val lastIndex = shown.lastIndex
+                    itemsIndexed(
+                        items = shown,
+                        key = { idx, item -> "${item.pwId}_${item.childName}_$idx" },
+                        contentType = { _, _ -> "imm_row" },
+                    ) { index, item ->
+                        val rowShape = when {
+                            index == 0 && index == lastIndex -> ChildCardShape
+                            index == 0 -> ImmRowTopShape
+                            index == lastIndex -> ImmRowBottomShape
+                            else -> RectangleShape
+                        }
+                        val areaName = areaNames[item.areaId].orEmpty()
+                        val ageStr = formatBabyAge(item.deliveryDate, today)
+                        val firstDose = item.doses.first()
+                        val dateStr = firstDose.dueDate.format(ImmDateShortFmt)
+                        val timingStr = when {
+                            firstDose.daysFromToday < 0L -> String.format(overdueFmt, dateStr)
+                            firstDose.daysFromToday == 0L -> String.format(todayFmt, dateStr)
+                            else -> String.format(upcomingFmt, firstDose.daysFromToday, dateStr)
+                        }
+                        val metaLine = listOfNotNull(
+                            "Mother: ${item.motherName}",
+                            ageStr,
+                            areaName.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ")
+
+                        Column(Modifier.fillMaxWidth().clip(rowShape).background(c.surface)) {
+                            if (index > 0) Hairline(startInset = 64.dp)
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .pressScaleClickable(pressedScale = 0.985f) { onOpenChild(item.pwId) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                IconBadge(R.drawable.ic_vaccine, accentTone, size = 38.dp)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    PinkText(item.childName, style = PinkType.headline, maxLines = 1)
+                                    PinkText(metaLine, style = PinkType.footnote, color = c.textSecondary, maxLines = 1)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        item.doses.take(4).forEach { dose ->
+                                            Pill(dose.def.shortName, accentTone)
+                                        }
+                                        if (item.doses.size > 4) {
+                                            Pill("+${item.doses.size - 4} more", Tone(c.textSecondary, c.muted))
+                                        }
+                                    }
+                                    PinkText(timingStr, style = ChildBoldCaption, color = accentTone.ink, maxLines = 1)
+                                }
+                                PinkIcon(R.drawable.ic_chevron_right, null, tint = c.textTertiary, size = 16.dp)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

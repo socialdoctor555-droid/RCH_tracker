@@ -34,6 +34,24 @@ data class EvaluatedVaccineDose(
     val record: VaccineDoseRecord?,
 )
 
+data class ChildImmunizationAlert(
+    val pwId: Long,
+    val areaId: Long,
+    val motherName: String,
+    val childName: String,
+    val deliveryDate: LocalDate,
+    val doses: List<EvaluatedVaccineDose>,
+    val earliestDaysFromToday: Long,
+)
+
+data class DashboardImmunizationStats(
+    val dueItems: List<ChildImmunizationAlert> = emptyList(),
+    val overdueItems: List<ChildImmunizationAlert> = emptyList(),
+) {
+    val dueCount: Int get() = dueItems.size
+    val overdueCount: Int get() = overdueItems.size
+}
+
 data class HbycVisitRecord(
     val month: Int, // 3, 6, 9, 12, 15
     val completed: Boolean = false,
@@ -308,6 +326,57 @@ object ChildHealth {
             DoseStatus.UPCOMING -> it.daysFromToday in 1L..upcomingDays
             DoseStatus.GIVEN, DoseStatus.SKIPPED, DoseStatus.NOT_APPLICABLE -> false
         }
+    }
+
+    /**
+     * Evaluates a single live newborn row into optional due-soon (today..+3d) and
+     * overdue (< today, unbounded) immunization alerts for Dashboard KPI cards & lists.
+     */
+    fun evaluateChildAlerts(
+        pwId: Long,
+        areaId: Long,
+        motherName: String,
+        babyLabel: String,
+        deliveryDate: LocalDate,
+        outcomeType: String,
+        rawNotes: String?,
+        today: LocalDate,
+        upcomingDays: Long = UPCOMING_NOTIFY_DAYS,
+    ): Pair<ChildImmunizationAlert?, ChildImmunizationAlert?> {
+        if (!outcomeType.contains("LIVE", ignoreCase = true)) return null to null
+        val meta = decodeMeta(rawNotes)
+        val childName = meta.childName.ifBlank { babyLabel }
+        val evaluated = evaluateSchedule(deliveryDate, today, meta.doses, meta.jeEndemicDistrict)
+        val dueSoon = evaluated.filter {
+            it.status == DoseStatus.DUE_TODAY ||
+                (it.status == DoseStatus.UPCOMING && it.daysFromToday in 1L..upcomingDays)
+        }.sortedBy { it.daysFromToday }
+        val overdue = evaluated.filter { it.status == DoseStatus.OVERDUE }
+            .sortedBy { it.daysFromToday }
+
+        val dueAlert = if (dueSoon.isNotEmpty()) {
+            ChildImmunizationAlert(
+                pwId = pwId,
+                areaId = areaId,
+                motherName = motherName,
+                childName = childName,
+                deliveryDate = deliveryDate,
+                doses = dueSoon,
+                earliestDaysFromToday = dueSoon.first().daysFromToday,
+            )
+        } else null
+        val overdueAlert = if (overdue.isNotEmpty()) {
+            ChildImmunizationAlert(
+                pwId = pwId,
+                areaId = areaId,
+                motherName = motherName,
+                childName = childName,
+                deliveryDate = deliveryDate,
+                doses = overdue,
+                earliestDaysFromToday = overdue.first().daysFromToday,
+            )
+        } else null
+        return dueAlert to overdueAlert
     }
 
     /**

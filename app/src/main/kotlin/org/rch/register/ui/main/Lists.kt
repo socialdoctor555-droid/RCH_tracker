@@ -36,7 +36,6 @@ import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.db.displayPhotoPath
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.repository.PwSummary
-import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.SyncMode
 import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
@@ -108,7 +107,10 @@ fun Dashboard(
     onSettings: () -> Unit,
     onRegister: () -> Unit,
     onKpi: (Kpi) -> Unit,
-    onArea: (Long) -> Unit,
+    onImmunizationDue: () -> Unit = {},
+    onImmunizationOverdue: () -> Unit = {},
+    immunizationDueCount: Int = 0,
+    immunizationOverdueCount: Int = 0,
     onExtra: (String) -> Unit,
     onWoman: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -229,15 +231,35 @@ fun Dashboard(
                     }
                 }
                 item(key = "kpis", contentType = "kpis") {
-                    val groups = remember(columns) { Kpi.entries.chunked(columns) }
+                    val allTiles = remember(columns) {
+                        (Kpi.entries.map { it as Any } + listOf("IMM_DUE", "IMM_OVERDUE")).chunked(columns)
+                    }
                     Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        groups.forEach { group ->
+                        allTiles.forEach { group ->
                             Row(
                                 Modifier.height(IntrinsicSize.Min),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                group.forEach { kpi ->
-                                    KpiCard(kpi, counts[kpi] ?: 0, Modifier.weight(1f).fillMaxHeight()) { onKpi(kpi) }
+                                group.forEach { entry ->
+                                    when (entry) {
+                                        is Kpi -> KpiCard(entry, counts[entry] ?: 0, Modifier.weight(1f).fillMaxHeight()) { onKpi(entry) }
+                                        "IMM_DUE" -> DashboardMetricCard(
+                                            icon = R.drawable.ic_vaccine,
+                                            tone = Pink.colors.deliveryDue,
+                                            count = immunizationDueCount,
+                                            label = stringResource(R.string.kpi_imm_due),
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            onClick = onImmunizationDue,
+                                        )
+                                        "IMM_OVERDUE" -> DashboardMetricCard(
+                                            icon = R.drawable.ic_vaccine,
+                                            tone = Pink.colors.highRisk,
+                                            count = immunizationOverdueCount,
+                                            label = stringResource(R.string.kpi_imm_overdue),
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            onClick = onImmunizationOverdue,
+                                        )
+                                    }
                                 }
                                 repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
                             }
@@ -264,8 +286,6 @@ fun Dashboard(
                             }
                         }
                     }
-                } else if (areas.isNotEmpty()) item(key = "area-shortcuts", contentType = "areas") {
-                    AreaShortcuts(areas, syncSession, onArea)
                 }
             }
         }
@@ -541,8 +561,26 @@ private fun ExtrasBreakdownSheet(
 
 @Composable
 private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Unit) {
+    DashboardMetricCard(
+        icon = kpi.icon(),
+        tone = kpi.tone(),
+        count = count,
+        label = stringResource(kpi.label()),
+        modifier = modifier,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun DashboardMetricCard(
+    @DrawableRes icon: Int,
+    tone: Tone,
+    count: Int,
+    label: String,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     val colors = Pink.colors
-    val tone = kpi.tone()
     val active = count > 0
     Column(
         modifier.pressScaleClickable(shape = CardShape22, onClick = onClick).background(colors.surface)
@@ -552,7 +590,7 @@ private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Uni
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(
-                kpi.icon(),
+                icon,
                 tone,
                 modifier = if (colors.isDark) Modifier.border(0.75.dp, tone.ink.copy(alpha = 0.3f), KpiBadgeBorderShape) else Modifier,
                 size = 38.dp,
@@ -562,7 +600,7 @@ private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Uni
         }
         PinkText("$count", Modifier.padding(top = 6.dp), PinkType.count)
         BasicText(
-            stringResource(kpi.label()),
+            label,
             style = PinkType.subhead.copy(color = colors.textPrimary),
             minLines = 2,
         )
@@ -571,35 +609,6 @@ private fun KpiCard(kpi: Kpi, count: Int, modifier: Modifier, onClick: () -> Uni
             style = PinkType.caption,
             color = if (active) tone.ink else colors.textSecondary,
         )
-    }
-}
-
-@Composable
-private fun AreaShortcuts(
-    areas: List<AreaEntity>,
-    syncSession: SyncSessionState,
-    onArea: (Long) -> Unit,
-) {
-    val c = Pink.colors
-    val areaTones = remember(c) { listOf(c.ancDue, c.deliveryDue, c.hbnc, c.pnc, c.ancMissed, c.noRisk) }
-    val showUnassigned = syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM
-    val noAshaLabel = stringResource(R.string.sync_area_no_asha)
-    InsetGroupedSection(Modifier.padding(top = 8.dp), stringResource(R.string.areas_header)) {
-        areas.forEachIndexed { index, area ->
-            val iconTone = areaTones[index % areaTones.size]
-            val ashaSubtitle = if (syncSession.isSupabaseActive) {
-                syncSession.areaAshaMap[area.recordUuid] ?: if (showUnassigned) noAshaLabel else null
-            } else null
-            row(58.dp) {
-                GroupedRow(
-                    title = displayName(area.name),
-                    subtitle = ashaSubtitle,
-                    icon = R.drawable.ic_location,
-                    iconTone = iconTone,
-                    onClick = { onArea(area.id) },
-                )
-            }
-        }
     }
 }
 

@@ -275,4 +275,37 @@ class WhatsAppSyncLogicTest {
         assertEquals("VLBW (<1.5 kg)", ChildHealth.birthWeightTag(1.3))
         assertEquals("Normal (≥2.5 kg)", ChildHealth.birthWeightTag(3.0))
     }
+
+    @Test
+    fun childHealth_evaluateChildAlerts_separatesDueWithin3Days_andOverdueUnbounded() {
+        val dob = LocalDate.of(2026, 11, 19)
+        // Day 40 (2 days before 6-week vaccines): birth doses overdue, 6-week doses due soon (in 2 days)
+        val (dueAlert, overdueAlert) = ChildHealth.evaluateChildAlerts(
+            pwId = 10L,
+            areaId = 1L,
+            motherName = "Meena",
+            babyLabel = "Baby 1",
+            deliveryDate = dob,
+            outcomeType = "LIVE_BIRTH",
+            rawNotes = "",
+            today = dob.plusDays(40),
+        )
+        assertTrue(dueAlert != null && dueAlert.doses.any { it.def.id == "PENTA_1" })
+        assertEquals(2L, dueAlert?.earliestDaysFromToday)
+        assertTrue(overdueAlert != null && overdueAlert.doses.any { it.def.id == "BCG" })
+
+        // Stillbirth produces neither alert
+        val (sbDue, sbOverdue) = ChildHealth.evaluateChildAlerts(
+            pwId = 11L,
+            areaId = 1L,
+            motherName = "Sita",
+            babyLabel = "Baby 1",
+            deliveryDate = dob,
+            outcomeType = "STILLBIRTH",
+            rawNotes = "",
+            today = dob.plusDays(40),
+        )
+        assertEquals(null, sbDue)
+        assertEquals(null, sbOverdue)
+    }
 }
