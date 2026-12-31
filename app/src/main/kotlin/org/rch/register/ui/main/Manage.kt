@@ -34,6 +34,7 @@ import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.rch.register.BuildConfig
 import org.rch.register.R
 import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.AreaEntity
@@ -297,53 +298,6 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
                 PalettePickerRow(
                     selected = themeStore.palette,
                     onSelect = { themeStore.palette = it },
-                )
-            }
-        }
-
-        InsetGroupedSection(header = stringResource(R.string.anim_settings_header)) {
-            row {
-                Box(Modifier.padding(12.dp)) {
-                    val levels = AnimationLevel.entries
-                    val aNone = stringResource(R.string.anim_level_none)
-                    val aMin = stringResource(R.string.anim_level_minimal)
-                    val aFull = stringResource(R.string.anim_level_complete)
-                    val animOptions = remember(aNone, aMin, aFull) { listOf(aNone, aMin, aFull) }
-                    CupertinoSegmentedControl(
-                        options = animOptions,
-                        selected = levels.indexOf(container.motionStore.level).coerceAtLeast(0),
-                        onSelect = { container.motionStore.level = levels[it] },
-                    )
-                }
-            }
-            row {
-                PinkText(
-                    text = stringResource(
-                        when (container.motionStore.level) {
-                            AnimationLevel.NONE -> R.string.anim_desc_none
-                            AnimationLevel.MINIMAL -> R.string.anim_desc_minimal
-                            AnimationLevel.COMPLETE -> R.string.anim_desc_complete
-                        },
-                    ),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    style = PinkType.footnote,
-                    color = colors.textSecondary,
-                )
-            }
-            row {
-                val blurOn = container.motionStore.blurEnabled
-                GroupedRow(
-                    title = stringResource(R.string.blur_toggle_title),
-                    subtitle = stringResource(
-                        if (blurOn) R.string.blur_toggle_on_sub else R.string.blur_toggle_off_sub,
-                    ),
-                    showChevron = false,
-                    trailing = {
-                        CupertinoSwitch(
-                            checked = blurOn,
-                            onCheckedChange = { container.motionStore.blurEnabled = it },
-                        )
-                    },
                 )
             }
         }
@@ -649,6 +603,19 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
                     onClick = { infoModal = "credits" },
                 )
             }
+            row(58.dp) {
+                GroupedRow(
+                    title = stringResource(R.string.settings_open_about),
+                    subtitle = stringResource(
+                        R.string.settings_open_about_sub,
+                        BuildConfig.VERSION_NAME,
+                        BuildConfig.BUILD_DATE,
+                    ),
+                    icon = R.drawable.ic_info,
+                    iconTone = colors.deliveryDue,
+                    onClick = { infoModal = "about" },
+                )
+            }
         }
 
         if (busy) Box(Modifier.fillMaxWidth(), Alignment.Center) { CupertinoSpinner() }
@@ -663,22 +630,20 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
         if (failed) PinkText(stringResource(R.string.failed), style = PinkType.footnote, color = colors.highRisk.ink)
     }
 
-    // Guide, Disclaimer, or Credits modal opened from Settings
+    // Guide, Disclaimer, Credits, or About modal opened from Settings
     infoModal?.let { mode ->
-        InfoModalDialog(mode = mode, onDismiss = { infoModal = null })
+        InfoModalDialog(mode = mode, onDismiss = { infoModal = null }, syncMode = syncSession.syncMode)
     }
 
     // Full-screen PIN setup / change dialog
     if (showPinSetup) {
-        val blurOn = LocalBlurEnabled.current
         Dialog(
             onDismissRequest = { showPinSetup = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            DialogBackdropBlurEffect(radiusDp = 24.dp)
             Box(
                 Modifier.fillMaxSize()
-                    .background(if (blurOn) colors.canvas.copy(alpha = 0.88f) else colors.canvas)
+                    .background(colors.canvas)
                     .safeDrawingPadding()
                     .imePadding()
                     .padding(24.dp),

@@ -1,3 +1,8 @@
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -20,6 +25,20 @@ fun escapeBuildConfig(raw: String?): String =
 val supabaseUrl: String = escapeBuildConfig(System.getenv("SUPABASE_URL")).trimEnd('/')
 val supabasePublishableKey: String = escapeBuildConfig(System.getenv("SUPABASE_PUBLISHABLE_KEY"))
 
+val buildInstantIst: ZonedDateTime = ZonedDateTime.now(ZoneId.of("Asia/Kolkata"))
+val buildDateStr: String = escapeBuildConfig(
+    buildInstantIst.format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH)),
+)
+val buildTimeStr: String = escapeBuildConfig(
+    buildInstantIst.format(DateTimeFormatter.ofPattern("hh:mm a 'IST'", Locale.ENGLISH)),
+)
+val buildCommitStr: String = escapeBuildConfig(
+    System.getenv("GITHUB_SHA")?.trim()?.take(7)?.takeIf { it.isNotBlank() } ?: "local",
+)
+val buildBranchStr: String = escapeBuildConfig(
+    System.getenv("GITHUB_REF_NAME")?.trim()?.takeIf { it.isNotBlank() } ?: "online-sync",
+)
+
 android {
     namespace = "org.rch.register"
     compileSdk = 37
@@ -34,6 +53,10 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
         buildConfigField("boolean", "SYNC_ENABLED", "true")
+        buildConfigField("String", "BUILD_DATE", "\"$buildDateStr\"")
+        buildConfigField("String", "BUILD_TIME", "\"$buildTimeStr\"")
+        buildConfigField("String", "GIT_COMMIT", "\"$buildCommitStr\"")
+        buildConfigField("String", "GIT_BRANCH", "\"$buildBranchStr\"")
     }
     signingConfigs {
         if (keystorePath != null) create("release") {

@@ -1,6 +1,13 @@
 package org.rch.register.ui.main
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
@@ -25,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,8 +41,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.rch.register.BuildConfig
 import org.rch.register.R
+import org.rch.register.data.sync.SyncMode
 import org.rch.register.ui.cupertino.*
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Tracks whether the mandatory Disclaimer + Credits + Visual Setup + optional Guide onboarding has completed. */
 class OnboardingStore(context: Context) {
@@ -118,11 +132,12 @@ fun OnboardingFlow(
     }
 }
 
-/** Full-screen modal used from Settings to view Guide, Disclaimer, or Credits anytime. */
+/** Full-screen modal used from Settings to view Guide, Disclaimer, Credits, or About anytime. */
 @Composable
 fun InfoModalDialog(
-    mode: String, // "guide", "disclaimer", "credits"
+    mode: String, // "guide", "disclaimer", "credits", "about"
     onDismiss: () -> Unit,
+    syncMode: SyncMode = SyncMode.OFFLINE_ONLY,
 ) {
     val blurOn = LocalBlurEnabled.current
     Dialog(
@@ -140,6 +155,7 @@ fun InfoModalDialog(
             when (mode) {
                 "disclaimer" -> DisclaimerStepCard(mandatory = false, onNext = null, onClose = onDismiss)
                 "credits" -> CreditsStepCard(mandatory = false, onNext = null, onClose = onDismiss)
+                "about" -> AboutStepCard(syncMode = syncMode, onClose = onDismiss)
                 else -> GuideStepCard(canSkip = false, onDone = onDismiss)
             }
         }
@@ -894,5 +910,215 @@ private fun GuideStepCard(
             item = item,
             onDismiss = { zoomedImage = null },
         )
+    }
+}
+
+private val AboutTimeFmt: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a", Locale.getDefault())
+
+private fun GroupScope.aboutDetailRow(labelRes: Int, value: String, subtitle: String? = null) {
+    if (value.isBlank() && subtitle.isNullOrBlank()) return
+    row {
+        GroupedRow(
+            title = stringResource(labelRes),
+            subtitle = subtitle,
+            value = value.takeIf { it.isNotBlank() },
+            showChevron = false,
+        )
+    }
+}
+
+private fun formatPkgTimestamp(epochMs: Long): String {
+    if (epochMs <= 0L) return ""
+    return runCatching {
+        Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(AboutTimeFmt)
+    }.getOrDefault("")
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AboutStepCard(
+    syncMode: SyncMode,
+    onClose: () -> Unit,
+) {
+    val colors = Pink.colors
+    val context = LocalContext.current
+    val scrollState = rememberScrollState()
+    var copied by remember { mutableStateOf(false) }
+
+    val pkgTimes = remember(context) {
+        runCatching {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(0L),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            formatPkgTimestamp(info.firstInstallTime) to formatPkgTimestamp(info.lastUpdateTime)
+        }.getOrDefault("" to "")
+    }
+    val (installedOn, updatedOn) = pkgTimes
+
+    val syncModeLabel = stringResource(
+        when (syncMode) {
+            SyncMode.OFFLINE_ONLY -> R.string.about_mode_offline
+            SyncMode.WHATSAPP_SYNC -> R.string.about_mode_whatsapp
+            SyncMode.SUPABASE_SYNC -> R.string.about_mode_supabase
+        },
+    )
+    val buildTypeLabel = BuildConfig.BUILD_TYPE.replaceFirstChar { it.uppercase() }
+    val branchCommit = "${BuildConfig.GIT_BRANCH} · ${BuildConfig.GIT_COMMIT}"
+    val deviceLabel = remember {
+        val mfg = Build.MANUFACTURER.orEmpty().trim()
+        val model = Build.MODEL.orEmpty().trim()
+        if (model.startsWith(mfg, ignoreCase = true)) model
+        else listOf(mfg.replaceFirstChar { it.uppercase() }, model).filter { it.isNotBlank() }.joinToString(" ")
+    }
+    val androidLabel = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+    val abiLabel = remember { Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifBlank { "ARM" } }
+    val dbLabel = stringResource(R.string.about_database_val)
+    val encLabel = stringResource(R.string.about_encryption_val)
+    val clinicalLabel = stringResource(R.string.about_clinical_val)
+    val compatLabel = stringResource(R.string.about_compat_val)
+    val devLabel = stringResource(R.string.about_developer_val)
+    val githubLabel = stringResource(R.string.about_github_val)
+
+    OnboardingCardFrame {
+        // Hero Header
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val logoShape = RoundedCornerShape(15.dp)
+            Image(
+                painter = painterResource(R.drawable.ic_app_logo),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(52.dp)
+                    .clip(logoShape)
+                    .border(0.5.dp, colors.hairline, logoShape),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                PinkText(stringResource(R.string.app_short_name), style = PinkType.title)
+                PinkText(
+                    stringResource(R.string.app_full_name),
+                    style = PinkType.footnote,
+                    color = colors.accentDeep,
+                    maxLines = 2,
+                )
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Pill("v${BuildConfig.VERSION_NAME}", Tone(colors.accentDeep, colors.accentSoft))
+            Pill("Build #${BuildConfig.VERSION_CODE}", colors.deliveryDue)
+            Pill(buildTypeLabel, if (BuildConfig.BUILD_TYPE == "release") colors.noRisk else colors.ancMissed)
+        }
+        Hairline()
+
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // 1. Version & Build Timestamp
+            InsetGroupedSection(header = stringResource(R.string.about_sec_build)) {
+                aboutDetailRow(R.string.about_version, "v${BuildConfig.VERSION_NAME}")
+                aboutDetailRow(R.string.about_build_number, "#${BuildConfig.VERSION_CODE}")
+                aboutDetailRow(R.string.about_build_date, BuildConfig.BUILD_DATE)
+                aboutDetailRow(R.string.about_build_time, BuildConfig.BUILD_TIME)
+                aboutDetailRow(R.string.about_build_type, buildTypeLabel)
+                aboutDetailRow(R.string.about_branch_commit, branchCommit)
+                aboutDetailRow(R.string.about_package_id, BuildConfig.APPLICATION_ID)
+                if (installedOn.isNotBlank()) aboutDetailRow(R.string.about_installed_on, installedOn)
+                if (updatedOn.isNotBlank()) aboutDetailRow(R.string.about_updated_on, updatedOn)
+            }
+
+            // 2. Security, Sync & Clinical Engine
+            InsetGroupedSection(header = stringResource(R.string.about_sec_tech)) {
+                aboutDetailRow(R.string.about_sync_mode, "", subtitle = syncModeLabel)
+                aboutDetailRow(R.string.about_database, "", subtitle = dbLabel)
+                aboutDetailRow(R.string.about_encryption, "", subtitle = encLabel)
+                aboutDetailRow(R.string.about_clinical, "", subtitle = clinicalLabel)
+                aboutDetailRow(R.string.about_compat, "", subtitle = compatLabel)
+            }
+
+            // 3. Device & Runtime
+            InsetGroupedSection(header = stringResource(R.string.about_sec_device)) {
+                aboutDetailRow(R.string.about_device_model, deviceLabel)
+                aboutDetailRow(R.string.about_android_os, androidLabel)
+                aboutDetailRow(R.string.about_cpu_abi, abiLabel)
+            }
+
+            // 4. Project & Releases
+            InsetGroupedSection(header = stringResource(R.string.about_sec_project)) {
+                aboutDetailRow(R.string.about_developer, "", subtitle = devLabel)
+                row {
+                    GroupedRow(
+                        title = stringResource(R.string.about_github),
+                        subtitle = githubLabel,
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://github.com/socialdoctor555-droid/e-Maatrini/releases/latest"),
+                                    ),
+                                )
+                            } catch (_: ActivityNotFoundException) { }
+                        },
+                    )
+                }
+            }
+            if (copied) {
+                Box(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.noRisk.fill)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    PinkText(
+                        stringResource(R.string.about_copied_msg),
+                        style = PinkType.footnote,
+                        color = colors.noRisk.ink,
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+
+        Hairline()
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CupertinoButton(
+                text = stringResource(R.string.about_copy_btn),
+                onClick = {
+                    val summary = buildString {
+                        appendLine("e-Maatrini v${BuildConfig.VERSION_NAME} (Build #${BuildConfig.VERSION_CODE}, $buildTypeLabel)")
+                        appendLine("Built: ${BuildConfig.BUILD_DATE} at ${BuildConfig.BUILD_TIME}")
+                        appendLine("Source: $branchCommit")
+                        appendLine("Package: ${BuildConfig.APPLICATION_ID}")
+                        appendLine("Sync Mode: $syncModeLabel")
+                        appendLine("Device: $deviceLabel · $androidLabel · $abiLabel")
+                    }.trim()
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("e-Maatrini Build Info", summary))
+                    copied = true
+                },
+                modifier = Modifier.weight(1f),
+                kind = ButtonKind.SOFT,
+            )
+            CupertinoButton(
+                text = stringResource(R.string.ob_close),
+                onClick = onClose,
+                modifier = Modifier.weight(1f),
+                kind = ButtonKind.PRIMARY,
+            )
+        }
     }
 }

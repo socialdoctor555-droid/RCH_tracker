@@ -101,4 +101,47 @@
     <string name="settings_open_disclaimer_sub">Legal notice, confidentiality &amp; unofficial app status</string>
     <string name="settings_open_credits">Credits &amp; dedication</string>
     <string name="settings_open_credits_sub">Dedicated to ANMs &amp; ASHAs · Developer credits</string>
+
+    <!-- Settings: About e-Maatrini -->
+    <string name="settings_open_about">About e-Maatrini</string>
+    <string name="settings_open_about_sub">v%1$s · Build %2$s · App, build &amp; device details</string>
+    <string name="about_title">About e-Maatrini</string>
+    <string name="about_subtitle">Version, build timestamp, encryption &amp; runtime details</string>
+    <string name="about_sec_build">Version &amp; Build</string>
+    <string name="about_version">Version</string>
+    <string name="about_build_number">Build number</string>
+    <string name="about_build_date">Build date</string>
+    <string name="about_build_time">Build time</string>
+    <string name="about_build_type">Build type</string>
+    <string name="about_branch_commit">Branch &amp; commit</string>
+    <string name="about_package_id">Package ID</string>
+    <string name="about_installed_on">Installed on</string>
+    <string name="about_updated_on">Last updated</string>
+
+    <string name="about_sec_tech">Security, Sync &amp; Clinical Engine</string>
+    <string name="about_sync_mode">Active sync mode</string>
+    <string name="about_mode_offline">Complete Offline</string>
+    <string name="about_mode_whatsapp">WhatsApp Sync (.rchsync)</string>
+    <string name="about_mode_supabase">Supabase Cloud Sync</string>
+    <string name="about_database">Local database</string>
+    <string name="about_database_val">SQLCipher AES-256 · Room v7</string>
+    <string name="about_encryption">Encryption</string>
+    <string name="about_encryption_val">AndroidKeyStore AES-256-GCM + E2EE</string>
+    <string name="about_clinical">Clinical standards</string>
+    <string name="about_clinical_val">MoHFW/NHM · PMSMA · HBNC · HBYC · RBSK 2.0 · NIS</string>
+    <string name="about_compat">Android support</string>
+    <string name="about_compat_val">Android 8.0+ (API 26–37) · 16 KB aligned</string>
+
+    <string name="about_sec_device">Device &amp; Runtime</string>
+    <string name="about_device_model">Device</string>
+    <string name="about_android_os">Android OS</string>
+    <string name="about_cpu_abi">Architecture</string>
+
+    <string name="about_sec_project">Project &amp; Releases</string>
+    <string name="about_developer">Developers</string>
+    <string name="about_developer_val">socialdoctor555 · stoned420</string>
+    <string name="about_github">GitHub repository</string>
+    <string name="about_github_val">socialdoctor555-droid/e-Maatrini</string>
+    <string name="about_copy_btn">Copy build details</string>
+    <string name="about_copied_msg">App &amp; build details copied to clipboard</string>
 </resources>
