@@ -47,6 +47,7 @@ import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.LoginMethod
+import org.rch.register.data.sync.NotificationFeedStore
 import org.rch.register.data.sync.ProfileActivityState
 import org.rch.register.data.sync.SyncMode
 import org.rch.register.data.sync.SyncRunState
@@ -87,7 +88,11 @@ fun MainScreen(
     val autoBackupState by container.autoBackup.state.collectAsStateWithLifecycle()
     val syncSession by container.syncSession.state.collectAsStateWithLifecycle()
     val profileActivity by container.profileActivity.state.collectAsStateWithLifecycle()
+    val notifFeedState by container.notificationFeed.state.collectAsStateWithLifecycle()
+    val dashboardToday by container.repository.today.collectAsStateWithLifecycle()
+    val dashboardSummaries by container.repository.summaries.collectAsStateWithLifecycle()
     var showStaffManageSheet by rememberSaveable { mutableStateOf(false) }
+    var pwReturnRoute by rememberSaveable { mutableStateOf("home") }
     val syncRunState = if (syncSession.isSupabaseMode) {
         container.syncManager.runState.collectAsStateWithLifecycle().value
     } else {
@@ -170,8 +175,30 @@ fun MainScreen(
         route = target
         setDrawer(false)
     }
-    val openWoman: (Long) -> Unit = remember { { id -> route = "pw:$id" } }
-    BackHandler(route != "home" || drawerOpen) { if (drawerOpen) setDrawer(false) else go("home") }
+    val openWomanFromHome: (Long) -> Unit = remember {
+        { id ->
+            pwReturnRoute = "home"
+            route = "pw:$id"
+        }
+    }
+    val openWomanFromNotifications: (Long) -> Unit = remember {
+        { id ->
+            pwReturnRoute = "notifications"
+            route = "pw:$id"
+        }
+    }
+    val hasDueAlertsToday = remember(dashboardSummaries) {
+        dashboardSummaries.any { it.ancDue || it.ancMissed || it.deliveryDue || it.pncDue || it.hbncDueBabies > 0 }
+    }
+    val hasUnreadNotifications = NotificationFeedStore.shouldShowBellDot(
+        unreadSyncCount = notifFeedState.unreadSyncCount,
+        hasSyncError = syncSession.isSupabaseActive && (!syncSession.lastError.isNullOrBlank() || syncRunState is SyncRunState.Error),
+        pendingSyncCount = if (syncSession.isSupabaseActive) pendingSyncCount else 0,
+        hasDueAlertsToday = hasDueAlertsToday,
+        lastSeenDueDate = notifFeedState.lastSeenDueDate,
+        todayIso = dashboardToday.toString(),
+    )
+    BackHandler(route != "home" || drawerOpen) { if (drawerOpen) setDrawer(false) else if (route.startsWith("pw:")) go(pwReturnRoute) else go("home") }
 
     val kpi = if (route.startsWith("kpi:")) Kpi.valueOf(route.removePrefix("kpi:")) else null
     val areaId = if (route.startsWith("area:")) route.removePrefix("area:").toLong() else null
@@ -184,6 +211,7 @@ fun MainScreen(
         route == "areas" -> stringResource(R.string.areas_manage)
         route == "settings" -> stringResource(R.string.settings)
         route == "profile" -> stringResource(R.string.prof_title)
+        route == "notifications" -> stringResource(R.string.notif_title)
         else -> stringResource(R.string.app_short_name)
     }
 
@@ -228,8 +256,8 @@ fun MainScreen(
             )
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val content = Modifier.fillMaxWidth().weight(1f)
-                // Screens without their own header (areas, settings, profile) get a compact back-only bar.
-                if (route == "areas" || route == "settings" || route == "profile") CupertinoTopBar(
+                // Screens without their own header (areas, settings, profile, notifications) get a compact top bar.
+                if (route == "areas" || route == "settings" || route == "profile" || route == "notifications") CupertinoTopBar(
                     title, collapsed = true,
                     leading = {
                         CircleIconButton(
@@ -238,12 +266,29 @@ fun MainScreen(
                             { go("home") },
                         )
                     },
+                    trailing = {
+                        if (route == "notifications" && notifFeedState.unreadSyncCount > 0) {
+                            Box(
+                                Modifier.pressScaleClickable(role = Role.Button, shape = CircleShape) {
+                                    container.notificationFeed.markAllRead(dashboardToday.toString())
+                                }
+                                    .background(Pink.colors.accentSoft)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                PinkText(
+                                    stringResource(R.string.notif_mark_read),
+                                    style = PinkType.caption,
+                                    color = Pink.colors.accentDeep,
+                                )
+                            }
+                        }
+                    },
                 )
                 val padded = content.navigationBarsPadding().imePadding()
                 when {
                     route == "new" -> WomanForm(container, null, content, onBack = { go("home") }) { go("home") }
                     route.startsWith("pw:") -> DetailScreen(
-                        container, route.removePrefix("pw:").toLong(), content, onBack = { go("home") },
+                        container, route.removePrefix("pw:").toLong(), content, onBack = { go(pwReturnRoute) },
                     )
                     route == "areas" -> AreasScreen(
                         model = areaModel,
@@ -265,22 +310,44 @@ fun MainScreen(
                     )
                     route == "settings" -> SettingsScreen(container, areas, padded)
                     route == "profile" -> ProfileScreen(container = container, areas = areas, modifier = padded)
+                    route == "notifications" -> NotificationsScreen(
+                        container = container,
+                        areas = areas,
+                        syncSession = syncSession,
+                        syncRunState = syncRunState,
+                        pendingSyncCount = pendingSyncCount,
+                        onSyncNow = { scope.launch { container.syncManager.syncNow() } },
+                        onSendWhatsApp = {
+                            waSendPreselectedAreaId = null
+                            if (syncSession.hasWaPassphrase) {
+                                showWaSendSheet = true
+                            } else {
+                                waPassphraseNeededForSend = true
+                            }
+                        },
+                        onImportWhatsApp = { pickWaFile.launch(arrayOf("*/*")) },
+                        onOpenSettings = { go("settings") },
+                        onWoman = openWomanFromNotifications,
+                        modifier = content,
+                    )
                     kpi != null || areaId != null || extraFilter != null -> FilteredList(
                         container, areas, areaId, kpi, title,
                         onBack = { go("home") },
-                        onWoman = openWoman, modifier = content,
+                        onWoman = openWomanFromHome, modifier = content,
                         extraFilter = extraFilter,
                     )
                     else -> Dashboard(
                         container, areas,
                         showMenu = !wide,
                         onMenu = { setDrawer(true) },
+                        onNotifications = { go("notifications") },
+                        hasUnreadNotifications = hasUnreadNotifications,
                         onSettings = { go("settings") },
                         onRegister = { go("new") },
                         onKpi = { go("kpi:${it.name}") },
                         onArea = { go("area:$it") },
                         onExtra = { go("extra:$it") },
-                        onWoman = openWoman,
+                        onWoman = openWomanFromHome,
                         modifier = content,
                         autoBackupState = autoBackupState,
                         showBackupBanner = autoBackupState.enabled && autoBackupState.isConfigured &&

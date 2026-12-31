@@ -185,4 +185,55 @@ class WhatsAppSyncLogicTest {
         assertTrue(ProfileActivityStore.isLocalOnlyLoginId("asha@janani.local"))
         assertFalse(ProfileActivityStore.isLocalOnlyLoginId("nurse@gmail.com"))
     }
+
+    @Test
+    fun notificationFeed_uipImmunization_andBellDotRules_workAccurately() {
+        val dob = LocalDate.of(2026, 11, 19)
+        // Day 42 (6 weeks) -> Due today
+        val at6Weeks = NotificationFeedStore.computeNewbornImmunizationDue(dob, dob.plusDays(42))
+        assertEquals("6 Weeks", at6Weeks?.milestoneLabel)
+        assertEquals(ImmunizationUrgency.DUE_TODAY, at6Weeks?.urgency)
+
+        // Day 37 (5 days before 6 weeks) -> Upcoming
+        val upcoming = NotificationFeedStore.computeNewbornImmunizationDue(dob, dob.plusDays(37))
+        assertEquals("6 Weeks", upcoming?.milestoneLabel)
+        assertEquals(ImmunizationUrgency.UPCOMING, upcoming?.urgency)
+
+        // Day 47 (5 days past 6 weeks) -> Overdue
+        val overdue = NotificationFeedStore.computeNewbornImmunizationDue(dob, dob.plusDays(47))
+        assertEquals("6 Weeks", overdue?.milestoneLabel)
+        assertEquals(ImmunizationUrgency.OVERDUE, overdue?.urgency)
+
+        // Bell dot rules
+        assertFalse(
+            NotificationFeedStore.shouldShowBellDot(
+                unreadSyncCount = 0,
+                hasSyncError = false,
+                pendingSyncCount = 0,
+                hasDueAlertsToday = true,
+                lastSeenDueDate = "2026-12-31",
+                todayIso = "2026-12-31",
+            ),
+        )
+        assertTrue(
+            NotificationFeedStore.shouldShowBellDot(
+                unreadSyncCount = 1,
+                hasSyncError = false,
+                pendingSyncCount = 0,
+                hasDueAlertsToday = false,
+                lastSeenDueDate = "2026-12-31",
+                todayIso = "2026-12-31",
+            ),
+        )
+        assertTrue(
+            NotificationFeedStore.shouldShowBellDot(
+                unreadSyncCount = 0,
+                hasSyncError = false,
+                pendingSyncCount = 0,
+                hasDueAlertsToday = true,
+                lastSeenDueDate = "2026-12-30",
+                todayIso = "2026-12-31",
+            ),
+        )
+    }
 }

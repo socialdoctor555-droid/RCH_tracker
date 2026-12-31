@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_title">Notifications</string>
+    <string name="notif_cd_open">Notifications</string>
+    <string name="notif_mark_read">Mark read</string>
+    <string name="notif_clear_feed">Clear sync feed</string>
+
+    <!-- Filter tabs -->
+    <string name="notif_tab_all">All</string>
+    <string name="notif_tab_sync">Sync</string>
+    <string name="notif_tab_due">Due</string>
+    <string name="notif_tab_vaccine">Vaccine</string>
+
+    <!-- Sync Hub card -->
+    <string name="notif_sec_sync_hub">Sync Control</string>
+    <string name="notif_offline_title">Complete Offline Mode</string>
+    <string name="notif_offline_sub">Zero background network use. Switch sync modes anytime in Settings.</string>
+    <string name="notif_open_settings">Settings</string>
+
+    <!-- Area-wise ASHA & Team sync feed -->
+    <string name="notif_sec_asha_feed">ASHA &amp; Team Updates</string>
+    <string name="notif_sec_asha_feed_empty">No recent ASHA sync updates yet. When an ASHA registers a new mother or enters ANC, Delivery, PNC, or HBNC visits, her area-wise summary appears here.</string>
+    <string name="notif_source_cloud">Cloud Sync</string>
+    <string name="notif_source_whatsapp">WhatsApp</string>
+    <string name="notif_new_pw_badge">+%1$d New PW</string>
+    <string name="notif_new_pw_detail">%1$d new pregnant mother(s) added: %2$s</string>
+    <string name="notif_new_pw_detail_plain">%1$d new pregnant mother(s) added</string>
+    <string name="notif_updated_pw_detail">%1$d profile(s) updated</string>
+    <string name="notif_visits_anc">%1$d ANC</string>
+    <string name="notif_visits_delivery">%1$d Delivery</string>
+    <string name="notif_visits_pnc">%1$d PNC</string>
+    <string name="notif_visits_hbnc">%1$d HBNC</string>
+    <string name="notif_synced_by">By %1$s · %2$s</string>
+    <string name="notif_synced_time_only">%1$s</string>
+    <string name="notif_unread_badge">New</string>
+
+    <!-- Area-wise Due visits -->
+    <string name="notif_sec_due">Due Visits (ANC · Delivery · PNC · HBNC)</string>
+    <string name="notif_sec_due_empty">All ANC, Delivery, PNC, and HBNC schedules are up to date.</string>
+    <string name="notif_due_missed_anc">Missed ANC</string>
+    <string name="notif_due_anc">ANC Due</string>
+    <string name="notif_due_delivery">Delivery Due</string>
+    <string name="notif_due_pnc">PNC Day %1$d</string>
+    <string name="notif_due_hbnc">HBNC Day %1$d</string>
+    <string name="notif_due_hbnc_joint">HBNC Day %1$d (Joint ANM/CHO)</string>
+    <string name="notif_status_overdue">Overdue · %1$s</string>
+    <string name="notif_status_today">Due today · %1$s</string>
+    <string name="notif_status_upcoming">In %1$dd · %2$s</string>
+    <string name="notif_anc_sub">%1$dw POG · EDD %2$s</string>
+    <string name="notif_baby_of">%1$s · Mother: %2$s</string>
+
+    <!-- Area-wise Newborn Immunization (UIP) -->
+    <string name="notif_sec_vaccine">Newborn Immunization (UIP)</string>
+    <string name="notif_sec_vaccine_empty">No newborn immunization milestones due in the current window.</string>
+    <string name="notif_sec_vaccine_note">Milestones are calculated automatically from delivery date per standard UIP schedule.</string>
+    <string name="notif_area_count">%1$d alert(s)</string>
+    <string name="notif_area_unknown">Unassigned Area</string>
+</resources>

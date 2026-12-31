@@ -94,6 +94,7 @@ class WhatsAppSyncManager(
     private val dbProvider: () -> AppDatabase,
     private val crypto: KeystoreCrypto,
     private val photos: PhotoStore,
+    private val notificationFeed: NotificationFeedStore? = null,
 ) {
     private val app = context.applicationContext
     private val exportDir = File(app.cacheDir, EXPORT_DIR_NAME)
@@ -471,6 +472,7 @@ class WhatsAppSyncManager(
             tempDir.mkdirs()
 
             var areaName = "Area"
+            var senderName = ""
             var areasArr = JSONArray()
             var womenArr = JSONArray()
             var ancArr = JSONArray()
@@ -488,6 +490,7 @@ class WhatsAppSyncManager(
                         entry.name == ENTRY_META -> {
                             val m = JSONObject(readLimitedUtf(zip, MAX_META_BYTES))
                             areaName = m.optString("areaName", "Area").ifBlank { "Area" }
+                            senderName = m.optString("senderName", "").trim()
                         }
                         entry.name == ENTRY_AREAS -> areasArr = JSONArray(readLimitedUtf(zip, MAX_TABLE_BYTES))
                         entry.name == ENTRY_WOMEN -> womenArr = JSONArray(readLimitedUtf(zip, MAX_TABLE_BYTES))
@@ -523,6 +526,19 @@ class WhatsAppSyncManager(
             var updated = 0
             var skipped = 0
             val wantedPhotos = HashSet<String>()
+
+            class WaAreaBucket(val areaUuid: String) {
+                var newWomen = 0
+                val newNames = ArrayList<String>(4)
+                var updatedWomen = 0
+                var anc = 0
+                var deliveries = 0
+                var pnc = 0
+                var hbnc = 0
+                var actor = senderName
+            }
+            val areaBuckets = LinkedHashMap<String, WaAreaBucket>()
+            fun waBucket(au: String): WaAreaBucket = areaBuckets.getOrPut(au) { WaAreaBucket(au) }
 
             val areaUuidToId = HashMap<String, Long?>()
             val womanUuidToId = HashMap<String, Long?>()
@@ -594,10 +610,21 @@ class WhatsAppSyncManager(
                         if (existing == null) {
                             womanUuidToId[uuid] = dao.insertWoman(entity)
                             added++
+                            if (!entity.isDeleted) {
+                                val b = waBucket(areaUuid)
+                                b.newWomen++
+                                if (b.newNames.size < 4 && entity.name.isNotBlank()) b.newNames.add(entity.name)
+                                entity.updatedByName.takeIf { it.isNotBlank() }?.let { b.actor = it }
+                            }
                         } else {
                             dao.updateWoman(entity)
                             womanUuidToId[uuid] = existing.id
                             updated++
+                            if (!entity.isDeleted) {
+                                val b = waBucket(areaUuid)
+                                b.updatedWomen++
+                                entity.updatedByName.takeIf { it.isNotBlank() }?.let { b.actor = it }
+                            }
                         }
                         incomingPhotos.forEach { wantedPhotos.add(it) }
                     } else {
@@ -624,6 +651,9 @@ class WhatsAppSyncManager(
                             dao.updateAnc(SyncPayloadMapper.ancFromRemote(row, existing.id, pwId))
                             visitPhotos.forEach { wantedPhotos.add(it) }
                             updated++
+                            if (!row.optBoolean("is_deleted", false)) {
+                                waBucket(row.optString("area_uuid")).anc++
+                            }
                         } else {
                             visitPhotos.filter { !photos.exists(it) }.forEach { wantedPhotos.add(it) }
                             skipped++
@@ -638,6 +668,9 @@ class WhatsAppSyncManager(
                         dao.insertAnc(SyncPayloadMapper.ancFromRemote(row, 0L, pwId, visitNumberOverride = visitNum))
                         visitPhotos.forEach { wantedPhotos.add(it) }
                         added++
+                        if (!row.optBoolean("is_deleted", false)) {
+                            waBucket(row.optString("area_uuid")).anc++
+                        }
                     }
                 }
 
@@ -651,11 +684,17 @@ class WhatsAppSyncManager(
                     if (existing == null) {
                         deliveryUuidToId[uuid] = dao.insertDelivery(SyncPayloadMapper.deliveryFromRemote(row, 0L, pwId))
                         added++
+                        if (!row.optBoolean("is_deleted", false)) {
+                            waBucket(row.optString("area_uuid")).deliveries++
+                        }
                     } else {
                         deliveryUuidToId[uuid] = existing.id
                         if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
                             dao.updateDelivery(SyncPayloadMapper.deliveryFromRemote(row, existing.id, pwId))
                             updated++
+                            if (!row.optBoolean("is_deleted", false)) {
+                                waBucket(row.optString("area_uuid")).deliveries++
+                            }
                         } else {
                             skipped++
                         }
@@ -697,14 +736,17 @@ class WhatsAppSyncManager(
                     val remoteTs = row.optLong("client_updated_at", 0L)
                     val pncPhotos = VisitPhotoPaths.parse(payload.optString("reportPhotoPaths", ""))
                     val existing = dao.findPncByUuid(uuid) ?: dao.findPncByNaturalKey(pwId, dayNum)
+                    val pncCompleted = payload.optString("status", "").equals("COMPLETED", ignoreCase = true)
                     if (existing == null) {
                         dao.insertPnc(SyncPayloadMapper.pncFromRemote(row, 0L, pwId))
                         pncPhotos.forEach { wantedPhotos.add(it) }
                         added++
+                        if (pncCompleted && !row.optBoolean("is_deleted", false)) waBucket(row.optString("area_uuid")).pnc++
                     } else if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
                         dao.updatePnc(SyncPayloadMapper.pncFromRemote(row, existing.id, pwId))
                         pncPhotos.forEach { wantedPhotos.add(it) }
                         updated++
+                        if (pncCompleted && !row.optBoolean("is_deleted", false)) waBucket(row.optString("area_uuid")).pnc++
                     } else {
                         pncPhotos.filter { !photos.exists(it) }.forEach { wantedPhotos.add(it) }
                         skipped++
@@ -721,14 +763,17 @@ class WhatsAppSyncManager(
                     val remoteTs = row.optLong("client_updated_at", 0L)
                     val hbncPhotos = VisitPhotoPaths.parse(payload.optString("reportPhotoPaths", ""))
                     val existing = dao.findHbncByUuid(uuid) ?: dao.findHbncByNaturalKey(newbornId, dayNum)
+                    val hbncCompleted = payload.optString("status", "").equals("COMPLETED", ignoreCase = true)
                     if (existing == null) {
                         dao.insertHbnc(SyncPayloadMapper.hbncFromRemote(row, 0L, newbornId))
                         hbncPhotos.forEach { wantedPhotos.add(it) }
                         added++
+                        if (hbncCompleted && !row.optBoolean("is_deleted", false)) waBucket(row.optString("area_uuid")).hbnc++
                     } else if (WhatsAppSyncCrypto.shouldAcceptIncoming(existing.updatedAt, remoteTs)) {
                         dao.updateHbnc(SyncPayloadMapper.hbncFromRemote(row, existing.id, newbornId))
                         hbncPhotos.forEach { wantedPhotos.add(it) }
                         updated++
+                        if (hbncCompleted && !row.optBoolean("is_deleted", false)) waBucket(row.optString("area_uuid")).hbnc++
                     } else {
                         hbncPhotos.filter { !photos.exists(it) }.forEach { wantedPhotos.add(it) }
                         skipped++
@@ -756,6 +801,28 @@ class WhatsAppSyncManager(
                 }
             }
 
+            if (notificationFeed != null && areaBuckets.isNotEmpty()) {
+                val nowMs = System.currentTimeMillis()
+                val events = areaBuckets.values.mapIndexedNotNull { idx, b ->
+                    val resolvedName = dao.findAreaByUuid(b.areaUuid)?.name?.takeIf { it.isNotBlank() } ?: areaName
+                    SyncActivityEvent(
+                        id = "wa_${nowMs}_$idx",
+                        timestampMs = nowMs,
+                        source = NotificationFeedStore.SOURCE_WHATSAPP,
+                        areaUuid = b.areaUuid,
+                        areaName = resolvedName,
+                        actorName = b.actor,
+                        newWomenCount = b.newWomen,
+                        newWomenNames = b.newNames.toList(),
+                        updatedWomenCount = b.updatedWomen,
+                        ancCount = b.anc,
+                        deliveryCount = b.deliveries,
+                        pncCount = b.pnc,
+                        hbncCount = b.hbnc,
+                    ).takeIf { it.hasChanges }
+                }
+                notificationFeed.recordSyncEvents(events)
+            }
             session.recordWhatsAppImport()
             Result.success(
                 WhatsAppImportResult(

@@ -17,6 +17,33 @@ data class DeliveryDateRow(
     val deliveryDate: LocalDate,
 )
 
+data class DuePncAlertRow(
+    val pwId: Long,
+    val areaId: Long,
+    val motherName: String,
+    val dayNumber: Int,
+    val scheduledDate: LocalDate,
+)
+
+data class DueHbncAlertRow(
+    val pwId: Long,
+    val areaId: Long,
+    val motherName: String,
+    val babyLabel: String,
+    val dayNumber: Int,
+    val scheduledDate: LocalDate,
+    val jointAnmCho: Boolean,
+)
+
+data class LiveNewbornAlertRow(
+    val pwId: Long,
+    val areaId: Long,
+    val motherName: String,
+    val babyLabel: String,
+    val deliveryDate: LocalDate,
+    val outcomeType: String,
+)
+
 @Dao
 interface AreaDao {
     @Query("SELECT * FROM areas WHERE isDeleted = 0 ORDER BY name")
@@ -289,6 +316,51 @@ interface SyncDao {
 
     @Query("SELECT MIN(registrationDate) FROM pregnant_women WHERE isDeleted = 0")
     suspend fun earliestRegistrationDate(): LocalDate?
+
+    // --- On-demand Notification Center due alerts (queried only when Notifications opens) ---
+    @Query(
+        """SELECT p.id AS pwId, p.areaId AS areaId, p.name AS motherName,
+        v.dayNumber AS dayNumber, v.scheduledDate AS scheduledDate
+        FROM pnc_visits v
+        JOIN pregnant_women p ON p.id = v.pwId
+        WHERE p.isDeleted = 0 AND v.isDeleted = 0
+        AND p.status = 'DELIVERED_PNC_HBNC'
+        AND v.status = 'PENDING'
+        AND v.scheduledDate <= :untilDate
+        ORDER BY v.scheduledDate ASC, p.name ASC
+        LIMIT 150"""
+    )
+    suspend fun duePncAlerts(untilDate: LocalDate): List<DuePncAlertRow>
+
+    @Query(
+        """SELECT p.id AS pwId, p.areaId AS areaId, p.name AS motherName,
+        n.label AS babyLabel, v.dayNumber AS dayNumber,
+        v.scheduledDate AS scheduledDate, v.jointAnmCho AS jointAnmCho
+        FROM hbnc_visits v
+        JOIN newborns n ON n.id = v.newbornId
+        JOIN delivery_outcomes d ON d.id = n.deliveryId
+        JOIN pregnant_women p ON p.id = d.pwId
+        WHERE v.isDeleted = 0 AND n.isDeleted = 0 AND d.isDeleted = 0 AND p.isDeleted = 0
+        AND p.status = 'DELIVERED_PNC_HBNC'
+        AND v.status = 'PENDING'
+        AND v.scheduledDate <= :untilDate
+        ORDER BY v.scheduledDate ASC, p.name ASC
+        LIMIT 150"""
+    )
+    suspend fun dueHbncAlerts(untilDate: LocalDate): List<DueHbncAlertRow>
+
+    @Query(
+        """SELECT p.id AS pwId, p.areaId AS areaId, p.name AS motherName,
+        n.label AS babyLabel, d.deliveryDate AS deliveryDate, n.outcomeType AS outcomeType
+        FROM newborns n
+        JOIN delivery_outcomes d ON d.id = n.deliveryId
+        JOIN pregnant_women p ON p.id = d.pwId
+        WHERE n.isDeleted = 0 AND d.isDeleted = 0 AND p.isDeleted = 0
+        AND d.deliveryDate >= :sinceDate
+        ORDER BY d.deliveryDate DESC, p.name ASC
+        LIMIT 200"""
+    )
+    suspend fun recentNewbornAlerts(sinceDate: LocalDate): List<LiveNewbornAlertRow>
 
     // --- Area-scoped export queries for WhatsApp .rchsync (read-only, zero schema change) ---
     @Query("SELECT * FROM areas")

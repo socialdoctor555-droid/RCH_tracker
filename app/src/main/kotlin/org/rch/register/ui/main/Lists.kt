@@ -103,6 +103,8 @@ fun Dashboard(
     areas: List<AreaEntity>,
     showMenu: Boolean,
     onMenu: () -> Unit,
+    onNotifications: () -> Unit = {},
+    hasUnreadNotifications: Boolean = false,
     onSettings: () -> Unit,
     onRegister: () -> Unit,
     onKpi: (Kpi) -> Unit,
@@ -139,6 +141,9 @@ fun Dashboard(
 
     val menuButton: @Composable () -> Unit = {
         if (showMenu) CircleIconButton(R.drawable.ic_menu, stringResource(R.string.menu), onMenu)
+    }
+    val bellButton: @Composable () -> Unit = {
+        NotificationBellButton(hasDot = hasUnreadNotifications, onClick = onNotifications)
     }
     val settingsButton: @Composable () -> Unit = {
         CircleIconButton(R.drawable.ic_settings, stringResource(R.string.settings), onSettings)
@@ -188,7 +193,13 @@ fun Dashboard(
                             PinkText(date, style = PinkType.footnote, color = Pink.colors.textSecondary, maxLines = 1)
                         }
                     }
-                    settingsButton()
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        bellButton()
+                        settingsButton()
+                    }
                 }
             }
             item(key = "search", contentType = "search") {
@@ -204,35 +215,6 @@ fun Dashboard(
                     womanRows(container, results, areaNames, onWoman)
                 }
             } else {
-                when (syncSession.syncMode) {
-                    SyncMode.OFFLINE_ONLY -> Unit
-                    SyncMode.WHATSAPP_SYNC -> {
-                        item(key = "whatsapp-sync-bar", contentType = "sync_banner") {
-                            Box(Modifier.padding(bottom = 12.dp)) {
-                                WhatsAppSyncDashboardBar(
-                                    sessionState = syncSession,
-                                    onSend = onSendWhatsApp,
-                                    onImport = onImportWhatsApp,
-                                    onOpenSettings = onSettings,
-                                )
-                            }
-                        }
-                    }
-                    SyncMode.SUPABASE_SYNC -> if (container.syncConfig.isConfigured) {
-                        item(key = "team-sync-bar", contentType = "sync_banner") {
-                            Box(Modifier.padding(bottom = 12.dp)) {
-                                TeamSyncDashboardBar(
-                                    sessionState = syncSession,
-                                    runState = syncRunState,
-                                    pendingCount = pendingSyncCount,
-                                    syncConfigured = container.syncConfig.isConfigured,
-                                    onSyncNow = onSyncNow,
-                                    onOpenSettings = onSettings,
-                                )
-                            }
-                        }
-                    }
-                }
                 if (showBackupBanner) {
                     item(key = "auto-backup-banner", contentType = "banner") {
                         Box(Modifier.padding(bottom = 12.dp)) {
@@ -291,7 +273,11 @@ fun Dashboard(
         AnimatedVisibility(collapsed, enter = fadeIn(), exit = fadeOut()) {
             CupertinoTopBar(
                 stringResource(R.string.app_short_name), collapsed = true,
-                leading = menuButton, trailing = { settingsButton() },
+                leading = menuButton,
+                trailing = {
+                    bellButton()
+                    settingsButton()
+                },
             )
         }
 

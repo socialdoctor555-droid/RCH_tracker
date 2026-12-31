@@ -59,6 +59,7 @@ class SyncManager(
     private val crypto: KeystoreCrypto,
     private val photos: PhotoStore,
     private val profileActivity: ProfileActivityStore? = null,
+    private val notificationFeed: NotificationFeedStore? = null,
 ) {
     private val app = context.applicationContext
     private val syncMutex = Mutex()
@@ -686,6 +687,28 @@ class SyncManager(
             else dao.findNewbornByUuid(uuid)?.id.also { newbornIds[uuid] = it }
     }
 
+    private class PullActivityBucket(val areaUuid: String) {
+        var newWomen: Int = 0
+        val newNames = ArrayList<String>(4)
+        var updatedWomen: Int = 0
+        var anc: Int = 0
+        var deliveries: Int = 0
+        var pnc: Int = 0
+        var hbnc: Int = 0
+        var lastActor: String = ""
+
+        fun noteActor(actor: String) {
+            if (actor.isNotBlank()) lastActor = actor
+        }
+    }
+
+    private class PullActivityTracker {
+        private val buckets = LinkedHashMap<String, PullActivityBucket>()
+        fun bucket(areaUuid: String): PullActivityBucket =
+            buckets.getOrPut(areaUuid) { PullActivityBucket(areaUuid) }
+        fun entries(): Collection<PullActivityBucket> = buckets.values
+    }
+
     // ---------- Internal Pull ----------
     private suspend fun pullAll(
         db: AppDatabase,
@@ -695,6 +718,8 @@ class SyncManager(
     ): Int {
         val dao = db.syncDao()
         val idCache = PullIdCache(dao)
+        val tracker = PullActivityTracker()
+        val myActor = session.actorDisplayName()
         val tables = ALL_SYNC_TABLES
         val initialCursors = tables.associateWith { dao.getCursor(it)?.lastServerUpdatedAt }
 
@@ -716,22 +741,44 @@ class SyncManager(
             applyPulledAreas(dao, rows, idCache)
         }
         total += pullTable(db, token, T_WOMEN, initialCursors[T_WOMEN], firstPages[T_WOMEN]) { rows ->
-            applyPulledWomen(dao, rows, profile.teamId, teamKey, idCache)
+            applyPulledWomen(dao, rows, profile.teamId, teamKey, idCache, tracker, myActor)
         }
         total += pullTable(db, token, T_ANC, initialCursors[T_ANC], firstPages[T_ANC]) { rows ->
-            applyPulledAnc(dao, rows, idCache)
+            applyPulledAnc(dao, rows, idCache, tracker, myActor)
         }
         total += pullTable(db, token, T_DELIVERIES, initialCursors[T_DELIVERIES], firstPages[T_DELIVERIES]) { rows ->
-            applyPulledDeliveries(dao, rows, idCache)
+            applyPulledDeliveries(dao, rows, idCache, tracker, myActor)
         }
         total += pullTable(db, token, T_NEWBORNS, initialCursors[T_NEWBORNS], firstPages[T_NEWBORNS]) { rows ->
             applyPulledNewborns(dao, rows, idCache)
         }
         total += pullTable(db, token, T_PNC, initialCursors[T_PNC], firstPages[T_PNC]) { rows ->
-            applyPulledPnc(dao, rows, idCache)
+            applyPulledPnc(dao, rows, idCache, tracker, myActor)
         }
         total += pullTable(db, token, T_HBNC, initialCursors[T_HBNC], firstPages[T_HBNC]) { rows ->
-            applyPulledHbnc(dao, rows, idCache)
+            applyPulledHbnc(dao, rows, idCache, tracker, myActor)
+        }
+        if (notificationFeed != null && tracker.entries().isNotEmpty()) {
+            val nowMs = System.currentTimeMillis()
+            val events = tracker.entries().mapIndexedNotNull { idx, b ->
+                val areaName = dao.findAreaByUuid(b.areaUuid)?.name.orEmpty()
+                SyncActivityEvent(
+                    id = "sb_${nowMs}_$idx",
+                    timestampMs = nowMs,
+                    source = NotificationFeedStore.SOURCE_SUPABASE,
+                    areaUuid = b.areaUuid,
+                    areaName = areaName,
+                    actorName = b.lastActor,
+                    newWomenCount = b.newWomen,
+                    newWomenNames = b.newNames.toList(),
+                    updatedWomenCount = b.updatedWomen,
+                    ancCount = b.anc,
+                    deliveryCount = b.deliveries,
+                    pncCount = b.pnc,
+                    hbncCount = b.hbnc,
+                ).takeIf { it.hasChanges }
+            }
+            notificationFeed.recordSyncEvents(events)
         }
         return total
     }
@@ -805,6 +852,8 @@ class SyncManager(
         teamId: String,
         teamKey: ByteArray?,
         idCache: PullIdCache,
+        tracker: PullActivityTracker,
+        myActor: String,
     ): Int {
         var applied = 0
         for (i in 0 until rows.length()) {
@@ -835,17 +884,35 @@ class SyncManager(
                 else -> existing?.aadhaarEncrypted
             }
             val entity = SyncPayloadMapper.womanFromRemote(row, existing?.id ?: 0L, areaId, localAadhaar)
+            val actor = row.optString("updated_by_name", "").trim()
             if (existing == null) {
                 idCache.rememberWoman(uuid, dao.insertWoman(entity))
+                if (!remoteDeleted && (actor.isBlank() || !actor.equals(myActor, ignoreCase = true))) {
+                    val b = tracker.bucket(areaUuid)
+                    b.newWomen++
+                    if (b.newNames.size < 4 && entity.name.isNotBlank()) b.newNames.add(entity.name)
+                    b.noteActor(actor)
+                }
             } else {
                 dao.updateWoman(entity)
+                if (!remoteDeleted && (actor.isBlank() || !actor.equals(myActor, ignoreCase = true))) {
+                    val b = tracker.bucket(areaUuid)
+                    b.updatedWomen++
+                    b.noteActor(actor)
+                }
             }
             applied++
         }
         return applied
     }
 
-    private suspend fun applyPulledAnc(dao: SyncDao, rows: JSONArray, idCache: PullIdCache): Int {
+    private suspend fun applyPulledAnc(
+        dao: SyncDao,
+        rows: JSONArray,
+        idCache: PullIdCache,
+        tracker: PullActivityTracker,
+        myActor: String,
+    ): Int {
         var applied = 0
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
@@ -853,11 +920,15 @@ class SyncManager(
             val pwId = idCache.womanId(row.optString("pw_uuid")) ?: continue
             val remoteTs = row.optLong("client_updated_at", 0L)
             val remoteDeleted = row.optBoolean("is_deleted", false)
+            val areaUuid = row.optString("area_uuid")
+            val actor = row.optString("updated_by_name", "").trim()
             val existing = dao.findAncByUuid(uuid)
+            var didApply = false
             if (existing != null) {
                 if (shouldApplyRemote(existing.syncState, existing.updatedAt, existing.isDeleted, remoteTs, remoteDeleted)) {
                     dao.updateAnc(SyncPayloadMapper.ancFromRemote(row, existing.id, pwId))
                     applied++
+                    didApply = true
                 }
             } else {
                 val payload = row.optJSONObject("payload") ?: JSONObject()
@@ -870,12 +941,24 @@ class SyncManager(
                 }
                 dao.insertAnc(SyncPayloadMapper.ancFromRemote(row, 0L, pwId, visitNumberOverride = visitNum))
                 applied++
+                didApply = true
+            }
+            if (didApply && !remoteDeleted && areaUuid.isNotBlank() && (actor.isBlank() || !actor.equals(myActor, ignoreCase = true))) {
+                val b = tracker.bucket(areaUuid)
+                b.anc++
+                b.noteActor(actor)
             }
         }
         return applied
     }
 
-    private suspend fun applyPulledDeliveries(dao: SyncDao, rows: JSONArray, idCache: PullIdCache): Int {
+    private suspend fun applyPulledDeliveries(
+        dao: SyncDao,
+        rows: JSONArray,
+        idCache: PullIdCache,
+        tracker: PullActivityTracker,
+        myActor: String,
+    ): Int {
         var applied = 0
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
@@ -883,16 +966,26 @@ class SyncManager(
             val pwId = idCache.womanId(row.optString("pw_uuid")) ?: continue
             val remoteTs = row.optLong("client_updated_at", 0L)
             val remoteDeleted = row.optBoolean("is_deleted", false)
+            val areaUuid = row.optString("area_uuid")
+            val actor = row.optString("updated_by_name", "").trim()
             val existing = dao.findDeliveryByUuid(uuid) ?: dao.findDeliveryByPwId(pwId)
+            var didApply = false
             if (existing == null) {
                 idCache.rememberDelivery(uuid, dao.insertDelivery(SyncPayloadMapper.deliveryFromRemote(row, 0L, pwId)))
                 applied++
+                didApply = true
             } else {
                 idCache.rememberDelivery(uuid, existing.id)
                 if (shouldApplyRemote(existing.syncState, existing.updatedAt, existing.isDeleted, remoteTs, remoteDeleted)) {
                     dao.updateDelivery(SyncPayloadMapper.deliveryFromRemote(row, existing.id, pwId))
                     applied++
+                    didApply = true
                 }
+            }
+            if (didApply && !remoteDeleted && areaUuid.isNotBlank() && (actor.isBlank() || !actor.equals(myActor, ignoreCase = true))) {
+                val b = tracker.bucket(areaUuid)
+                b.deliveries++
+                b.noteActor(actor)
             }
         }
         return applied
@@ -926,7 +1019,13 @@ class SyncManager(
         return applied
     }
 
-    private suspend fun applyPulledPnc(dao: SyncDao, rows: JSONArray, idCache: PullIdCache): Int {
+    private suspend fun applyPulledPnc(
+        dao: SyncDao,
+        rows: JSONArray,
+        idCache: PullIdCache,
+        tracker: PullActivityTracker,
+        myActor: String,
+    ): Int {
         var applied = 0
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
@@ -936,19 +1035,36 @@ class SyncManager(
             val dayNum = payload.optInt("dayNumber", 1)
             val remoteTs = row.optLong("client_updated_at", 0L)
             val remoteDeleted = row.optBoolean("is_deleted", false)
+            val areaUuid = row.optString("area_uuid")
+            val actor = row.optString("updated_by_name", "").trim()
+            val completed = payload.optString("status", "").equals("COMPLETED", ignoreCase = true)
             val existing = dao.findPncByUuid(uuid) ?: dao.findPncByNaturalKey(pwId, dayNum)
+            var didApply = false
             if (existing == null) {
                 dao.insertPnc(SyncPayloadMapper.pncFromRemote(row, 0L, pwId))
                 applied++
+                didApply = true
             } else if (shouldApplyRemote(existing.syncState, existing.updatedAt, existing.isDeleted, remoteTs, remoteDeleted)) {
                 dao.updatePnc(SyncPayloadMapper.pncFromRemote(row, existing.id, pwId))
                 applied++
+                didApply = true
+            }
+            if (didApply && !remoteDeleted && completed && areaUuid.isNotBlank() && (actor.isBlank() || !actor.equals(myActor, ignoreCase = true))) {
+                val b = tracker.bucket(areaUuid)
+                b.pnc++
+                b.noteActor(actor)
             }
         }
         return applied
     }
 
-    private suspend fun applyPulledHbnc(dao: SyncDao, rows: JSONArray, idCache: PullIdCache): Int {
+    private suspend fun applyPulledHbnc(
+        dao: SyncDao,
+        rows: JSONArray,
+        idCache: PullIdCache,
+        tracker: PullActivityTracker,
+        myActor: String,
+    ): Int {
         var applied = 0
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
@@ -958,13 +1074,24 @@ class SyncManager(
             val dayNum = payload.optInt("dayNumber", 1)
             val remoteTs = row.optLong("client_updated_at", 0L)
             val remoteDeleted = row.optBoolean("is_deleted", false)
+            val areaUuid = row.optString("area_uuid")
+            val actor = row.optString("updated_by_name", "").trim()
+            val completed = payload.optString("status", "").equals("COMPLETED", ignoreCase = true)
             val existing = dao.findHbncByUuid(uuid) ?: dao.findHbncByNaturalKey(newbornId, dayNum)
+            var didApply = false
             if (existing == null) {
                 dao.insertHbnc(SyncPayloadMapper.hbncFromRemote(row, 0L, newbornId))
                 applied++
+                didApply = true
             } else if (shouldApplyRemote(existing.syncState, existing.updatedAt, existing.isDeleted, remoteTs, remoteDeleted)) {
                 dao.updateHbnc(SyncPayloadMapper.hbncFromRemote(row, existing.id, newbornId))
                 applied++
+                didApply = true
+            }
+            if (didApply && !remoteDeleted && completed && areaUuid.isNotBlank() && (actor.isBlank() || !actor.equals(myActor, ignoreCase = true))) {
+                val b = tracker.bucket(areaUuid)
+                b.hbnc++
+                b.noteActor(actor)
             }
         }
         return applied
