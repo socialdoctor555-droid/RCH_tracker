@@ -316,7 +316,7 @@ private fun MainScreenBody(
                         val s = 1f - p * 0.032f
                         scaleX = s
                         scaleY = s
-                        shape = RoundedCornerShape(p * 22.dp)
+                        shape = RoundedCornerShape(22.dp * p)
                         clip = true
                     }
                 }
