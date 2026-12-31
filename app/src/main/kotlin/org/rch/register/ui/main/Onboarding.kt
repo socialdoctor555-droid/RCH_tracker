@@ -2,9 +2,12 @@ package org.rch.register.ui.main
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -15,8 +18,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -29,7 +36,7 @@ import androidx.compose.ui.window.DialogProperties
 import org.rch.register.R
 import org.rch.register.ui.cupertino.*
 
-/** Tracks whether the mandatory Disclaimer + Credits + optional Guide onboarding has completed. */
+/** Tracks whether the mandatory Disclaimer + Credits + Visual Setup + optional Guide onboarding has completed. */
 class OnboardingStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     var completed by mutableStateOf(prefs.getBoolean(KEY_COMPLETED, false))
@@ -46,22 +53,29 @@ class OnboardingStore(context: Context) {
     }
 }
 
-private enum class OnboardingStep { DISCLAIMER, CREDITS, GUIDE }
+private enum class OnboardingStep { DISCLAIMER, CREDITS, VISUALS, GUIDE }
+
+private data class GuideZoomItem(
+    val title: String,
+    @DrawableRes val imageRes: Int,
+)
 
 /**
  * First-install / post-data-reset onboarding flow:
  * 1. Mandatory scrollable Disclaimer & Legal Terms (cannot be skipped; must scroll to tickbox).
  * 2. Mandatory scrollable Credits & Dedication (cannot be skipped; must scroll to tickbox).
- * 3. Offline User Guide (can be skipped via top-right Skip button, and accessed anytime in Settings).
+ * 3. Visual Effects Setup — lets users enable/disable Full Animation & Blur right away (ideal for low-end phones).
+ * 4. Illustrated User Guide with app screenshots (skippable via Skip, and accessible anytime in Settings).
  */
 @Composable
 fun OnboardingFlow(
+    motionStore: MotionStore? = null,
     onFinished: () -> Unit,
 ) {
     var stepName by rememberSaveable { mutableStateOf(OnboardingStep.DISCLAIMER.name) }
     val step = OnboardingStep.entries.firstOrNull { it.name == stepName } ?: OnboardingStep.DISCLAIMER
 
-    // Block back navigation during mandatory steps so Disclaimer and Credits cannot be bypassed.
+    // Block back navigation during mandatory steps so Disclaimer, Credits, and Visual Setup cannot be bypassed.
     BackHandler(enabled = true) {
         if (step == OnboardingStep.GUIDE) {
             onFinished()
@@ -83,9 +97,19 @@ fun OnboardingFlow(
             )
             OnboardingStep.CREDITS -> CreditsStepCard(
                 mandatory = true,
-                onNext = { stepName = OnboardingStep.GUIDE.name },
+                onNext = {
+                    stepName = if (motionStore != null) OnboardingStep.VISUALS.name else OnboardingStep.GUIDE.name
+                },
                 onClose = null,
             )
+            OnboardingStep.VISUALS -> if (motionStore != null) {
+                VisualSetupStepCard(
+                    motionStore = motionStore,
+                    onNext = { stepName = OnboardingStep.GUIDE.name },
+                )
+            } else {
+                GuideStepCard(canSkip = true, onDone = onFinished)
+            }
             OnboardingStep.GUIDE -> GuideStepCard(
                 canSkip = true,
                 onDone = onFinished,
@@ -100,13 +124,15 @@ fun InfoModalDialog(
     mode: String, // "guide", "disclaimer", "credits"
     onDismiss: () -> Unit,
 ) {
+    val blurOn = LocalBlurEnabled.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        DialogBackdropBlurEffect(radiusDp = 22.dp)
         Box(
             Modifier.fillMaxSize()
-                .background(Pink.colors.canvas)
+                .background(if (blurOn) Pink.colors.canvas.copy(alpha = 0.86f) else Pink.colors.canvas)
                 .safeDrawingPadding()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center,
@@ -222,6 +248,314 @@ private fun ClauseBlock(
 }
 
 @Composable
+private fun GuideVisualCard(
+    heading: String,
+    body: String,
+    @DrawableRes imageRes: Int,
+    onZoom: () -> Unit,
+) {
+    val colors = Pink.colors
+    val cardShape = RoundedCornerShape(18.dp)
+    val imgShape = RoundedCornerShape(13.dp)
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(cardShape)
+            .background(colors.field)
+            .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, cardShape) else Modifier)
+            .padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PinkText(heading, style = PinkType.headline, color = colors.textPrimary)
+        Box(
+            Modifier.fillMaxWidth()
+                .aspectRatio(720f / 420f)
+                .clip(imgShape)
+                .border(0.75.dp, colors.hairline, imgShape)
+                .pressScaleClickable(pressedScale = 0.985f, shape = imgShape, onClick = onZoom),
+        ) {
+            Image(
+                painter = painterResource(imageRes),
+                contentDescription = heading,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                Modifier.align(Alignment.BottomEnd)
+                    .padding(7.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+            ) {
+                PinkText(
+                    stringResource(R.string.ob_guide_tap_zoom),
+                    style = PinkType.caption,
+                    color = Color.White,
+                )
+            }
+        }
+        PinkText(body, style = PinkType.subhead, color = colors.textPrimary)
+    }
+}
+
+@Composable
+private fun GuideImageZoomDialog(
+    item: GuideZoomItem,
+    onDismiss: () -> Unit,
+) {
+    val colors = Pink.colors
+    var scale by remember(item) { mutableFloatStateOf(1f) }
+    var offset by remember(item) { mutableStateOf(Offset.Zero) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        DialogBackdropBlurEffect(radiusDp = 24.dp)
+        Column(
+            Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.90f))
+                .safeDrawingPadding()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PinkText(
+                    item.title,
+                    Modifier.weight(1f),
+                    PinkType.headline,
+                    Color.White,
+                    maxLines = 2,
+                )
+                Box(
+                    Modifier.pressScaleClickable(shape = CircleShape, onClick = onDismiss)
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    PinkText(stringResource(R.string.ob_close), style = PinkType.footnote, color = Color.White)
+                }
+            }
+            Box(
+                Modifier.weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .pointerInput(item) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (scale > 1.2f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = 2.2f
+                                }
+                            },
+                        )
+                    }
+                    .pointerInput(item) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val next = (scale * zoom).coerceIn(1f, 3.5f)
+                            scale = if (next <= 1.02f) 1f else next
+                            offset = if (scale == 1f) Offset.Zero else offset + pan
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(item.imageRes),
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        },
+                )
+            }
+            PinkText(
+                stringResource(R.string.ob_guide_zoom_hint),
+                Modifier.fillMaxWidth(),
+                PinkType.caption,
+                Color.White.copy(alpha = 0.72f),
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VisualSetupStepCard(
+    motionStore: MotionStore,
+    onNext: () -> Unit,
+) {
+    val colors = Pink.colors
+    val scrollState = rememberScrollState()
+    val currentLevel = motionStore.level
+    val currentBlur = motionStore.blurEnabled
+    val isFullPreset = currentLevel == AnimationLevel.COMPLETE && currentBlur
+    val isLowEndPreset = currentLevel == AnimationLevel.NONE && !currentBlur
+
+    OnboardingCardFrame {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconBadge(R.drawable.ic_settings, colors.deliveryDue, size = 44.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Pill(stringResource(R.string.ob_step_3_vis), colors.deliveryDue)
+                PinkText(stringResource(R.string.ob_vis_title), style = PinkType.title)
+            }
+        }
+        PinkText(
+            stringResource(R.string.ob_vis_subtitle),
+            style = PinkType.footnote,
+            color = colors.textSecondary,
+        )
+        Hairline()
+
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Preset 1: Full Animation & Blur
+            VisualPresetOptionCard(
+                title = stringResource(R.string.ob_vis_preset_full_title),
+                body = stringResource(R.string.ob_vis_preset_full_body),
+                badge = stringResource(R.string.ob_vis_preset_full_badge),
+                badgeTone = colors.deliveryDue,
+                selected = isFullPreset,
+                onClick = {
+                    motionStore.level = AnimationLevel.COMPLETE
+                    motionStore.blurEnabled = true
+                },
+            )
+            // Preset 2: Low-End / Fast Mode (Disable Animations & Blur)
+            VisualPresetOptionCard(
+                title = stringResource(R.string.ob_vis_preset_fast_title),
+                body = stringResource(R.string.ob_vis_preset_fast_body),
+                badge = stringResource(R.string.ob_vis_preset_fast_badge),
+                badgeTone = colors.noRisk,
+                selected = isLowEndPreset,
+                onClick = {
+                    motionStore.level = AnimationLevel.NONE
+                    motionStore.blurEnabled = false
+                },
+            )
+
+            // Fine-tune controls (3 categories + blur switch)
+            InsetGroupedSection(header = stringResource(R.string.ob_vis_custom_header)) {
+                row {
+                    Box(Modifier.padding(12.dp)) {
+                        val levels = AnimationLevel.entries
+                        val aNone = stringResource(R.string.anim_level_none)
+                        val aMin = stringResource(R.string.anim_level_minimal)
+                        val aFull = stringResource(R.string.anim_level_complete)
+                        val animOptions = remember(aNone, aMin, aFull) { listOf(aNone, aMin, aFull) }
+                        CupertinoSegmentedControl(
+                            options = animOptions,
+                            selected = levels.indexOf(currentLevel).coerceAtLeast(0),
+                            onSelect = { motionStore.level = levels[it] },
+                        )
+                    }
+                }
+                row {
+                    GroupedRow(
+                        title = stringResource(R.string.blur_toggle_title),
+                        subtitle = stringResource(
+                            if (currentBlur) R.string.blur_toggle_on_sub else R.string.blur_toggle_off_sub,
+                        ),
+                        showChevron = false,
+                        trailing = {
+                            CupertinoSwitch(
+                                checked = currentBlur,
+                                onCheckedChange = { motionStore.blurEnabled = it },
+                            )
+                        },
+                    )
+                }
+            }
+
+            PinkText(
+                stringResource(R.string.ob_vis_later_note),
+                style = PinkType.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
+        Hairline()
+
+        CupertinoButton(
+            text = stringResource(R.string.ob_vis_continue),
+            onClick = onNext,
+            modifier = Modifier.fillMaxWidth(),
+            kind = ButtonKind.PRIMARY,
+        )
+    }
+}
+
+@Composable
+private fun VisualPresetOptionCard(
+    title: String,
+    body: String,
+    badge: String,
+    badgeTone: Tone,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = Pink.colors
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) colors.accentSoft else colors.field)
+            .border(
+                width = if (selected) 1.5.dp else 0.5.dp,
+                color = if (selected) colors.accent else colors.hairline,
+                shape = shape,
+            )
+            .pressScaleClickable(role = Role.RadioButton, pressedScale = 0.99f, shape = shape, onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.padding(top = 2.dp)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(if (selected) colors.accent else colors.surface)
+                .border(1.5.dp, if (selected) colors.accent else colors.textTertiary, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                PinkIcon(R.drawable.ic_check, null, tint = colors.onAccent, size = 14.dp)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PinkText(
+                    title,
+                    Modifier.weight(1f),
+                    PinkType.headline,
+                    if (selected) colors.accentDeep else colors.textPrimary,
+                )
+                Pill(badge, badgeTone)
+            }
+            PinkText(body, style = PinkType.footnote, color = colors.textSecondary)
+        }
+    }
+}
+
+@Composable
 private fun DisclaimerStepCard(
     mandatory: Boolean,
     onNext: (() -> Unit)?,
@@ -262,7 +596,6 @@ private fun DisclaimerStepCard(
         )
         Hairline()
 
-        // Scrollable legal clauses with the mandatory tickbox placed at the bottom
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -448,6 +781,15 @@ private fun GuideStepCard(
 ) {
     val colors = Pink.colors
     val scrollState = rememberScrollState()
+    var zoomedImage by remember { mutableStateOf<GuideZoomItem?>(null) }
+
+    val s1Title = stringResource(R.string.ob_guide_s1_title)
+    val s2Title = stringResource(R.string.ob_guide_s2_title)
+    val s3Title = stringResource(R.string.ob_guide_s3_title)
+    val s4Title = stringResource(R.string.ob_guide_s4_title)
+    val s5Title = stringResource(R.string.ob_guide_s5_title)
+    val s6Title = stringResource(R.string.ob_guide_s6_title)
+    val s7Title = stringResource(R.string.ob_guide_s7_title)
 
     OnboardingCardFrame {
         Row(
@@ -458,7 +800,7 @@ private fun GuideStepCard(
             IconBadge(R.drawable.ic_guide, colors.hbnc, size = 44.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (canSkip) {
-                    Pill(stringResource(R.string.ob_step_3), colors.hbnc)
+                    Pill(stringResource(R.string.ob_step_4_guide), colors.hbnc)
                 }
                 PinkText(stringResource(R.string.ob_guide_title), style = PinkType.title)
             }
@@ -485,20 +827,55 @@ private fun GuideStepCard(
 
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ClauseBlock(
                 heading = stringResource(R.string.ob_guide_offline_title),
                 body = stringResource(R.string.ob_guide_offline_body),
                 tone = colors.noRisk,
             )
-            ClauseBlock(stringResource(R.string.ob_guide_s1_title), stringResource(R.string.ob_guide_s1_body))
-            ClauseBlock(stringResource(R.string.ob_guide_s2_title), stringResource(R.string.ob_guide_s2_body))
-            ClauseBlock(stringResource(R.string.ob_guide_s3_title), stringResource(R.string.ob_guide_s3_body))
-            ClauseBlock(stringResource(R.string.ob_guide_s4_title), stringResource(R.string.ob_guide_s4_body))
-            ClauseBlock(stringResource(R.string.ob_guide_s5_title), stringResource(R.string.ob_guide_s5_body))
-            ClauseBlock(stringResource(R.string.ob_guide_s6_title), stringResource(R.string.ob_guide_s6_body))
-            ClauseBlock(stringResource(R.string.ob_guide_s7_title), stringResource(R.string.ob_guide_s7_body))
+            GuideVisualCard(
+                heading = s1Title,
+                body = stringResource(R.string.ob_guide_s1_body),
+                imageRes = R.drawable.guide_sync_modes,
+                onZoom = { zoomedImage = GuideZoomItem(s1Title, R.drawable.guide_sync_modes) },
+            )
+            GuideVisualCard(
+                heading = s2Title,
+                body = stringResource(R.string.ob_guide_s2_body),
+                imageRes = R.drawable.guide_dashboard,
+                onZoom = { zoomedImage = GuideZoomItem(s2Title, R.drawable.guide_dashboard) },
+            )
+            GuideVisualCard(
+                heading = s3Title,
+                body = stringResource(R.string.ob_guide_s3_body),
+                imageRes = R.drawable.guide_sidebar,
+                onZoom = { zoomedImage = GuideZoomItem(s3Title, R.drawable.guide_sidebar) },
+            )
+            GuideVisualCard(
+                heading = s4Title,
+                body = stringResource(R.string.ob_guide_s4_body),
+                imageRes = R.drawable.guide_register_reports,
+                onZoom = { zoomedImage = GuideZoomItem(s4Title, R.drawable.guide_register_reports) },
+            )
+            GuideVisualCard(
+                heading = s5Title,
+                body = stringResource(R.string.ob_guide_s5_body),
+                imageRes = R.drawable.guide_child_nis,
+                onZoom = { zoomedImage = GuideZoomItem(s5Title, R.drawable.guide_child_nis) },
+            )
+            GuideVisualCard(
+                heading = s6Title,
+                body = stringResource(R.string.ob_guide_s6_body),
+                imageRes = R.drawable.guide_notifications,
+                onZoom = { zoomedImage = GuideZoomItem(s6Title, R.drawable.guide_notifications) },
+            )
+            GuideVisualCard(
+                heading = s7Title,
+                body = stringResource(R.string.ob_guide_s7_body),
+                imageRes = R.drawable.guide_security_settings,
+                onZoom = { zoomedImage = GuideZoomItem(s7Title, R.drawable.guide_security_settings) },
+            )
             Spacer(Modifier.height(4.dp))
         }
 
@@ -509,6 +886,13 @@ private fun GuideStepCard(
             onClick = onDone,
             modifier = Modifier.fillMaxWidth(),
             kind = ButtonKind.PRIMARY,
+        )
+    }
+
+    zoomedImage?.let { item ->
+        GuideImageZoomDialog(
+            item = item,
+            onDismiss = { zoomedImage = null },
         )
     }
 }

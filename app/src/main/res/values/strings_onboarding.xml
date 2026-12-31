@@ -1,16 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Step indicators & shared onboarding labels -->
-    <string name="ob_step_1">Step 1 of 3 · Mandatory</string>
-    <string name="ob_step_2">Step 2 of 3 · Mandatory</string>
-    <string name="ob_step_3">Step 3 of 3 · Optional</string>
+    <string name="ob_step_1">Step 1 of 4 · Mandatory</string>
+    <string name="ob_step_2">Step 2 of 4 · Mandatory</string>
+    <string name="ob_step_3">Step 3 of 4 · Visual Setup</string>
+    <string name="ob_step_3_vis">Step 3 of 4 · Visual Setup</string>
+    <string name="ob_step_4_guide">Step 4 of 4 · Optional Guide</string>
     <string name="ob_next">Next</string>
     <string name="ob_skip">Skip</string>
     <string name="ob_get_started">Get started</string>
     <string name="ob_close">Close</string>
     <string name="ob_scroll_hint">Scroll down to the bottom to enable the checkbox</string>
 
-    <!-- Step 1: Legal Disclaimer & Terms -->
+    <!-- Step 1: Legal Disclaimer & Terms (Preserved verbatim) -->
     <string name="ob_disc_title">Important Disclaimer &amp; Terms</string>
     <string name="ob_disc_subtitle">Please read carefully and scroll to the end before accepting.</string>
 
@@ -24,7 +26,7 @@
     <string name="ob_disc_b3">Anyone handling patient or identity records must strictly obey applicable Indian laws, including the Digital Personal Data Protection (DPDP) Act, 2023 and DPDP Rules, 2025, the Information Technology Act, 2000 (Sections 43A, 72, and 72A covering breach of confidentiality and unauthorized disclosure of sensitive personal health data), and the Aadhaar (Targeted Delivery of Financial and Other Subsidies, Benefits and Services) Act, 2016. Violating or overruling these laws — including unauthorized disclosure, improper collection without informed consent, or misuse of health or identity data — is punishable under Indian law with legal action, monetary penalties, and/or imprisonment. Obtain informed patient consent and any required departmental authorization before recording real beneficiary data.</string>
 
     <string name="ob_disc_h4">4. Clinical &amp; Official Register Responsibility</string>
-    <string name="ob_disc_b4">This app is an independent sub-centre note-keeping, reminder, and team-sync aid only. Calculated dates (EDD, POG, ANC/PNC/HBNC windows, Td reminders) and high-risk indicators do not replace official MoHFW/NHM registers, clinical examination, or advice from a qualified Medical Officer or specialist. You remain solely responsible for verifying all entries against current state NHM guidelines.</string>
+    <string name="ob_disc_b4">This app is an independent sub-centre note-keeping, reminder, and team-sync aid only. Calculated dates (EDD, POG, ANC/PNC/HBNC windows, Td reminders, and NIS vaccination schedules) and high-risk indicators do not replace official MoHFW/NHM registers, U-WIN entries, clinical examination, or advice from a qualified Medical Officer or specialist. You remain solely responsible for verifying all entries against current state NHM guidelines.</string>
 
     <string name="ob_disc_h5">5. Device Security, Backups &amp; No Warranty</string>
     <string name="ob_disc_b5">Records are stored encrypted on this device first (SQLCipher) and — when you sign in to Team Sync — synchronized exclusively within your assigned Sub-Centre team via your configured Supabase (Mumbai) database with Row-Level Security. Synced Aadhaar numbers and card/profile photos are end-to-end encrypted on-device (AES-256-GCM) with your shared Sub-Centre passphrase before upload. You are responsible for protecting your phone/tablet (such as enabling the PIN lock in Settings), safeguarding your staff password, team passphrase, and local backups, revoking lost staff devices promptly, and obtaining any required patient consent and departmental clearance before syncing beneficiary data. This software is provided \"as is\" without warranty; the developers are not liable for data loss, device theft, clinical errors, or misuse.</string>
@@ -46,40 +48,55 @@
 
     <string name="ob_cred_checkbox">I acknowledge the credits and dedication above.</string>
 
-    <!-- Step 3: Simple Offline User Guide -->
+    <!-- Step 3: First-Install / Post-Reset Animations & Blur Prompt -->
+    <string name="ob_vis_title">Animations &amp; Blur Effects</string>
+    <string name="ob_vis_subtitle">Choose how smooth or lightweight e-Maatrini should feel on this phone.</string>
+    <string name="ob_vis_preset_full_title">Full Animations &amp; Blur</string>
+    <string name="ob_vis_preset_full_body">Enables smooth iOS-style list scroll motion, left/right swipe parallax, rotating Settings gear, swipe-to-clear notifications, and frosted glass blur behind menus &amp; sheets.</string>
+    <string name="ob_vis_preset_full_badge">Recommended</string>
+    <string name="ob_vis_preset_fast_title">Disable Animations &amp; Blur</string>
+    <string name="ob_vis_preset_fast_body">Turns OFF all animations and blur effects for instant form entry, zero lag, and lowest battery usage on budget or older smartphones.</string>
+    <string name="ob_vis_preset_fast_badge">Low-End / Fast</string>
+    <string name="ob_vis_custom_header">Or Customize Now</string>
+    <string name="ob_vis_later_note">You can change between No animation, Minimal, Complete, or toggle Blur anytime later in Settings → Animations &amp; Blur.</string>
+    <string name="ob_vis_continue">Save &amp; Continue</string>
+
+    <!-- Step 4: Illustrated Step-by-Step User Guide -->
     <string name="ob_guide_title">How to Use e-Maatrini</string>
-    <string name="ob_guide_subtitle">Simple quick-start guide (you can reopen this anytime in Settings)</string>
-    <string name="ob_guide_offline_title">Offline-First &amp; End-to-End Encrypted Team Sync</string>
-    <string name="ob_guide_offline_body">e-Maatrini saves all pregnant mother and newborn records to your encrypted local database first so fieldwork works with zero mobile signal. When signed in to Team Sync, each ASHA syncs only her assigned village area to the ANM\'s master register, and Aadhaar numbers and card photos are end-to-end encrypted on-device before upload.</string>
+    <string name="ob_guide_subtitle">Illustrated quick-start guide (tap any picture to zoom; reopen anytime in Settings)</string>
+    <string name="ob_guide_tap_zoom">Tap to zoom</string>
+    <string name="ob_guide_zoom_hint">Pinch or double-tap to zoom in and inspect details</string>
+    <string name="ob_guide_offline_title">Offline-First Vault + 3 Sync Modes</string>
+    <string name="ob_guide_offline_body">Every pregnant mother, visit, newborn profile, immunization dose, and lab report saves to your encrypted SQLCipher database locally first so fieldwork works with zero mobile signal. Choose Complete Offline, zero-server WhatsApp Encrypted Sync (.rchsync), or Supabase Cloud Team Sync anytime in Settings.</string>
 
-    <string name="ob_guide_s1_title">1. Create Your Areas First</string>
-    <string name="ob_guide_s1_body">Open the left sidebar (tap ☰ on phones; always visible on landscape tablets) and tap \"Add / manage areas\". Add your villages, wards, or sub-centre areas once so every registered mother can be grouped cleanly by area.</string>
+    <string name="ob_guide_s1_title">1. Choose Your Sync Mode (Settings → Sync Mode)</string>
+    <string name="ob_guide_s1_body">Open Settings (⚙) and pick one of 3 mutually exclusive modes (enabling one disables the other two):\n• Complete Offline: 100% local on your phone with zero network or background sync battery use.\n• WhatsApp Sync (.rchsync): Free forever, no server needed — set a shared Transfer Passphrase (verify the 8-char Key ID matches), then Send or Import encrypted Area files via WhatsApp or Nearby Share.\n• Supabase Cloud Sync: Automatic debounced ASHA ↔ ANM sync. ANMs tap \"New ANM\" to create a Sub-Centre; ASHAs or relieving Co-ANMs tap \"Join code\" with the ANM\'s 8-char invite code and the exact same Sub-Centre sync passphrase.</string>
 
-    <string name="ob_guide_s2_title">2. Register a Pregnant Woman (+ Register PW)</string>
-    <string name="ob_guide_s2_body">Tap \"+ Register PW\" on the Dashboard. Capture an optional Patient photo and Aadhaar card right at registration (if no patient photo is taken, the Aadhaar photo becomes the default avatar; otherwise it stays blank). Enter Area, Name, Husband/Guardian, Date of birth (age in years calculates automatically), Mobile, ABHA ID, Registration date, and LMP (EDD and POG preview live). Optional sections — Obstetric history, Baseline labs &amp; medical history, and High risk &amp; PMSMA — stay collapsed for faster entry; tap any section to expand if details are ready. Tap ✓ Save at the top-right — any missing required field highlights in dark red.</string>
+    <string name="ob_guide_s2_title">2. Dashboard, Bell Alerts &amp; 8 KPI Cards</string>
+    <string name="ob_guide_s2_body">• Header bar: Tap ☰ (or swipe right) for your Left Side Menu, tap the Bell icon (with a red dot when new sync or due alerts arrive) for the Notification Center, or tap ⚙ to open Settings.\n• Global Search: Find any mother instantly by Name, Husband/Guardian, Mobile, or ABHA ID.\n• 8 Live KPI Cards: Tap any card — Due for ANC, Missed ANC date, Due for delivery, High risk (red sticker), PNC due/missed, HBNC due/missed, Child immunization due (next 3 days), or Immunization overdue (all overdue NIS doses) — to view and act on that list.\n• EXTRAS &amp; + Register PW: Tap Total PW registered / Total delivered for Monthly &amp; Yearly breakdowns, or tap + Register PW to add a new mother.</string>
 
-    <string name="ob_guide_s3_title">3. Dashboard, Search &amp; Extras</string>
-    <string name="ob_guide_s3_body">Use the Dashboard search bar to find any mother instantly by Name, Husband/Guardian, Mobile, or ABHA ID. Tap any of the 6 colour-coded KPI cards (Due for ANC, Missed ANC date, Due for delivery, High risk, PNC due/missed, HBNC due/missed) to view that list. Under EXTRAS, tap \"Total PW registered\" or \"Total delivered\" to see Monthly and Yearly counts and open the records for any period.</string>
+    <string name="ob_guide_s3_title">3. Left Side Menu: Profile, Photo, Staff &amp; Areas</string>
+    <string name="ob_guide_s3_body">Swipe right from the Dashboard (or tap ☰) for single-swipe access:\n• My Profile: View your registration date, login method, active days used, lifetime totals (mothers added, ANC, deliveries, PNC/HBNC, lab reports), and set a compact encrypted Profile Photo (~25 KB via Camera with Flip or Gallery).\n• Manage ASHA &amp; ANM Staff (ANM only): Generate &amp; share expiring ASHA or relieving-ANM handover invite codes, allot 1 ASHA per village area, switch roles, or revoke a lost phone immediately.\n• Areas: View every village area (with allotted ASHA name and mother count) or tap \"Add / manage areas\" to create your areas first.</string>
 
-    <string name="ob_guide_s4_title">4. Patient Profile, High-Risk Reasons &amp; Photos</string>
-    <string name="ob_guide_s4_body">Tap any mother to open her record and switch between Profile &amp; ID, ANC Visits, and Delivery / PNC. High-risk (red sticker) mothers show exact clinical reasons directly in the header (such as low hemoglobin, underweight, abnormal BP, blood sugar, pulse, or obstetric/medical risk factors). Tap the patient\'s circular photo to capture or update it anytime, use Show/Hide for masked Aadhaar numbers, and tap attached card photos to zoom in and out (pinch, double-tap, or − / +).</string>
+    <string name="ob_guide_s4_title">4. Registering Mothers &amp; Multi-Page Lab Reports</string>
+    <string name="ob_guide_s4_body">• Fast Registration: Tap \"+ Register PW\", capture an optional Patient Photo and single Aadhaar card photo, and fill Area, Name, Husband/Guardian, DOB (auto-calculates age), Mobile, ABHA ID, Registration date, and LMP (live EDD &amp; POG preview). Optional obstetric, baseline lab, and PMSMA sections stay collapsed until needed; tap ✓ Save at top-right.\n• ANC, PNC &amp; HBNC Visits + Multi-Page Lab Reports: Inside every visit form, use \"Lab reports &amp; documents\" directly below vitals to attach 3–4+ report pages via Camera or multi-select Gallery, browse P1/P2/P3 thumbnails, and zoom/flip pages with Prev / Next. Once 2 Td doses (or Td Booster) are given, Td fields hide automatically.</string>
 
-    <string name="ob_guide_s5_title">5. Recording ANC Visits &amp; Td Vaccination</string>
-    <string name="ob_guide_s5_body">Open the ANC Visits tab and tap \"+ Add ANC visit\". Record visit date, weight, BP, pulse, Hb, blood sugar, urine tests, fetal examination, supplements, USG details, and Next visit date. Select Td dose and Td vaccination date when given — once 2 doses (or Td Booster) are completed, Td fields hide automatically on future visits. Tap ✓ Save at the top-right when finished.</string>
+    <string name="ob_guide_s5_title">5. Mother\'s 4 Tabs &amp; Child / NIS Immunization Profile</string>
+    <string name="ob_guide_s5_body">Tap any mother to switch smoothly across 4 tabs — Profile &amp; ID, ANC Visits, Delivery / PNC, and Child &amp; Vaccine:\n• Delivery &amp; Postnatal: Tap \"Record delivery\" (supports single, twin &amp; mixed outcomes) to auto-generate Mother PNC (Days 1, 3, 7, 14, 28, 42) and Newborn HBNC (6 institutional / 7 home visits; Days 3 &amp; 7 marked Joint ANM/CHO).\n• Child &amp; Vaccine Tab (mapped inside Mother\'s profile): Edit child name, birth weight (auto ELBW/VLBW/LBW tag), length, head/chest circumference, APGAR, Vit-K, early breastfeeding, U-WIN/RCH ID, RBSK 2.0 screening (4Ds), and HBYC visits (3, 6, 9, 12, 15 mo).\n• National Immunization Schedule (NIS · UIP): Track every dose from Birth through 16 years (BCG, OPV, Hep-B, Pentavalent, fIPV 1–3, RVV, PCV, MR, optional JE-endemic toggle, Vitamin A 1–9, DPT boosters &amp; Td). Tap any vaccine to mark Given (with date/batch/site) or Skip/N/A.</string>
 
-    <string name="ob_guide_s6_title">6. Delivery, PNC &amp; HBNC Schedules</string>
-    <string name="ob_guide_s6_body">When a mother delivers, tap \"Record delivery\" and enter delivery date, place, mode, and newborn details (supports twins/multiples). The app automatically moves her to Delivered status and generates Mother PNC visits (Days 1, 3, 7, 14, 28, 42) and Newborn HBNC visits (Days 3, 7, 14, 21, 28, 42 for institutional delivery; plus Day 1 for home delivery, with Days 3 and 7 marked as Joint ANM/CHO). Tap any scheduled visit to mark it Done or Skipped. Use \"Change status\" for Abortion, Migrated out, or Closed cases.</string>
+    <string name="ob_guide_s6_title">6. Smart Notification Center &amp; Swipe-Left Clear</string>
+    <string name="ob_guide_s6_body">Tap the Bell icon on the Dashboard to open the area-wise Notification Center with All, Sync, Due, and Vaccine filters:\n• Sync Hub &amp; ASHA Updates: Trigger Sync now (or Send/Import .rchsync) at the top, and see area-wise ASHA updates with exact new PW counts (+N New PW) and entered ANC/Delivery/PNC/HBNC visit badges.\n• 1 Row Per Mother (Clean &amp; Compact): All due and overdue alerts for a mother collapse into a single row — showing visits &amp; vaccines due in the next 3 days plus ALL overdue items (if ANC 1, 2, 3 are missed, it highlights ANC 3 Overdue while all missed windows stay visible inside her profile). Tap a row to inspect &amp; jump straight to the right tab.\n• Swipe Left to Clear: Swipe any notification left to clear it smoothly, with an instant Undo bar and \"Restore cleared\" button.</string>
 
-    <string name="ob_guide_s7_title">7. Team Sync, Staff Control, PIN Lock &amp; Local Backups</string>
-    <string name="ob_guide_s7_body">Open Settings → Sub-Centre Team Sync to create your own Sub-Centre (New ANM), join with an invite code (ASHA or temporary/Co-ANM), or sign in anytime. Verify the 8-character Key ID matches across phones in your team. Inside Manage ASHA staff &amp; areas, the ANM can generate &amp; share invite codes, assign each ASHA to her area, promote a relieving ANM for handover, or revoke a lost phone immediately. Auto-clear cloud photos removes ASHA-uploaded card images from free cloud storage once downloaded locally by the ANM (turn it off while sharing older photos with a Co-ANM). Keep Automatic 72-hour local backup enabled on the ANM\'s phone as a permanent offline safety copy.</string>
+    <string name="ob_guide_s7_title">7. Passwords, Recovery, Backups &amp; Performance</string>
+    <string name="ob_guide_s7_body">• Password Eye &amp; Recovery: Tap the Eye icon on any password or passphrase box to show/hide text. Inside My Profile, set your Password Recovery Question (lets you reset a forgotten @emaatrini.local login password self-service via \"Forgot password or passphrase?\" on Sign-In), change your login password, or tap View (PIN-protected) to view &amp; copy your Sync Passphrase.\n• Security &amp; Backups: Enable optional App PIN + Biometric lock (60s auto re-lock), enable Automatic 72-hour rolling encrypted .rchbak backups on the ANM\'s phone, or export a de-identified CSV register for PHC reporting.\n• Appearance &amp; Performance: Pick from 6 accent palettes + 4 themes, and adjust Settings → Animations &amp; Blur (No animation / Minimal / Complete + Blur switch) anytime for smooth speed on any phone.</string>
 
     <!-- Settings: Help & About section -->
     <string name="settings_help_header">Guide &amp; About</string>
     <string name="ob_disc_view_subtitle">Independent sub-centre sync utility · Legal &amp; privacy terms</string>
     <string name="ob_cred_view_subtitle">Project dedication &amp; acknowledgements</string>
-    <string name="ob_guide_view_subtitle">Usage instructions for e-Maatrini</string>
+    <string name="ob_guide_view_subtitle">Illustrated step-by-step instructions for e-Maatrini</string>
     <string name="settings_open_guide">User guide &amp; instructions</string>
-    <string name="settings_open_guide_sub">How to register mothers, log visits, and manage backups</string>
+    <string name="settings_open_guide_sub">Illustrated guide for sync, KPIs, child vaccines &amp; backups</string>
     <string name="settings_open_disclaimer">Disclaimer &amp; terms</string>
     <string name="settings_open_disclaimer_sub">Legal notice, confidentiality &amp; unofficial app status</string>
     <string name="settings_open_credits">Credits &amp; dedication</string>

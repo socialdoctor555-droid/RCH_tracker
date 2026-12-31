@@ -76,6 +76,11 @@ class MainActivity : FragmentActivity() {
         val themeStore = app.container.themeStore
         setContent {
             PinkTheme(themeStore) {
+                val motionStore = app.container.motionStore
+                CompositionLocalProvider(
+                    LocalMotionLevel provides motionStore.level,
+                    LocalBlurEnabled provides motionStore.blurEnabled,
+                ) {
                 val colors = Pink.colors
                 LaunchedEffect(colors.isDark) {
                     val bars = if (colors.isDark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -90,7 +95,7 @@ class MainActivity : FragmentActivity() {
                         // Keeps the current screen and any pending file pick across a re-lock.
                         val holder = rememberSaveableStateHolder()
                         if (!onboardingStore.completed) {
-                            OnboardingFlow(onFinished = { onboardingStore.markCompleted() })
+                            OnboardingFlow(motionStore = motionStore, onFinished = { onboardingStore.markCompleted() })
                         } else if (needsLock) {
                             Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(24.dp), Alignment.Center) {
                                 LockScreen(
@@ -136,6 +141,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     }
+                }
                 }
             }
         }
