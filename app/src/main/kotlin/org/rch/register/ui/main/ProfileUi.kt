@@ -49,7 +49,7 @@ import java.util.Locale
 private val ProfileCardShape = RoundedCornerShape(22.dp)
 private val StatTileShape = RoundedCornerShape(16.dp)
 private val ProfileDateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
-private val StatNumStyle = PinkType.title2.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
+private val StatNumStyle = PinkType.title.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
 
 private data class ProfileDbStats(
     val totalWomen: Int = 0,
@@ -307,7 +307,7 @@ fun ProfileScreen(
                     size = 54.dp,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PinkText(displayNameText, style = PinkType.title2)
+                    PinkText(displayNameText, style = PinkType.title)
                     PinkText(subCentreLine, style = PinkType.footnote, color = c.textSecondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Pill(rolePillText, Tone(c.accentDeep, c.accentSoft))

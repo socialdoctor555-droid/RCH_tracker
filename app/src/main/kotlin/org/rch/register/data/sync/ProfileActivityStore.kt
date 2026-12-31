@@ -19,7 +19,7 @@ enum class LoginMethod {
 }
 
 data class ProfileActivityState(
-    val profileKey: String = DEFAULT_OFFLINE_KEY,
+    val profileKey: String = ProfileActivityStore.DEFAULT_OFFLINE_KEY,
     val registeredAtMs: Long = 0L,
     val loginMethod: LoginMethod = LoginMethod.OFFLINE_ONLY,
     val activeDaysCount: Int = 0,
