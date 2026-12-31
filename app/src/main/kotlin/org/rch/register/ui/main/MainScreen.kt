@@ -93,6 +93,7 @@ fun MainScreen(
     val dashboardSummaries by container.repository.summaries.collectAsStateWithLifecycle()
     var showStaffManageSheet by rememberSaveable { mutableStateOf(false) }
     var pwReturnRoute by rememberSaveable { mutableStateOf("home") }
+    var pwInitialTab by rememberSaveable { mutableIntStateOf(0) }
     val syncRunState = if (syncSession.isSupabaseMode) {
         container.syncManager.runState.collectAsStateWithLifecycle().value
     } else {
@@ -178,12 +179,14 @@ fun MainScreen(
     val openWomanFromHome: (Long) -> Unit = remember {
         { id ->
             pwReturnRoute = "home"
+            pwInitialTab = 0
             route = "pw:$id"
         }
     }
-    val openWomanFromNotifications: (Long) -> Unit = remember {
-        { id ->
+    val openWomanTabFromNotifications: (Long, Int) -> Unit = remember {
+        { id, targetTab ->
             pwReturnRoute = "notifications"
+            pwInitialTab = targetTab
             route = "pw:$id"
         }
     }
@@ -288,7 +291,11 @@ fun MainScreen(
                 when {
                     route == "new" -> WomanForm(container, null, content, onBack = { go("home") }) { go("home") }
                     route.startsWith("pw:") -> DetailScreen(
-                        container, route.removePrefix("pw:").toLong(), content, onBack = { go(pwReturnRoute) },
+                        container = container,
+                        pwId = route.removePrefix("pw:").toLong(),
+                        modifier = content,
+                        initialTab = pwInitialTab,
+                        onBack = { go(pwReturnRoute) },
                     )
                     route == "areas" -> AreasScreen(
                         model = areaModel,
@@ -327,7 +334,7 @@ fun MainScreen(
                         },
                         onImportWhatsApp = { pickWaFile.launch(arrayOf("*/*")) },
                         onOpenSettings = { go("settings") },
-                        onWoman = openWomanFromNotifications,
+                        onOpenWomanTab = openWomanTabFromNotifications,
                         modifier = content,
                     )
                     kpi != null || areaId != null || extraFilter != null -> FilteredList(

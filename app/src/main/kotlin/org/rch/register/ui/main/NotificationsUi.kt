@@ -5,8 +5,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -23,13 +25,16 @@ import org.rch.register.R
 import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.db.edd
-import org.rch.register.data.sync.ImmunizationUrgency
+import org.rch.register.data.sync.ChildHealth
+import org.rch.register.data.sync.DoseStatus
 import org.rch.register.data.sync.NotificationFeedStore
 import org.rch.register.data.sync.SyncActivityEvent
 import org.rch.register.data.sync.SyncMode
 import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
 import org.rch.register.di.AppContainer
+import org.rch.register.domain.DueState
+import org.rch.register.domain.PwStatus
 import org.rch.register.ui.cupertino.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -50,33 +55,54 @@ private data class DueAlertItem(
     val id: String,
     val pwId: Long,
     val areaName: String,
-    val primaryTitle: String,
+    val motherName: String,
+    val babyLabel: String? = null,
     val subtitle: String,
     val badgeText: String,
     val statusText: String,
     val kind: DueAlertKind,
-    val isUrgent: Boolean,
+    val isOverdue: Boolean,
     val sortKey: Long,
+    val targetTab: Int,
 )
 
-private data class ImmunizationAlertItem(
-    val id: String,
+private data class GroupedMotherDueAlert(
     val pwId: Long,
     val areaName: String,
-    val babyLabel: String,
     val motherName: String,
-    val milestoneLabel: String,
-    val vaccines: String,
+    val babyNames: List<String>,
+    val items: List<DueAlertItem>,
+    val missedAncNumbers: List<Int>,
+    val primaryItem: DueAlertItem,
+    val overdueCount: Int,
+    val upcomingCount: Int,
+)
+
+private data class VaccineAlertEntry(
+    val id: String,
+    val babyName: String,
+    val shortName: String,
+    val vaccinesDetail: String,
     val dueDate: LocalDate,
-    val urgency: ImmunizationUrgency,
+    val status: DoseStatus,
     val daysFromToday: Long,
 )
 
+private data class GroupedMotherVaccineAlert(
+    val pwId: Long,
+    val areaName: String,
+    val motherName: String,
+    val entries: List<VaccineAlertEntry>,
+    val primaryEntry: VaccineAlertEntry,
+    val overdueCount: Int,
+    val dueSoonCount: Int,
+)
+
 private data class OnDemandAlertsBundle(
-    val dueByArea: List<Pair<String, List<DueAlertItem>>> = emptyList(),
-    val immunizationByArea: List<Pair<String, List<ImmunizationAlertItem>>> = emptyList(),
-    val totalDue: Int = 0,
-    val totalImmunization: Int = 0,
+    val dueByArea: List<Pair<String, List<GroupedMotherDueAlert>>> = emptyList(),
+    val immunizationByArea: List<Pair<String, List<GroupedMotherVaccineAlert>>> = emptyList(),
+    val totalDueMothers: Int = 0,
+    val totalImmunizationMothers: Int = 0,
 )
 
 /**
@@ -107,14 +133,14 @@ fun NotificationBellButton(
 }
 
 /**
- * Dedicated futuristic Notification Center organized into:
- * 1. Live Sync Control HUD (Supabase / WhatsApp / Offline),
- * 2. Area-wise ASHA & Team Sync Activity (new PW registrations with count + ANC/Delivery/PNC/HBNC visits),
- * 3. Area-wise Due Visits (ANC, Delivery, Mother PNC, Newborn HBNC) with mother/baby names,
- * 4. Area-wise Newborn Immunization (UIP) milestones computed automatically from delivery date.
- *
- * Battery-first: loads detailed PNC/HBNC/Immunization projections ONLY on-demand when opened,
- * uses zero background polling, and renders zero continuous animations.
+ * Area-wise Notification Center:
+ * - Strictly ONE collapsed row per mother/patient (no repeated cards filling the screen).
+ * - Upcoming window: strictly coming 3 days (today through today + 3 days).
+ * - Overdue items: ALWAYS shown regardless of how many days have passed.
+ * - Multiple missed ANC windows (e.g. ANC 1, 2, 3): shows latest missed (ANC 3 Overdue),
+ *   while inside the mother's profile all missed windows remain fully visible.
+ * - Click flow: tapping a mother's row opens a compact breakdown sheet -> jump straight into
+ *   her matching profile tab (ANC Visits / Delivery & PNC / Child & Vaccine).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -128,7 +154,7 @@ fun NotificationsScreen(
     onSendWhatsApp: () -> Unit,
     onImportWhatsApp: () -> Unit,
     onOpenSettings: () -> Unit,
-    onWoman: (Long) -> Unit,
+    onOpenWomanTab: (Long, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Pink.colors
@@ -139,12 +165,15 @@ fun NotificationsScreen(
     var filterTab by rememberSaveable { mutableIntStateOf(0) } // 0=All, 1=Sync, 2=Due, 3=Vaccine
     var loadingOnDemand by remember { mutableStateOf(true) }
     var bundle by remember { mutableStateOf(OnDemandAlertsBundle()) }
+    var selectedDueMother by remember { mutableStateOf<GroupedMotherDueAlert?>(null) }
+    var selectedVaccineMother by remember { mutableStateOf<GroupedMotherVaccineAlert?>(null) }
 
     val areaNameById = remember(areas) { areas.associate { it.id to displayName(it.name) } }
     val areaNameByUuid = remember(areas) { areas.associate { it.recordUuid to displayName(it.name) } }
     val unknownArea = stringResource(R.string.notif_area_unknown)
-    val missedAncLabel = stringResource(R.string.notif_due_missed_anc)
-    val ancDueLabel = stringResource(R.string.notif_due_anc)
+    val ancMissedNFmt = stringResource(R.string.notif_due_anc_missed_n)
+    val ancDueNFmt = stringResource(R.string.notif_due_anc_n)
+    val ancSoonNFmt = stringResource(R.string.notif_due_anc_soon)
     val deliveryDueLabel = stringResource(R.string.notif_due_delivery)
     val pncFmt = stringResource(R.string.notif_due_pnc)
     val hbncFmt = stringResource(R.string.notif_due_hbnc)
@@ -153,89 +182,146 @@ fun NotificationsScreen(
     val todayFmt = stringResource(R.string.notif_status_today)
     val upcomingFmt = stringResource(R.string.notif_status_upcoming)
     val ancSubFmt = stringResource(R.string.notif_anc_sub)
-    val babyOfFmt = stringResource(R.string.notif_baby_of)
 
-    // Snapshot lastSeenFeedAtMs on screen entry so "New" pills remain visible during this visit,
-    // then mark today's due alerts & sync feed read on entry.
     val initialSeenFeedMs = remember { feedState.lastSeenFeedAtMs }
     LaunchedEffect(today) {
         container.notificationFeed.markAllRead(today.toString())
     }
 
-    // On-demand IO query for PNC, HBNC, and Newborn Immunization (never runs on Dashboard).
+    // On-demand IO projection (strictly 3-day upcoming window + unbounded overdue, grouped per mother)
     LaunchedEffect(today, summaries, areaNameById) {
         loadingOnDemand = true
         val computed = withContext(Dispatchers.IO) {
             val dao = container.database.syncDao()
-            val untilDate = today.plusDays(7)
+            val untilDate = today.plusDays(ChildHealth.UPCOMING_NOTIFY_DAYS) // STRICTLY next 3 days!
             val pncRows = dao.duePncAlerts(untilDate)
             val hbncRows = dao.dueHbncAlerts(untilDate)
-            val newbornRows = dao.recentNewbornAlerts(today.minusDays(300))
+            val newbornRows = dao.allActiveNewbornAlerts()
 
-            val dueItems = ArrayList<DueAlertItem>()
+            val activePwIds = summaries.filter { it.woman.status == PwStatus.ACTIVE_ANC }.map { it.woman.id }
+            val ancByPw = if (activePwIds.isEmpty()) emptyMap()
+            else activePwIds.chunked(400).flatMap { dao.ancByPwIds(it) }
+                .filter { !it.isDeleted }
+                .groupBy { it.pwId }
 
-            // 1. ANC Missed / ANC Due / Delivery Due from already-hot RAM summaries
+            val rawDueByMother = LinkedHashMap<Long, MutableList<DueAlertItem>>()
+            val missedAncByMother = HashMap<Long, List<Int>>()
+            val motherMeta = HashMap<Long, Pair<String, String>>() // pwId -> (areaName, motherName)
+
+            fun addDue(pwId: Long, areaName: String, motherName: String, item: DueAlertItem) {
+                motherMeta[pwId] = areaName to motherName
+                rawDueByMother.getOrPut(pwId) { ArrayList() }.add(item)
+            }
+
+            // 1. ANC (latest missed ONLY, due now, or upcoming <= 3 days) & Delivery (overdue or <= 3 days)
             for (item in summaries) {
                 val w = item.woman
+                if (w.status != PwStatus.ACTIVE_ANC) continue
                 val areaLabel = areaNameById[w.areaId] ?: unknownArea
+                val lmp = container.rules.effectiveLmp(w.lmpDate, w.eddOverrideDate)
                 val edd = w.edd(container.rules)
                 val eddStr = edd.format(NotifDateFmt)
-                if (item.ancMissed) {
-                    dueItems.add(
+                val visitDates = ancByPw[w.id].orEmpty().map { it.visitDate }
+                val windows = container.rules.ancStates(lmp, w.registrationDate, visitDates, today)
+
+                // Exact user rule: if ANC 1, 2, 3 are all missed, notify ONLY latest missed (ANC 3).
+                val missedWins = windows.filter { it.state == DueState.MISSED }.map { it.window }.sorted()
+                val latestMissed = ChildHealth.latestMissedAncWindow(missedWins)
+                if (latestMissed != null) {
+                    missedAncByMother[w.id] = missedWins
+                    val winObj = windows.first { it.window == latestMissed }
+                    val endStr = winObj.end.format(NotifDateFmt)
+                    addDue(
+                        w.id, areaLabel, w.name,
                         DueAlertItem(
-                            id = "anc_m_${w.id}",
+                            id = "anc_m_${w.id}_$latestMissed",
                             pwId = w.id,
                             areaName = areaLabel,
-                            primaryTitle = w.name,
+                            motherName = w.name,
                             subtitle = String.format(ancSubFmt, item.weeks, eddStr),
-                            badgeText = missedAncLabel,
-                            statusText = String.format(overdueFmt, eddStr),
+                            badgeText = String.format(ancMissedNFmt, latestMissed),
+                            statusText = String.format(overdueFmt, endStr),
                             kind = DueAlertKind.ANC_MISSED,
-                            isUrgent = true,
-                            sortKey = -200L,
-                        ),
-                    )
-                } else if (item.ancDue) {
-                    dueItems.add(
-                        DueAlertItem(
-                            id = "anc_d_${w.id}",
-                            pwId = w.id,
-                            areaName = areaLabel,
-                            primaryTitle = w.name,
-                            subtitle = String.format(ancSubFmt, item.weeks, eddStr),
-                            badgeText = ancDueLabel,
-                            statusText = String.format(todayFmt, today.format(NotifDateFmt)),
-                            kind = DueAlertKind.ANC_DUE,
-                            isUrgent = false,
-                            sortKey = 0L,
+                            isOverdue = true,
+                            sortKey = ChronoUnit.DAYS.between(today, winObj.end) - 100L,
+                            targetTab = 1,
                         ),
                     )
                 }
-                if (item.deliveryDue) {
-                    val diff = ChronoUnit.DAYS.between(today, edd)
+
+                // Active DUE window
+                windows.firstOrNull { it.state == DueState.DUE }?.let { win ->
+                    val endStr = win.end.format(NotifDateFmt)
+                    addDue(
+                        w.id, areaLabel, w.name,
+                        DueAlertItem(
+                            id = "anc_d_${w.id}_${win.window}",
+                            pwId = w.id,
+                            areaName = areaLabel,
+                            motherName = w.name,
+                            subtitle = String.format(ancSubFmt, item.weeks, eddStr),
+                            badgeText = String.format(ancDueNFmt, win.window),
+                            statusText = String.format(todayFmt, endStr),
+                            kind = DueAlertKind.ANC_DUE,
+                            isOverdue = false,
+                            sortKey = 0L,
+                            targetTab = 1,
+                        ),
+                    )
+                }
+
+                // Upcoming ANC window starting within strictly next 3 days
+                windows.firstOrNull {
+                    it.state == DueState.UPCOMING &&
+                        ChronoUnit.DAYS.between(today, it.start) in 1L..ChildHealth.UPCOMING_NOTIFY_DAYS
+                }?.let { win ->
+                    val daysAhead = ChronoUnit.DAYS.between(today, win.start)
+                    addDue(
+                        w.id, areaLabel, w.name,
+                        DueAlertItem(
+                            id = "anc_u_${w.id}_${win.window}",
+                            pwId = w.id,
+                            areaName = areaLabel,
+                            motherName = w.name,
+                            subtitle = String.format(ancSubFmt, item.weeks, eddStr),
+                            badgeText = String.format(ancSoonNFmt, win.window, daysAhead),
+                            statusText = String.format(upcomingFmt, daysAhead, win.start.format(NotifDateFmt)),
+                            kind = DueAlertKind.ANC_DUE,
+                            isOverdue = false,
+                            sortKey = daysAhead,
+                            targetTab = 1,
+                        ),
+                    )
+                }
+
+                // Delivery due: overdue (any days passed) OR due within strictly next 3 days
+                val delDiff = ChronoUnit.DAYS.between(today, edd)
+                if (delDiff <= ChildHealth.UPCOMING_NOTIFY_DAYS) {
                     val statusTxt = when {
-                        diff < 0L -> String.format(overdueFmt, eddStr)
-                        diff == 0L -> String.format(todayFmt, eddStr)
-                        else -> String.format(upcomingFmt, diff, eddStr)
+                        delDiff < 0L -> String.format(overdueFmt, eddStr)
+                        delDiff == 0L -> String.format(todayFmt, eddStr)
+                        else -> String.format(upcomingFmt, delDiff, eddStr)
                     }
-                    dueItems.add(
+                    addDue(
+                        w.id, areaLabel, w.name,
                         DueAlertItem(
                             id = "del_${w.id}",
                             pwId = w.id,
                             areaName = areaLabel,
-                            primaryTitle = w.name,
+                            motherName = w.name,
                             subtitle = String.format(ancSubFmt, item.weeks, eddStr),
                             badgeText = deliveryDueLabel,
                             statusText = statusTxt,
                             kind = DueAlertKind.DELIVERY_DUE,
-                            isUrgent = diff <= 0L,
-                            sortKey = diff - 50L,
+                            isOverdue = delDiff < 0L,
+                            sortKey = delDiff - 50L,
+                            targetTab = 2,
                         ),
                     )
                 }
             }
 
-            // 2. Mother PNC visits due / upcoming
+            // 2. Mother PNC visits (ALL overdue + upcoming <= 3 days)
             for (row in pncRows) {
                 val areaLabel = areaNameById[row.areaId] ?: unknownArea
                 val diff = ChronoUnit.DAYS.between(today, row.scheduledDate)
@@ -245,23 +331,25 @@ fun NotificationsScreen(
                     diff == 0L -> String.format(todayFmt, dateStr)
                     else -> String.format(upcomingFmt, diff, dateStr)
                 }
-                dueItems.add(
+                addDue(
+                    row.pwId, areaLabel, row.motherName,
                     DueAlertItem(
                         id = "pnc_${row.pwId}_${row.dayNumber}",
                         pwId = row.pwId,
                         areaName = areaLabel,
-                        primaryTitle = row.motherName,
+                        motherName = row.motherName,
                         subtitle = String.format(pncFmt, row.dayNumber),
                         badgeText = String.format(pncFmt, row.dayNumber),
                         statusText = statusTxt,
                         kind = DueAlertKind.PNC,
-                        isUrgent = diff < 0L,
+                        isOverdue = diff < 0L,
                         sortKey = diff,
+                        targetTab = 2,
                     ),
                 )
             }
 
-            // 3. Newborn HBNC visits due / upcoming
+            // 3. Newborn HBNC visits (ALL overdue + upcoming <= 3 days)
             for (row in hbncRows) {
                 val areaLabel = areaNameById[row.areaId] ?: unknownArea
                 val diff = ChronoUnit.DAYS.between(today, row.scheduledDate)
@@ -273,68 +361,125 @@ fun NotificationsScreen(
                 }
                 val label = if (row.jointAnmCho) String.format(hbncJointFmt, row.dayNumber)
                 else String.format(hbncFmt, row.dayNumber)
-                dueItems.add(
+                addDue(
+                    row.pwId, areaLabel, row.motherName,
                     DueAlertItem(
                         id = "hbnc_${row.pwId}_${row.babyLabel}_${row.dayNumber}",
                         pwId = row.pwId,
                         areaName = areaLabel,
-                        primaryTitle = String.format(babyOfFmt, row.babyLabel, row.motherName),
-                        subtitle = label,
+                        motherName = row.motherName,
+                        babyLabel = row.babyLabel,
+                        subtitle = "${row.babyLabel} · $label",
                         badgeText = String.format(hbncFmt, row.dayNumber),
                         statusText = statusTxt,
                         kind = DueAlertKind.HBNC,
-                        isUrgent = diff < 0L,
+                        isOverdue = diff < 0L,
                         sortKey = diff,
+                        targetTab = 2,
                     ),
                 )
             }
 
-            // 4. Newborn Immunization (UIP) milestones for live births
-            val immItems = ArrayList<ImmunizationAlertItem>()
+            // Collapse to ONE single notification card per mother
+            val groupedMothers = rawDueByMother.entries.mapNotNull { (pwId, list) ->
+                val meta = motherMeta[pwId] ?: return@mapNotNull null
+                val sorted = list.sortedWith(compareBy<DueAlertItem> { !it.isOverdue }.thenBy { it.sortKey })
+                val babyNames = sorted.mapNotNull { it.babyLabel?.takeIf { b -> b.isNotBlank() } }.distinct()
+                GroupedMotherDueAlert(
+                    pwId = pwId,
+                    areaName = meta.first,
+                    motherName = meta.second,
+                    babyNames = babyNames,
+                    items = sorted,
+                    missedAncNumbers = missedAncByMother[pwId].orEmpty(),
+                    primaryItem = sorted.first(),
+                    overdueCount = sorted.count { it.isOverdue },
+                    upcomingCount = sorted.count { !it.isOverdue },
+                )
+            }
+
+            val dueByArea = groupedMothers
+                .groupBy { it.areaName }
+                .entries
+                .sortedBy { it.key.lowercase() }
+                .map { (area, list) ->
+                    area to list.sortedWith(
+                        compareBy<GroupedMotherDueAlert> { it.overdueCount == 0 }
+                            .thenBy { it.primaryItem.sortKey }
+                            .thenBy { it.motherName },
+                    )
+                }
+
+            // 4. Newborn Immunization (NIS / UIP): ALL overdue + upcoming <= 3 days, ONE row per mother!
+            val vacByMother = LinkedHashMap<Long, MutableList<VaccineAlertEntry>>()
+            val vacMeta = HashMap<Long, Pair<String, String>>()
             for (nb in newbornRows) {
                 if (!nb.outcomeType.contains("LIVE", ignoreCase = true)) continue
-                val milestone = NotificationFeedStore.computeNewbornImmunizationDue(nb.deliveryDate, today) ?: continue
+                val childMeta = ChildHealth.decodeMeta(nb.notes)
+                val babyName = childMeta.childName.ifBlank { nb.babyLabel }
+                val evaluated = ChildHealth.evaluateSchedule(
+                    deliveryDate = nb.deliveryDate,
+                    today = today,
+                    recordedDoses = childMeta.doses,
+                    jeEndemicDistrict = childMeta.jeEndemicDistrict,
+                )
+                val notifiable = ChildHealth.filterNotifiableVaccines(evaluated, ChildHealth.UPCOMING_NOTIFY_DAYS)
+                if (notifiable.isEmpty()) continue
                 val areaLabel = areaNameById[nb.areaId] ?: unknownArea
-                immItems.add(
-                    ImmunizationAlertItem(
-                        id = "imm_${nb.pwId}_${nb.babyLabel}_${milestone.milestoneLabel}",
-                        pwId = nb.pwId,
-                        areaName = areaLabel,
-                        babyLabel = nb.babyLabel,
-                        motherName = nb.motherName,
-                        milestoneLabel = milestone.milestoneLabel,
-                        vaccines = milestone.vaccines,
-                        dueDate = milestone.dueDate,
-                        urgency = milestone.urgency,
-                        daysFromToday = milestone.daysFromToday,
-                    ),
+                vacMeta[nb.pwId] = areaLabel to nb.motherName
+                val bucket = vacByMother.getOrPut(nb.pwId) { ArrayList() }
+                for (dose in notifiable) {
+                    bucket.add(
+                        VaccineAlertEntry(
+                            id = "${nb.pwId}_${babyName}_${dose.def.id}",
+                            babyName = babyName,
+                            shortName = dose.def.shortName,
+                            vaccinesDetail = "${dose.def.fullName} (${dose.def.doseText})",
+                            dueDate = dose.dueDate,
+                            status = dose.status,
+                            daysFromToday = dose.daysFromToday,
+                        ),
+                    )
+                }
+            }
+
+            val groupedVaccines = vacByMother.entries.mapNotNull { (pwId, entries) ->
+                val meta = vacMeta[pwId] ?: return@mapNotNull null
+                val sorted = entries.sortedWith(compareBy<VaccineAlertEntry> { it.status != DoseStatus.OVERDUE }.thenBy { it.daysFromToday })
+                GroupedMotherVaccineAlert(
+                    pwId = pwId,
+                    areaName = meta.first,
+                    motherName = meta.second,
+                    entries = sorted,
+                    primaryEntry = sorted.first(),
+                    overdueCount = sorted.count { it.status == DoseStatus.OVERDUE },
+                    dueSoonCount = sorted.count { it.status != DoseStatus.OVERDUE },
                 )
             }
 
-            val dueGrouped = dueItems
+            val immByArea = groupedVaccines
                 .groupBy { it.areaName }
                 .entries
                 .sortedBy { it.key.lowercase() }
-                .map { (area, list) -> area to list.sortedWith(compareBy<DueAlertItem> { it.sortKey }.thenBy { it.primaryTitle }) }
-
-            val immGrouped = immItems
-                .groupBy { it.areaName }
-                .entries
-                .sortedBy { it.key.lowercase() }
-                .map { (area, list) -> area to list.sortedWith(compareBy<ImmunizationAlertItem> { it.daysFromToday }.thenBy { it.motherName }) }
+                .map { (area, list) ->
+                    area to list.sortedWith(
+                        compareBy<GroupedMotherVaccineAlert> { it.overdueCount == 0 }
+                            .thenBy { it.primaryEntry.daysFromToday }
+                            .thenBy { it.motherName },
+                    )
+                }
 
             OnDemandAlertsBundle(
-                dueByArea = dueGrouped,
-                immunizationByArea = immGrouped,
-                totalDue = dueItems.size,
-                totalImmunization = immItems.size,
+                dueByArea = dueByArea,
+                immunizationByArea = immByArea,
+                totalDueMothers = groupedMothers.size,
+                totalImmunizationMothers = groupedVaccines.size,
             )
         }
         bundle = computed
         loadingOnDemand = false
     }
 
-    // Group ASHA & Team sync feed events area-wise (preserving newest area first)
     val syncFeedByArea = remember(feedState.events, areaNameByUuid, unknownArea) {
         val grouped = LinkedHashMap<String, MutableList<SyncActivityEvent>>()
         for (ev in feedState.events) {
@@ -351,13 +496,13 @@ fun NotificationsScreen(
     val tDue = stringResource(R.string.notif_tab_due)
     val tVac = stringResource(R.string.notif_tab_vaccine)
     val totalSyncEvents = feedState.events.size
-    val totalAll = totalSyncEvents + bundle.totalDue + bundle.totalImmunization
-    val filterTabs = remember(tAll, tSync, tDue, tVac, totalAll, totalSyncEvents, bundle.totalDue, bundle.totalImmunization) {
+    val totalAll = totalSyncEvents + bundle.totalDueMothers + bundle.totalImmunizationMothers
+    val filterTabs = remember(tAll, tSync, tDue, tVac, totalAll, totalSyncEvents, bundle.totalDueMothers, bundle.totalImmunizationMothers) {
         listOf(
             if (totalAll > 0) "$tAll ($totalAll)" else tAll,
             if (totalSyncEvents > 0) "$tSync ($totalSyncEvents)" else tSync,
-            if (bundle.totalDue > 0) "$tDue (${bundle.totalDue})" else tDue,
-            if (bundle.totalImmunization > 0) "$tVac (${bundle.totalImmunization})" else tVac,
+            if (bundle.totalDueMothers > 0) "$tDue (${bundle.totalDueMothers})" else tDue,
+            if (bundle.totalImmunizationMothers > 0) "$tVac (${bundle.totalImmunizationMothers})" else tVac,
         )
     }
 
@@ -375,7 +520,6 @@ fun NotificationsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // 1. Futuristic Filter HUD
             item(key = "filter-hud", contentType = "filter") {
                 CupertinoSegmentedControl(
                     options = filterTabs,
@@ -384,13 +528,9 @@ fun NotificationsScreen(
                 )
             }
 
-            // 2. Live Sync Control Card (visible on All & Sync tabs)
             if (filterTab == 0 || filterTab == 1) {
                 item(key = "sync-hub-header", contentType = "sec_header") {
-                    NotifSectionHeader(
-                        title = stringResource(R.string.notif_sec_sync_hub),
-                        accentTone = c.hbnc,
-                    )
+                    NotifSectionHeader(title = stringResource(R.string.notif_sec_sync_hub), accentTone = c.hbnc)
                 }
                 item(key = "sync-hub-card", contentType = "sync_hub") {
                     when (syncSession.syncMode) {
@@ -417,7 +557,6 @@ fun NotificationsScreen(
                 }
             }
 
-            // 3. Area-Wise ASHA & Team Sync Activity Feed (All & Sync tabs)
             if (filterTab == 0 || filterTab == 1) {
                 item(key = "asha-feed-header", contentType = "sec_header") {
                     Row(
@@ -456,37 +595,31 @@ fun NotificationsScreen(
                         key = { (area, _) -> "sync_area_$area" },
                         contentType = { "sync_area_card" },
                     ) { (areaName, events) ->
-                        AreaNotificationCard(
-                            areaName = areaName,
-                            count = events.size,
-                            areaTone = c.hbnc,
-                        ) {
+                        AreaNotificationCard(areaName = areaName, count = events.size, areaTone = c.hbnc) {
                             events.forEachIndexed { idx, ev ->
                                 if (idx > 0) Hairline(startInset = 16.dp)
-                                SyncActivityEventRow(
-                                    event = ev,
-                                    isNew = ev.timestampMs > initialSeenFeedMs,
-                                    nowMs = nowMs,
-                                )
+                                SyncActivityEventRow(ev, isNew = ev.timestampMs > initialSeenFeedMs, nowMs = nowMs)
                             }
                         }
                     }
                 }
             }
 
-            // 4. Area-Wise Due Visits: ANC, Delivery, Mother PNC, Newborn HBNC (All & Due tabs)
             if (filterTab == 0 || filterTab == 2) {
                 item(key = "due-header", contentType = "sec_header") {
-                    NotifSectionHeader(
-                        title = stringResource(R.string.notif_sec_due),
-                        accentTone = c.ancDue,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        NotifSectionHeader(title = stringResource(R.string.notif_sec_due), accentTone = c.ancDue)
+                        PinkText(
+                            stringResource(R.string.notif_window_note),
+                            Modifier.padding(start = 6.dp),
+                            PinkType.caption,
+                            c.textTertiary,
+                        )
+                    }
                 }
                 if (loadingOnDemand) {
                     item(key = "due-loading", contentType = "loading") {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) {
-                            CupertinoSpinner(size = 24.dp)
-                        }
+                        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) { CupertinoSpinner(size = 24.dp) }
                     }
                 } else if (bundle.dueByArea.isEmpty()) {
                     item(key = "due-empty", contentType = "empty") {
@@ -497,29 +630,24 @@ fun NotificationsScreen(
                         items = bundle.dueByArea,
                         key = { (area, _) -> "due_area_$area" },
                         contentType = { "due_area_card" },
-                    ) { (areaName, itemsList) ->
-                        AreaNotificationCard(
-                            areaName = areaName,
-                            count = itemsList.size,
-                            areaTone = c.ancDue,
-                        ) {
-                            itemsList.forEachIndexed { idx, alert ->
+                    ) { (areaName, mothers) ->
+                        AreaNotificationCard(areaName = areaName, count = mothers.size, areaTone = c.ancDue) {
+                            mothers.forEachIndexed { idx, motherGroup ->
                                 if (idx > 0) Hairline(startInset = 22.dp)
-                                DueAlertRow(alert = alert, onClick = { onWoman(alert.pwId) })
+                                GroupedMotherDueRow(
+                                    group = motherGroup,
+                                    onClick = { selectedDueMother = motherGroup },
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // 5. Area-Wise Newborn Immunization (All & Vaccine tabs)
             if (filterTab == 0 || filterTab == 3) {
                 item(key = "vac-header", contentType = "sec_header") {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        NotifSectionHeader(
-                            title = stringResource(R.string.notif_sec_vaccine),
-                            accentTone = c.pnc,
-                        )
+                        NotifSectionHeader(title = stringResource(R.string.notif_sec_vaccine), accentTone = c.pnc)
                         PinkText(
                             stringResource(R.string.notif_sec_vaccine_note),
                             Modifier.padding(start = 6.dp),
@@ -530,9 +658,7 @@ fun NotificationsScreen(
                 }
                 if (loadingOnDemand) {
                     item(key = "vac-loading", contentType = "loading") {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) {
-                            CupertinoSpinner(size = 24.dp)
-                        }
+                        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) { CupertinoSpinner(size = 24.dp) }
                     }
                 } else if (bundle.immunizationByArea.isEmpty()) {
                     item(key = "vac-empty", contentType = "empty") {
@@ -543,26 +669,141 @@ fun NotificationsScreen(
                         items = bundle.immunizationByArea,
                         key = { (area, _) -> "vac_area_$area" },
                         contentType = { "vac_area_card" },
-                    ) { (areaName, itemsList) ->
-                        AreaNotificationCard(
-                            areaName = areaName,
-                            count = itemsList.size,
-                            areaTone = c.pnc,
-                        ) {
-                            itemsList.forEachIndexed { idx, item ->
+                    ) { (areaName, groups) ->
+                        AreaNotificationCard(areaName = areaName, count = groups.size, areaTone = c.pnc) {
+                            groups.forEachIndexed { idx, group ->
                                 if (idx > 0) Hairline(startInset = 22.dp)
-                                ImmunizationAlertRow(
-                                    item = item,
-                                    babyOfFmt = babyOfFmt,
+                                GroupedMotherVaccineRow(
+                                    group = group,
                                     overdueFmt = overdueFmt,
                                     todayFmt = todayFmt,
                                     upcomingFmt = upcomingFmt,
-                                    onClick = { onWoman(item.pwId) },
+                                    onClick = { selectedVaccineMother = group },
                                 )
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // ---- Drill-down Sheet: Single Mother's Due & Overdue Breakdown -> Open Profile ----
+    selectedDueMother?.let { group ->
+        CupertinoSheet(
+            visible = true,
+            onDismiss = { selectedDueMother = null },
+            title = group.motherName,
+        ) {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val summary = when {
+                    group.overdueCount > 0 && group.upcomingCount > 0 ->
+                        stringResource(R.string.notif_summary_overdue_due, group.overdueCount, group.upcomingCount)
+                    group.overdueCount > 0 -> stringResource(R.string.notif_summary_overdue_only, group.overdueCount)
+                    else -> stringResource(R.string.notif_summary_due_only, group.upcomingCount)
+                }
+                PinkText(
+                    "${group.areaName} · $summary",
+                    style = PinkType.footnote,
+                    color = c.textSecondary,
+                )
+                if (group.missedAncNumbers.size > 1) {
+                    val missedList = group.missedAncNumbers.joinToString(", ") { "ANC $it" }
+                    Box(
+                        Modifier.fillMaxWidth().clip(ChipShape).background(c.highRisk.fill)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        PinkText(
+                            stringResource(R.string.notif_anc_missed_full_note, missedList),
+                            style = PinkType.caption,
+                            color = c.highRisk.ink,
+                        )
+                    }
+                }
+                InsetGroupedSection {
+                    group.items.forEach { item ->
+                        val tone = when (item.kind) {
+                            DueAlertKind.ANC_MISSED -> c.highRisk
+                            DueAlertKind.ANC_DUE -> c.ancDue
+                            DueAlertKind.DELIVERY_DUE -> c.deliveryDue
+                            DueAlertKind.PNC -> c.pnc
+                            DueAlertKind.HBNC -> c.hbnc
+                        }
+                        row {
+                            GroupedRow(
+                                title = item.badgeText,
+                                subtitle = "${item.subtitle} · ${item.statusText}",
+                                trailing = { Pill(if (item.isOverdue) "Overdue" else "Due", if (item.isOverdue) c.highRisk else tone) },
+                                onClick = {
+                                    selectedDueMother = null
+                                    onOpenWomanTab(group.pwId, item.targetTab)
+                                },
+                            )
+                        }
+                    }
+                }
+                CupertinoButton(
+                    text = stringResource(R.string.notif_open_profile_btn),
+                    onClick = {
+                        selectedDueMother = null
+                        onOpenWomanTab(group.pwId, group.primaryItem.targetTab)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    kind = ButtonKind.PRIMARY,
+                )
+            }
+        }
+    }
+
+    // ---- Drill-down Sheet: Child NIS Vaccines Due / Overdue -> Open Child & Vaccine Tab ----
+    selectedVaccineMother?.let { group ->
+        CupertinoSheet(
+            visible = true,
+            onDismiss = { selectedVaccineMother = null },
+            title = group.motherName,
+        ) {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                InsetGroupedSection {
+                    group.entries.forEach { entry ->
+                        val dateStr = entry.dueDate.format(NotifDateFmt)
+                        val stText = when (entry.status) {
+                            DoseStatus.OVERDUE -> String.format(overdueFmt, dateStr)
+                            DoseStatus.DUE_TODAY -> String.format(todayFmt, dateStr)
+                            else -> String.format(upcomingFmt, entry.daysFromToday, dateStr)
+                        }
+                        row {
+                            GroupedRow(
+                                title = "${entry.babyName} · ${entry.shortName}",
+                                subtitle = "${entry.vaccinesDetail}\n$stText",
+                                trailing = {
+                                    Pill(
+                                        if (entry.status == DoseStatus.OVERDUE) "Overdue" else "Due",
+                                        if (entry.status == DoseStatus.OVERDUE) c.highRisk else c.pnc,
+                                    )
+                                },
+                                onClick = {
+                                    selectedVaccineMother = null
+                                    onOpenWomanTab(group.pwId, 3)
+                                },
+                            )
+                        }
+                    }
+                }
+                CupertinoButton(
+                    text = stringResource(R.string.notif_open_child_tab_btn),
+                    onClick = {
+                        selectedVaccineMother = null
+                        onOpenWomanTab(group.pwId, 3)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    kind = ButtonKind.PRIMARY,
+                )
             }
         }
     }
@@ -576,20 +817,11 @@ private fun NotifSectionHeader(title: String, accentTone: Tone) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            Modifier.size(width = 4.dp, height = 14.dp)
-                .clip(RailShape)
-                .background(accentTone.ink),
-        )
-        PinkText(
-            title.uppercase(),
-            style = NotifBadgeBold,
-            color = c.textSecondary,
-        )
+        Box(Modifier.size(width = 4.dp, height = 14.dp).clip(RailShape).background(accentTone.ink))
+        PinkText(title.uppercase(), style = NotifBadgeBold, color = c.textSecondary)
     }
 }
 
-/** Visually separated village Area card with tinted top header bar and distinct spacing. */
 @Composable
 private fun AreaNotificationCard(
     areaName: String,
@@ -608,7 +840,6 @@ private fun AreaNotificationCard(
                 shape = AreaCardShape,
             ),
     ) {
-        // Futuristic tinted area header strip
         Row(
             Modifier.fillMaxWidth()
                 .background(if (c.isDark) areaTone.fill.copy(alpha = 0.55f) else areaTone.fill.copy(alpha = 0.65f))
@@ -617,28 +848,121 @@ private fun AreaNotificationCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PinkIcon(R.drawable.ic_location, null, tint = areaTone.ink, size = 16.dp)
-            PinkText(
-                areaName,
-                Modifier.weight(1f),
-                style = PinkType.headline,
-                color = c.textPrimary,
-                maxLines = 1,
-            )
+            PinkText(areaName, Modifier.weight(1f), style = PinkType.headline, color = c.textPrimary, maxLines = 1)
             Box(
                 Modifier.clip(CircleShape)
                     .background(c.surface.copy(alpha = 0.88f))
                     .border(0.5.dp, areaTone.ink.copy(alpha = 0.35f), CircleShape)
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
-                PinkText(
-                    stringResource(R.string.notif_area_count, count),
-                    style = NotifBadgeBold,
-                    color = areaTone.ink,
-                )
+                PinkText(stringResource(R.string.notif_area_count, count), style = NotifBadgeBold, color = areaTone.ink)
             }
         }
         Hairline()
         content()
+    }
+}
+
+@Composable
+private fun GroupedMotherDueRow(
+    group: GroupedMotherDueAlert,
+    onClick: () -> Unit,
+) {
+    val c = Pink.colors
+    val p = group.primaryItem
+    val tone = when {
+        p.isOverdue -> c.highRisk
+        p.kind == DueAlertKind.ANC_DUE -> c.ancDue
+        p.kind == DueAlertKind.DELIVERY_DUE -> c.deliveryDue
+        p.kind == DueAlertKind.PNC -> c.pnc
+        else -> c.hbnc
+    }
+    val extraCount = group.items.size - 1
+    val subLine = buildString {
+        if (group.babyNames.isNotEmpty()) {
+            append("Baby: ")
+            append(group.babyNames.joinToString(", "))
+            append(" · ")
+        }
+        append(p.statusText)
+        if (extraCount > 0) {
+            append(" · ")
+            append(String.format("+%d more", extraCount))
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth()
+            .pressScaleClickable(pressedScale = 0.985f, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(width = 3.5.dp, height = 38.dp)
+                .clip(RailShape)
+                .background(tone.ink),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PinkText(group.motherName, Modifier.weight(1f, fill = false), style = PinkType.headline, maxLines = 1)
+                Pill(p.badgeText, tone)
+            }
+            PinkText(subLine, style = NotifCaptionTnum, color = if (p.isOverdue) c.highRisk.ink else c.textSecondary, maxLines = 1)
+            if (group.items.size > 1) {
+                val summary = when {
+                    group.overdueCount > 0 && group.upcomingCount > 0 ->
+                        stringResource(R.string.notif_summary_overdue_due, group.overdueCount, group.upcomingCount)
+                    group.overdueCount > 0 -> stringResource(R.string.notif_summary_overdue_only, group.overdueCount)
+                    else -> stringResource(R.string.notif_summary_due_only, group.upcomingCount)
+                }
+                PinkText(summary, style = PinkType.caption, color = tone.ink, maxLines = 1)
+            }
+        }
+        PinkIcon(R.drawable.ic_chevron_right, null, tint = c.textTertiary, size = 15.dp)
+    }
+}
+
+@Composable
+private fun GroupedMotherVaccineRow(
+    group: GroupedMotherVaccineAlert,
+    overdueFmt: String,
+    todayFmt: String,
+    upcomingFmt: String,
+    onClick: () -> Unit,
+) {
+    val c = Pink.colors
+    val p = group.primaryEntry
+    val isOverdue = p.status == DoseStatus.OVERDUE
+    val tone = if (isOverdue) c.highRisk else c.pnc
+    val dateStr = p.dueDate.format(NotifDateFmt)
+    val whenTxt = when (p.status) {
+        DoseStatus.OVERDUE -> String.format(overdueFmt, dateStr)
+        DoseStatus.DUE_TODAY -> String.format(todayFmt, dateStr)
+        else -> String.format(upcomingFmt, p.daysFromToday, dateStr)
+    }
+    val extra = group.entries.size - 1
+    val subLine = if (extra > 0) "${p.babyName} · $whenTxt · +$extra more" else "${p.babyName} · $whenTxt"
+    Row(
+        Modifier.fillMaxWidth()
+            .pressScaleClickable(pressedScale = 0.985f, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(width = 3.5.dp, height = 38.dp).clip(RailShape).background(tone.ink))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PinkText(group.motherName, Modifier.weight(1f, fill = false), style = PinkType.headline, maxLines = 1)
+                Pill(p.shortName, tone)
+            }
+            PinkText(subLine, style = NotifCaptionTnum, color = if (isOverdue) c.highRisk.ink else c.textSecondary, maxLines = 1)
+            if (group.overdueCount > 0 || group.dueSoonCount > 0) {
+                val badge = if (group.overdueCount > 0) stringResource(R.string.notif_vacc_overdue_n, group.overdueCount)
+                else stringResource(R.string.notif_vacc_due_n, group.dueSoonCount)
+                PinkText(badge, style = PinkType.caption, color = tone.ink, maxLines = 1)
+            }
+        }
+        PinkIcon(R.drawable.ic_chevron_right, null, tint = c.textTertiary, size = 15.dp)
     }
 }
 
@@ -659,177 +983,42 @@ private fun SyncActivityEventRow(
         verticalAlignment = Alignment.Top,
     ) {
         Box(
-            Modifier.padding(top = 3.dp)
-                .size(width = 3.5.dp, height = 38.dp)
+            Modifier.padding(top = 3.dp).size(width = 3.5.dp, height = 38.dp)
                 .clip(RailShape)
                 .background(if (isNew) c.accent else c.hbnc.ink.copy(alpha = 0.55f)),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PinkText(
-                    text = if (event.actorName.isNotBlank()) {
-                        stringResource(R.string.notif_synced_by, event.actorName, ago)
-                    } else {
-                        stringResource(R.string.notif_synced_time_only, ago)
-                    },
+                    text = if (event.actorName.isNotBlank()) stringResource(R.string.notif_synced_by, event.actorName, ago)
+                    else stringResource(R.string.notif_synced_time_only, ago),
                     modifier = Modifier.weight(1f),
                     style = NotifCaptionTnum,
                     color = c.textSecondary,
                     maxLines = 1,
                 )
-                Pill(
-                    stringResource(if (isWa) R.string.notif_source_whatsapp else R.string.notif_source_cloud),
-                    if (isWa) c.noRisk else c.hbnc,
-                )
-                if (isNew) {
-                    Pill(stringResource(R.string.notif_unread_badge), Tone(c.accentDeep, c.accentSoft))
-                }
+                Pill(stringResource(if (isWa) R.string.notif_source_whatsapp else R.string.notif_source_cloud), if (isWa) c.noRisk else c.hbnc)
+                if (isNew) Pill(stringResource(R.string.notif_unread_badge), Tone(c.accentDeep, c.accentSoft))
             }
-
             if (event.newWomenCount > 0) {
                 val namesPreview = event.newWomenNames.joinToString(", ")
-                val pwText = if (namesPreview.isNotBlank()) {
-                    stringResource(R.string.notif_new_pw_detail, event.newWomenCount, namesPreview)
-                } else {
-                    stringResource(R.string.notif_new_pw_detail_plain, event.newWomenCount)
-                }
-                PinkText(pwText, style = PinkType.subhead, color = c.textPrimary)
-            } else if (event.updatedWomenCount > 0 && event.totalVisits == 0) {
                 PinkText(
-                    stringResource(R.string.notif_updated_pw_detail, event.updatedWomenCount),
+                    if (namesPreview.isNotBlank()) stringResource(R.string.notif_new_pw_detail, event.newWomenCount, namesPreview)
+                    else stringResource(R.string.notif_new_pw_detail_plain, event.newWomenCount),
                     style = PinkType.subhead,
                     color = c.textPrimary,
                 )
+            } else if (event.updatedWomenCount > 0 && event.totalVisits == 0) {
+                PinkText(stringResource(R.string.notif_updated_pw_detail, event.updatedWomenCount), style = PinkType.subhead, color = c.textPrimary)
             }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                if (event.newWomenCount > 0) {
-                    Pill(stringResource(R.string.notif_new_pw_badge, event.newWomenCount), c.noRisk)
-                }
-                if (event.ancCount > 0) {
-                    Pill(stringResource(R.string.notif_visits_anc, event.ancCount), c.ancDue)
-                }
-                if (event.deliveryCount > 0) {
-                    Pill(stringResource(R.string.notif_visits_delivery, event.deliveryCount), c.deliveryDue)
-                }
-                if (event.pncCount > 0) {
-                    Pill(stringResource(R.string.notif_visits_pnc, event.pncCount), c.pnc)
-                }
-                if (event.hbncCount > 0) {
-                    Pill(stringResource(R.string.notif_visits_hbnc, event.hbncCount), c.hbnc)
-                }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (event.newWomenCount > 0) Pill(stringResource(R.string.notif_new_pw_badge, event.newWomenCount), c.noRisk)
+                if (event.ancCount > 0) Pill(stringResource(R.string.notif_visits_anc, event.ancCount), c.ancDue)
+                if (event.deliveryCount > 0) Pill(stringResource(R.string.notif_visits_delivery, event.deliveryCount), c.deliveryDue)
+                if (event.pncCount > 0) Pill(stringResource(R.string.notif_visits_pnc, event.pncCount), c.pnc)
+                if (event.hbncCount > 0) Pill(stringResource(R.string.notif_visits_hbnc, event.hbncCount), c.hbnc)
             }
         }
-    }
-}
-
-@Composable
-private fun DueAlertRow(
-    alert: DueAlertItem,
-    onClick: () -> Unit,
-) {
-    val c = Pink.colors
-    val tone = when (alert.kind) {
-        DueAlertKind.ANC_MISSED -> c.highRisk
-        DueAlertKind.ANC_DUE -> c.ancDue
-        DueAlertKind.DELIVERY_DUE -> c.deliveryDue
-        DueAlertKind.PNC -> c.pnc
-        DueAlertKind.HBNC -> c.hbnc
-    }
-    Row(
-        Modifier.fillMaxWidth()
-            .pressScaleClickable(pressedScale = 0.985f, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            Modifier.size(width = 3.5.dp, height = 36.dp)
-                .clip(RailShape)
-                .background(if (alert.isUrgent) c.highRisk.ink else tone.ink),
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PinkText(
-                    alert.primaryTitle,
-                    Modifier.weight(1f, fill = false),
-                    style = PinkType.headline,
-                    maxLines = 1,
-                )
-                Pill(alert.badgeText, tone)
-            }
-            PinkText(alert.subtitle, style = PinkType.footnote, color = c.textSecondary, maxLines = 1)
-            PinkText(
-                alert.statusText,
-                style = NotifCaptionTnum,
-                color = if (alert.isUrgent) c.highRisk.ink else tone.ink,
-                maxLines = 1,
-            )
-        }
-        PinkIcon(R.drawable.ic_chevron_right, null, tint = c.textTertiary, size = 15.dp)
-    }
-}
-
-@Composable
-private fun ImmunizationAlertRow(
-    item: ImmunizationAlertItem,
-    babyOfFmt: String,
-    overdueFmt: String,
-    todayFmt: String,
-    upcomingFmt: String,
-    onClick: () -> Unit,
-) {
-    val c = Pink.colors
-    val dateStr = item.dueDate.format(NotifDateFmt)
-    val statusText = when (item.urgency) {
-        ImmunizationUrgency.OVERDUE -> String.format(overdueFmt, dateStr)
-        ImmunizationUrgency.DUE_TODAY -> String.format(todayFmt, dateStr)
-        ImmunizationUrgency.UPCOMING -> String.format(upcomingFmt, item.daysFromToday, dateStr)
-    }
-    val statusTone = when (item.urgency) {
-        ImmunizationUrgency.OVERDUE -> c.highRisk
-        ImmunizationUrgency.DUE_TODAY -> c.pnc
-        ImmunizationUrgency.UPCOMING -> c.deliveryDue
-    }
-    Row(
-        Modifier.fillMaxWidth()
-            .pressScaleClickable(pressedScale = 0.985f, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            Modifier.size(width = 3.5.dp, height = 42.dp)
-                .clip(RailShape)
-                .background(statusTone.ink),
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PinkText(
-                    String.format(babyOfFmt, item.babyLabel, item.motherName),
-                    Modifier.weight(1f, fill = false),
-                    style = PinkType.headline,
-                    maxLines = 1,
-                )
-                Pill(item.milestoneLabel, c.pnc)
-            }
-            PinkText(item.vaccines, style = PinkType.footnote, color = c.textSecondary, maxLines = 2)
-            PinkText(statusText, style = NotifCaptionTnum, color = statusTone.ink, maxLines = 1)
-        }
-        PinkIcon(R.drawable.ic_chevron_right, null, tint = c.textTertiary, size = 15.dp)
     }
 }
 
@@ -837,10 +1026,7 @@ private fun ImmunizationAlertRow(
 private fun OfflineSyncStatusCard(onOpenSettings: () -> Unit) {
     val c = Pink.colors
     Row(
-        Modifier.fillMaxWidth()
-            .clip(HudCardShape)
-            .background(c.surface)
-            .border(0.5.dp, c.hairline, HudCardShape)
+        Modifier.fillMaxWidth().clip(HudCardShape).background(c.surface).border(0.5.dp, c.hairline, HudCardShape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -852,8 +1038,7 @@ private fun OfflineSyncStatusCard(onOpenSettings: () -> Unit) {
         }
         Box(
             Modifier.pressScaleClickable(role = Role.Button, shape = ChipShape, onClick = onOpenSettings)
-                .background(c.accentSoft)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .background(c.accentSoft).padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
             PinkText(stringResource(R.string.notif_open_settings), style = NotifBadgeBold, color = c.accentDeep)
         }
@@ -864,10 +1049,7 @@ private fun OfflineSyncStatusCard(onOpenSettings: () -> Unit) {
 private fun NotifEmptyCard(text: String) {
     val c = Pink.colors
     Box(
-        Modifier.fillMaxWidth()
-            .clip(AreaCardShape)
-            .background(c.surface)
-            .border(0.5.dp, c.hairline, AreaCardShape)
+        Modifier.fillMaxWidth().clip(AreaCardShape).background(c.surface).border(0.5.dp, c.hairline, AreaCardShape)
             .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         PinkText(text, style = PinkType.footnote, color = c.textSecondary)

@@ -236,4 +236,43 @@ class WhatsAppSyncLogicTest {
             ),
         )
     }
+
+    @Test
+    fun childHealth_nisRules_3DayUpcoming_unboundedOverdue_andLatestMissedAnc() {
+        val dob = LocalDate.of(2026, 10, 1)
+        val today = LocalDate.of(2026, 12, 31) // 91 days old
+
+        val eval = ChildHealth.evaluateSchedule(
+            deliveryDate = dob,
+            today = today,
+            recordedDoses = mapOf("BCG" to VaccineDoseRecord(status = "GIVEN", date = "2026-10-01")),
+            jeEndemicDistrict = false,
+        )
+        // BCG is GIVEN; OPV-0, Hep-B Birth, 6w, and 10w remain OVERDUE even >60 days later!
+        val overdueIds = eval.filter { it.status == DoseStatus.OVERDUE }.map { it.def.id }
+        assertFalse("BCG" in overdueIds)
+        assertTrue("OPV_0" in overdueIds)
+        assertTrue("HEPB_0" in overdueIds)
+        assertTrue("PENTA_1" in overdueIds)
+        assertTrue("PENTA_2" in overdueIds)
+
+        // 14w (day 98) is 7 days away -> MUST NOT be in 3-day notification list
+        val notifiable = ChildHealth.filterNotifiableVaccines(eval, ChildHealth.UPCOMING_NOTIFY_DAYS)
+        assertFalse(notifiable.any { it.def.id == "PENTA_3" })
+        // 4 days before 14w is still excluded; 3 days before 14w IS included
+        val at95 = ChildHealth.evaluateSchedule(dob, dob.plusDays(95), emptyMap(), false)
+        assertTrue(ChildHealth.filterNotifiableVaccines(at95, 3L).any { it.def.id == "PENTA_3" })
+
+        // JE-1 is NOT_APPLICABLE when jeEndemicDistrict = false
+        assertEquals(DoseStatus.NOT_APPLICABLE, eval.first { it.def.id == "JE_1" }.status)
+
+        // Missed ANC 1, 2, 3 -> notify ONLY 3
+        assertEquals(3, ChildHealth.latestMissedAncWindow(listOf(1, 2, 3)))
+        assertEquals(null, ChildHealth.latestMissedAncWindow(emptyList()))
+
+        // Birth weight classification
+        assertEquals("LBW (<2.5 kg)", ChildHealth.birthWeightTag(2.1))
+        assertEquals("VLBW (<1.5 kg)", ChildHealth.birthWeightTag(1.3))
+        assertEquals("Normal (≥2.5 kg)", ChildHealth.birthWeightTag(3.0))
+    }
 }

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_tab_label">Child &amp; Vaccine</string>
+    <string name="child_no_delivery">Record delivery first to manage newborn profile, RBSK screening, HBYC follow-ups, and National Immunization Schedule (NIS).</string>
+    <string name="child_profile_header">Newborn / Child Profile</string>
+    <string name="child_edit_btn">Edit Child Profile</string>
+    <string name="child_save_ok">Child record saved</string>
+    <string name="child_name_label">Child name</string>
+    <string name="child_name_placeholder">e.g., Aarav / Baby of Meena</string>
+    <string name="child_sex_label">Sex</string>
+    <string name="child_dob_label">Date of birth</string>
+    <string name="child_age_days">%1$d day(s) old</string>
+    <string name="child_age_months">%1$d mo old</string>
+    <string name="child_age_years">%1$dy %2$dm old</string>
+    <string name="child_birth_weight">Birth weight (kg)</string>
+    <string name="child_birth_length">Birth length (cm)</string>
+    <string name="child_head_circ">Head circumference (cm)</string>
+    <string name="child_chest_circ">Chest circumference (cm)</string>
+    <string name="child_gest_term">Gestational age</string>
+    <string name="child_apgar">APGAR (1 min / 5 min)</string>
+    <string name="child_apgar1">APGAR 1 min (0–10)</string>
+    <string name="child_apgar5">APGAR 5 min (0–10)</string>
+    <string name="child_cried">Cried immediately at birth</string>
+    <string name="child_bf1hr">Breastfed within 1 hour</string>
+    <string name="child_vitk">Vitamin K birth dose</string>
+    <string name="child_sncu">SNCU / NICU admission</string>
+    <string name="child_blood_group">Blood group</string>
+    <string name="child_uwin_id">U-WIN / RCH Child ID</string>
+    <string name="child_birth_reg">Birth registration no.</string>
+    <string name="child_mcp_card">MCP card issued</string>
+    <string name="child_notes">Plain notes</string>
+    <string name="child_non_live_note">Immunization and HBYC schedules apply to live births only.</string>
+
+    <string name="child_rbsk_header">Newborn Screening (RBSK 2.0 · 4Ds)</string>
+    <string name="child_birth_defect">Birth defect check</string>
+    <string name="child_cchd">CCHD (Pulse oximetry)</string>
+    <string name="child_hearing">Hearing screen (OAE)</string>
+    <string name="child_metabolic">Metabolic (CH/CAH/G6PD)</string>
+    <string name="child_screen_notes">Screening / DEIC referral notes</string>
+
+    <string name="child_hbnc_summary_title">HBNC visits (0–42 days)</string>
+    <string name="child_hbnc_summary_val">%1$d / %2$d done</string>
+    <string name="child_hbnc_summary_sub">Tap to open Delivery / PNC tab</string>
+
+    <string name="child_hbyc_header">HBYC Home Visits (3–15 Months)</string>
+    <string name="child_hbyc_month_title">HBYC Month %1$d</string>
+    <string name="child_hbyc_weight">Weight (kg)</string>
+    <string name="child_hbyc_length">Length (cm)</string>
+    <string name="child_hbyc_feeding">Feeding practice</string>
+    <string name="child_hbyc_visit_date">Visit date</string>
+    <string name="child_hbyc_completed">Completed</string>
+    <string name="child_hbyc_pending">Pending</string>
+
+    <string name="child_nis_header">National Immunization Schedule (NIS · UIP)</string>
+    <string name="child_nis_progress">%1$d / %2$d doses recorded</string>
+    <string name="child_je_toggle_title">JE-endemic district</string>
+    <string name="child_je_toggle_sub">Turn on only if your district provides JE-1 &amp; JE-2 under UIP</string>
+    <string name="child_nis_hpv_note">HPV note: Free single-dose HPV vaccination is provided to 14-year-old girls under India\'s national HPV programme via U-WIN (separate from routine infant UIP).</string>
+    <string name="child_nis_given">Given</string>
+    <string name="child_nis_skipped">Skipped / N/A</string>
+    <string name="child_nis_overdue">Overdue</string>
+    <string name="child_nis_due_today">Due today</string>
+    <string name="child_nis_upcoming">Upcoming</string>
+    <string name="child_nis_na">Not req.</string>
+    <string name="child_nis_mark_given">Mark Given</string>
+    <string name="child_nis_mark_skipped">Skip / N/A</string>
+    <string name="child_nis_clear">Reset to Pending</string>
+    <string name="child_nis_date_given">Date given</string>
+    <string name="child_nis_batch">Batch / Lot no. (optional)</string>
+    <string name="child_nis_facility">Facility / Session site</string>
+    <string name="child_nis_remarks">Remarks (AEFI / catch-up)</string>
+    <string name="child_due_date_fmt">Due %1$s</string>
+    <string name="child_given_date_fmt">Given %1$s</string>
+
+    <!-- Grouped single-row Notification Center sheets -->
+    <string name="notif_summary_overdue_due">%1$d overdue · %2$d due soon</string>
+    <string name="notif_summary_overdue_only">%1$d overdue item(s)</string>
+    <string name="notif_summary_due_only">%1$d due in next 3 days</string>
+    <string name="notif_summary_more">+%1$d more — tap to view</string>
+    <string name="notif_open_profile_btn">Open patient profile</string>
+    <string name="notif_anc_missed_full_note">Earlier missed ANC window(s) (%1$s) are preserved completely inside the patient\'s ANC Visits tab.</string>
+    <string name="notif_due_anc_missed_n">ANC %1$d Overdue</string>
+    <string name="notif_due_anc_n">ANC %1$d Due</string>
+    <string name="notif_due_anc_soon">ANC %1$d in %2$dd</string>
+    <string name="notif_window_note">Showing all overdue items plus visits &amp; vaccines due in the next 3 days.</string>
+    <string name="notif_vacc_overdue_n">%1$d overdue vaccine(s)</string>
+    <string name="notif_vacc_due_n">%1$d vaccine(s) due soon</string>
+    <string name="notif_open_child_tab_btn">Open Child &amp; Vaccine tab</string>
+</resources>

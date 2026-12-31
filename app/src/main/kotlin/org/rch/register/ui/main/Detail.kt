@@ -63,13 +63,13 @@ private fun GroupScope.detailLine(label: Int, value: Any?) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack: () -> Unit) {
+fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initialTab: Int = 0, onBack: () -> Unit) {
     val model: PwDetailViewModel = viewModel(key = "pw-$pwId", factory = ViewModels.detail(container, pwId))
     val today by model.today.collectAsStateWithLifecycle()
     val detail by model.detail.collectAsStateWithLifecycle()
     val aadhaar by model.aadhaar.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var tab by rememberSaveable(pwId, initialTab) { mutableStateOf(initialTab.coerceIn(0, 3)) }
     var page by rememberSaveable { mutableStateOf("") }
     var statusSheet by remember { mutableStateOf(false) }
     var pendingStatus by remember { mutableStateOf<PwStatus?>(null) }
@@ -235,7 +235,8 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
             val tProfile = stringResource(S.f_tab_profile)
             val tAnc = stringResource(S.f_tab_anc)
             val tAfter = stringResource(S.f_tab_after)
-            val tabOptions = remember(tProfile, tAnc, tAfter) { listOf(tProfile, tAnc, tAfter) }
+            val tChild = stringResource(R.string.child_tab_label)
+            val tabOptions = remember(tProfile, tAnc, tAfter, tChild) { listOf(tProfile, tAnc, tAfter, tChild) }
             CupertinoSegmentedControl(
                 options = tabOptions,
                 selected = tab,
@@ -467,7 +468,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                     }
                 }
 
-                else -> {
+                2 -> {
                     val delivery = d.delivery
                     if (delivery == null) {
                         Box(
@@ -541,6 +542,13 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, onBack
                         }
                     }
                 }
+
+                else -> ChildAndVaccineTab(
+                    container = container,
+                    detail = d,
+                    today = today,
+                    onJumpToDeliveryTab = { tab = 2 },
+                )
             }
             }
         }
