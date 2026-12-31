@@ -3,6 +3,8 @@ package org.rch.register.data.sync
 import org.junit.Assert.*
 import org.junit.Test
 import org.rch.register.domain.SyncState
+import org.rch.register.ui.cupertino.AnimationLevel
+import org.rch.register.ui.cupertino.MotionStore
 import java.time.LocalDate
 import java.time.ZoneOffset
 import org.rch.register.data.backup.GcmInputStream
@@ -307,5 +309,24 @@ class WhatsAppSyncLogicTest {
         )
         assertEquals(null, sbDue)
         assertEquals(null, sbOverdue)
+    }
+
+    @Test
+    fun motionStore_andDailyDismissedNotifications_parseAndRollOverCleanly() {
+        assertEquals(AnimationLevel.NONE, MotionStore.parseLevel("NONE"))
+        assertEquals(AnimationLevel.MINIMAL, MotionStore.parseLevel("minimal"))
+        assertEquals(AnimationLevel.COMPLETE, MotionStore.parseLevel("COMPLETE"))
+        assertEquals(AnimationLevel.COMPLETE, MotionStore.parseLevel(null))
+        assertEquals(AnimationLevel.COMPLETE, MotionStore.parseLevel("unknown"))
+
+        val dismissed = setOf("due_10", "vac_12")
+        assertEquals(
+            dismissed,
+            NotificationFeedStore.effectiveDismissedForDay("2026-12-31", dismissed, "2026-12-31"),
+        )
+        assertEquals(
+            emptySet<String>(),
+            NotificationFeedStore.effectiveDismissedForDay("2026-12-31", dismissed, "2027-01-01"),
+        )
     }
 }

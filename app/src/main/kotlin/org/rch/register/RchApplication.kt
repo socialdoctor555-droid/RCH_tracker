@@ -69,6 +69,7 @@ class RchApplication : Application(), Configuration.Provider {
         getSharedPreferences("sync_session", MODE_PRIVATE).edit().clear().commit()
         getSharedPreferences("profile_meta", MODE_PRIVATE).edit().clear().commit()
         getSharedPreferences("notif_feed", MODE_PRIVATE).edit().clear().commit()
+        getSharedPreferences("motion", MODE_PRIVATE).edit().clear().commit()
         synchronized(this) {
             _container = AppContainer(this)
         }

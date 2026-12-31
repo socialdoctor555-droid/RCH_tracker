@@ -4,9 +4,16 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,7 +72,12 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val DRAWER_WIDTH = 300.dp
-private val DrawerSpring = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
+private fun routeDepth(r: String): Int = when {
+    r == "home" -> 0
+    r.startsWith("pw:") -> 2
+    else -> 1
+}
+
 private val DialogCardShape = RoundedCornerShape(26.dp)
 private val SidebarShape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp)
 private val LogoShape = RoundedCornerShape(12.dp)
@@ -81,6 +93,25 @@ fun MainScreen(
     incomingSyncUri: Uri? = null,
     onConsumeIncomingSyncUri: () -> Unit = {},
 ) {
+    val motionLevel = container.motionStore.level
+    CompositionLocalProvider(LocalMotionLevel provides motionLevel) {
+    MainScreenBody(
+        container = container,
+        unlockSession = unlockSession,
+        incomingSyncUri = incomingSyncUri,
+        onConsumeIncomingSyncUri = onConsumeIncomingSyncUri,
+    )
+    }
+}
+
+@Composable
+private fun MainScreenBody(
+    container: AppContainer,
+    unlockSession: Int,
+    incomingSyncUri: Uri?,
+    onConsumeIncomingSyncUri: () -> Unit,
+) {
+    val motionLevel = LocalMotionLevel.current
     var route by rememberSaveable { mutableStateOf("home") }
     var drawerOpen by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
@@ -197,8 +228,13 @@ fun MainScreen(
 
     fun setDrawer(open: Boolean) {
         drawerOpen = open
+        val target = if (open) 1f else 0f
         scope.launch {
-            progress.animateTo(if (open) 1f else 0f, DrawerSpring)
+            when (motionLevel) {
+                AnimationLevel.NONE -> progress.snapTo(target)
+                AnimationLevel.MINIMAL -> progress.animateTo(target, IosMotion.MinimalDrawer)
+                AnimationLevel.COMPLETE -> progress.animateTo(target, IosMotion.DrawerSpring)
+            }
         }
     }
     fun go(target: String) {
@@ -233,21 +269,6 @@ fun MainScreen(
     )
     BackHandler(route != "home" || drawerOpen) { if (drawerOpen) setDrawer(false) else if (route.startsWith("pw:")) go(pwReturnRoute) else go("home") }
 
-    val kpi = if (route.startsWith("kpi:")) Kpi.valueOf(route.removePrefix("kpi:")) else null
-    val areaId = if (route.startsWith("area:")) route.removePrefix("area:").toLong() else null
-    val extraFilter = if (route.startsWith("extra:")) route.removePrefix("extra:") else null
-    val title = when {
-        kpi != null -> stringResource(kpi.label())
-        areaId != null -> displayName(areas.firstOrNull { it.id == areaId }?.name.orEmpty())
-        extraFilter != null -> extraFilterTitle(extraFilter)
-        route == "new" -> stringResource(R.string.add_woman)
-        route == "areas" -> stringResource(R.string.areas_manage)
-        route == "settings" -> stringResource(R.string.settings)
-        route == "profile" -> stringResource(R.string.prof_title)
-        route == "notifications" -> stringResource(R.string.notif_title)
-        else -> stringResource(R.string.app_short_name)
-    }
-
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Landscape tablets keep the sidebar on screen; smaller windows slide it over the content.
         val wide = maxWidth >= 840.dp
@@ -267,7 +288,7 @@ fun MainScreen(
             Modifier.fillMaxSize().draggable(
                 state = drag,
                 orientation = Orientation.Horizontal,
-                enabled = !wide,
+                enabled = !wide && (route == "home" || drawerVisible),
                 onDragStopped = { velocity ->
                     setDrawer(if (velocity > 800f) true else if (velocity < -800f) false else progress.value > 0.5f)
                 },
@@ -287,152 +308,211 @@ fun MainScreen(
                 },
                 onGo = { go(it) },
             )
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                val content = Modifier.fillMaxWidth().weight(1f)
-                // Screens without their own header (areas, settings, profile, notifications) get a compact top bar.
-                if (route == "areas" || route == "settings" || route == "profile" || route == "notifications") CupertinoTopBar(
-                    title, collapsed = true,
-                    leading = {
-                        CircleIconButton(
-                            R.drawable.ic_back,
-                            stringResource(R.string.back),
-                            { go("home") },
-                        )
-                    },
-                    trailing = {
-                        if (route == "notifications" && notifFeedState.unreadSyncCount > 0) {
-                            Box(
-                                Modifier.pressScaleClickable(role = Role.Button, shape = CircleShape) {
-                                    container.notificationFeed.markAllRead(dashboardToday.toString())
-                                }
-                                    .background(Pink.colors.accentSoft)
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                            ) {
-                                PinkText(
-                                    stringResource(R.string.notif_mark_read),
-                                    style = PinkType.caption,
-                                    color = Pink.colors.accentDeep,
-                                )
+            val contentParallaxMod = if (!wide && motionLevel == AnimationLevel.COMPLETE) {
+                Modifier.weight(1f).fillMaxHeight().graphicsLayer {
+                    val p = progress.value
+                    if (p > 0.001f) {
+                        translationX = p * 20.dp.toPx()
+                        val s = 1f - p * 0.032f
+                        scaleX = s
+                        scaleY = s
+                        shape = RoundedCornerShape(p * 22.dp)
+                        clip = true
+                    }
+                }
+            } else {
+                Modifier.weight(1f).fillMaxHeight()
+            }
+
+            AnimatedContent(
+                targetState = route,
+                modifier = contentParallaxMod,
+                transitionSpec = {
+                    when (motionLevel) {
+                        AnimationLevel.NONE -> EnterTransition.None togetherWith ExitTransition.None
+                        AnimationLevel.MINIMAL -> fadeIn(tween(110)) togetherWith fadeOut(tween(90))
+                        AnimationLevel.COMPLETE -> {
+                            val fromD = routeDepth(initialState)
+                            val toD = routeDepth(targetState)
+                            when {
+                                toD > fromD ->
+                                    (slideInHorizontally(IosMotion.FluidOffset) { it } + fadeIn(tween(180))) togetherWith
+                                        (slideOutHorizontally(IosMotion.FluidOffset) { -it / 4 } + fadeOut(tween(180)))
+                                toD < fromD ->
+                                    (slideInHorizontally(IosMotion.FluidOffset) { -it / 4 } + fadeIn(tween(180))) togetherWith
+                                        (slideOutHorizontally(IosMotion.FluidOffset) { it } + fadeOut(tween(180)))
+                                else ->
+                                    (slideInHorizontally(IosMotion.FluidOffset) { it / 3 } + fadeIn(tween(160))) togetherWith
+                                        (slideOutHorizontally(IosMotion.FluidOffset) { -it / 3 } + fadeOut(tween(160)))
                             }
                         }
-                    },
-                )
-                val padded = content.navigationBarsPadding().imePadding()
-                when {
-                    route == "new" -> WomanForm(container, null, content, onBack = { go("home") }) { go("home") }
-                    route.startsWith("pw:") -> DetailScreen(
-                        container = container,
-                        pwId = route.removePrefix("pw:").toLong(),
-                        modifier = content,
-                        initialTab = pwInitialTab,
-                        onBack = { go(pwReturnRoute) },
-                    )
-                    route == "areas" -> AreasScreen(
-                        model = areaModel,
-                        areas = areas,
-                        modifier = padded,
-                        canManage = !(syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ASHA),
-                        areaAshaMap = if (syncSession.isSupabaseActive) syncSession.areaAshaMap else emptyMap(),
-                        showUnassignedHint = syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM,
-                        onShareArea = if (syncSession.isWhatsAppMode) {
-                            { area ->
-                                waSendPreselectedAreaId = area.id
+                    }
+                },
+                label = "iosRouteTransition",
+            ) { activeRoute ->
+                val activeKpi = if (activeRoute.startsWith("kpi:")) Kpi.valueOf(activeRoute.removePrefix("kpi:")) else null
+                val activeAreaId = if (activeRoute.startsWith("area:")) activeRoute.removePrefix("area:").toLong() else null
+                val activeExtraFilter = if (activeRoute.startsWith("extra:")) activeRoute.removePrefix("extra:") else null
+                val activeTitle = when {
+                    activeKpi != null -> stringResource(activeKpi.label())
+                    activeAreaId != null -> displayName(areas.firstOrNull { it.id == activeAreaId }?.name.orEmpty())
+                    activeExtraFilter != null -> extraFilterTitle(activeExtraFilter)
+                    activeRoute == "new" -> stringResource(R.string.add_woman)
+                    activeRoute == "areas" -> stringResource(R.string.areas_manage)
+                    activeRoute == "settings" -> stringResource(R.string.settings)
+                    activeRoute == "profile" -> stringResource(R.string.prof_title)
+                    activeRoute == "notifications" -> stringResource(R.string.notif_title)
+                    else -> stringResource(R.string.app_short_name)
+                }
+
+                Column(Modifier.fillMaxSize().background(Pink.colors.canvas)) {
+                    val content = Modifier.fillMaxWidth().weight(1f)
+                    if (activeRoute == "areas" || activeRoute == "settings" || activeRoute == "profile" || activeRoute == "notifications") {
+                        CupertinoTopBar(
+                            activeTitle, collapsed = true,
+                            leading = {
+                                CircleIconButton(
+                                    R.drawable.ic_back,
+                                    stringResource(R.string.back),
+                                    { go("home") },
+                                )
+                            },
+                            trailing = {
+                                if (activeRoute == "notifications" && notifFeedState.unreadSyncCount > 0) {
+                                    Box(
+                                        Modifier.pressScaleClickable(role = Role.Button, shape = CircleShape) {
+                                            container.notificationFeed.markAllRead(dashboardToday.toString())
+                                        }
+                                            .background(Pink.colors.accentSoft)
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    ) {
+                                        PinkText(
+                                            stringResource(R.string.notif_mark_read),
+                                            style = PinkType.caption,
+                                            color = Pink.colors.accentDeep,
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    val padded = content.navigationBarsPadding().imePadding()
+                    when {
+                        activeRoute == "new" -> WomanForm(container, null, content, onBack = { go("home") }) { go("home") }
+                        activeRoute.startsWith("pw:") -> DetailScreen(
+                            container = container,
+                            pwId = activeRoute.removePrefix("pw:").toLong(),
+                            modifier = content,
+                            initialTab = pwInitialTab,
+                            onBack = { go(pwReturnRoute) },
+                        )
+                        activeRoute == "areas" -> AreasScreen(
+                            model = areaModel,
+                            areas = areas,
+                            modifier = padded,
+                            canManage = !(syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ASHA),
+                            areaAshaMap = if (syncSession.isSupabaseActive) syncSession.areaAshaMap else emptyMap(),
+                            showUnassignedHint = syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM,
+                            onShareArea = if (syncSession.isWhatsAppMode) {
+                                { area ->
+                                    waSendPreselectedAreaId = area.id
+                                    if (syncSession.hasWaPassphrase) {
+                                        showWaSendSheet = true
+                                    } else {
+                                        waPassphraseNeededForSend = true
+                                    }
+                                }
+                            } else null,
+                        )
+                        activeRoute == "settings" -> SettingsScreen(container, areas, padded)
+                        activeRoute == "profile" -> ProfileScreen(container = container, areas = areas, modifier = padded)
+                        activeRoute == "notifications" -> NotificationsScreen(
+                            container = container,
+                            areas = areas,
+                            syncSession = syncSession,
+                            syncRunState = syncRunState,
+                            pendingSyncCount = pendingSyncCount,
+                            onSyncNow = { scope.launch { container.syncManager.syncNow() } },
+                            onSendWhatsApp = {
+                                waSendPreselectedAreaId = null
                                 if (syncSession.hasWaPassphrase) {
                                     showWaSendSheet = true
                                 } else {
                                     waPassphraseNeededForSend = true
                                 }
-                            }
-                        } else null,
-                    )
-                    route == "settings" -> SettingsScreen(container, areas, padded)
-                    route == "profile" -> ProfileScreen(container = container, areas = areas, modifier = padded)
-                    route == "notifications" -> NotificationsScreen(
-                        container = container,
-                        areas = areas,
-                        syncSession = syncSession,
-                        syncRunState = syncRunState,
-                        pendingSyncCount = pendingSyncCount,
-                        onSyncNow = { scope.launch { container.syncManager.syncNow() } },
-                        onSendWhatsApp = {
-                            waSendPreselectedAreaId = null
-                            if (syncSession.hasWaPassphrase) {
-                                showWaSendSheet = true
-                            } else {
-                                waPassphraseNeededForSend = true
-                            }
-                        },
-                        onImportWhatsApp = { pickWaFile.launch(arrayOf("*/*")) },
-                        onOpenSettings = { go("settings") },
-                        onOpenWomanTab = openWomanTabFromNotifications,
-                        modifier = content,
-                    )
-                    route == "imm:due" || route == "imm:overdue" -> {
-                        val overdueOnly = route == "imm:overdue"
-                        ImmunizationListScreen(
-                            items = if (overdueOnly) immStats.overdueItems else immStats.dueItems,
-                            areas = areas,
-                            overdueOnly = overdueOnly,
-                            today = dashboardToday,
-                            onBack = { go("home") },
-                            onOpenChild = { pwId ->
-                                pwReturnRoute = route
-                                pwInitialTab = 3
-                                route = "pw:$pwId"
                             },
+                            onImportWhatsApp = { pickWaFile.launch(arrayOf("*/*")) },
+                            onOpenSettings = { go("settings") },
+                            onOpenWomanTab = openWomanTabFromNotifications,
                             modifier = content,
                         )
-                    }
-                    kpi != null || areaId != null || extraFilter != null -> FilteredList(
-                        container, areas, areaId, kpi, title,
-                        onBack = { go("home") },
-                        onWoman = openWomanFromHome, modifier = content,
-                        extraFilter = extraFilter,
-                    )
-                    else -> Dashboard(
-                        container, areas,
-                        showMenu = !wide,
-                        onMenu = { setDrawer(true) },
-                        onNotifications = { go("notifications") },
-                        hasUnreadNotifications = hasUnreadNotifications,
-                        onSettings = { go("settings") },
-                        onRegister = { go("new") },
-                        onKpi = { go("kpi:${it.name}") },
-                        onImmunizationDue = { go("imm:due") },
-                        onImmunizationOverdue = { go("imm:overdue") },
-                        immunizationDueCount = immStats.dueCount,
-                        immunizationOverdueCount = immStats.overdueCount,
-                        onExtra = { go("extra:$it") },
-                        onWoman = openWomanFromHome,
-                        modifier = content,
-                        autoBackupState = autoBackupState,
-                        showBackupBanner = autoBackupState.enabled && autoBackupState.isConfigured &&
-                            dismissedBannerSession != unlockSession,
-                        backingUpNow = manualBannerBackupRunning || autoBackupRunning,
-                        onBackupNow = {
-                            if (!manualBannerBackupRunning && !autoBackupRunning) {
-                                manualBannerBackupRunning = true
-                                scope.launch {
-                                    container.autoBackup.runBackupNow(postAlertNotification = true)
-                                    manualBannerBackupRunning = false
+                        activeRoute == "imm:due" || activeRoute == "imm:overdue" -> {
+                            val overdueOnly = activeRoute == "imm:overdue"
+                            ImmunizationListScreen(
+                                items = if (overdueOnly) immStats.overdueItems else immStats.dueItems,
+                                areas = areas,
+                                overdueOnly = overdueOnly,
+                                today = dashboardToday,
+                                onBack = { go("home") },
+                                onOpenChild = { pwId ->
+                                    pwReturnRoute = activeRoute
+                                    pwInitialTab = 3
+                                    route = "pw:$pwId"
+                                },
+                                modifier = content,
+                            )
+                        }
+                        activeKpi != null || activeAreaId != null || activeExtraFilter != null -> FilteredList(
+                            container, areas, activeAreaId, activeKpi, activeTitle,
+                            onBack = { go("home") },
+                            onWoman = openWomanFromHome, modifier = content,
+                            extraFilter = activeExtraFilter,
+                        )
+                        else -> Dashboard(
+                            container, areas,
+                            showMenu = !wide,
+                            onMenu = { setDrawer(true) },
+                            onNotifications = { go("notifications") },
+                            hasUnreadNotifications = hasUnreadNotifications,
+                            onSettings = { go("settings") },
+                            onRegister = { go("new") },
+                            onKpi = { go("kpi:${it.name}") },
+                            onImmunizationDue = { go("imm:due") },
+                            onImmunizationOverdue = { go("imm:overdue") },
+                            immunizationDueCount = immStats.dueCount,
+                            immunizationOverdueCount = immStats.overdueCount,
+                            onExtra = { go("extra:$it") },
+                            onWoman = openWomanFromHome,
+                            modifier = content,
+                            autoBackupState = autoBackupState,
+                            showBackupBanner = autoBackupState.enabled && autoBackupState.isConfigured &&
+                                dismissedBannerSession != unlockSession,
+                            backingUpNow = manualBannerBackupRunning || autoBackupRunning,
+                            onBackupNow = {
+                                if (!manualBannerBackupRunning && !autoBackupRunning) {
+                                    manualBannerBackupRunning = true
+                                    scope.launch {
+                                        container.autoBackup.runBackupNow(postAlertNotification = true)
+                                        manualBannerBackupRunning = false
+                                    }
                                 }
-                            }
-                        },
-                        onDismissBackupBanner = { dismissedBannerSession = unlockSession },
-                        syncSession = syncSession,
-                        syncRunState = syncRunState,
-                        pendingSyncCount = pendingSyncCount,
-                        onSyncNow = { scope.launch { container.syncManager.syncNow() } },
-                        onSendWhatsApp = {
-                            waSendPreselectedAreaId = null
-                            if (syncSession.hasWaPassphrase) {
-                                showWaSendSheet = true
-                            } else {
-                                waPassphraseNeededForSend = true
-                            }
-                        },
-                        onImportWhatsApp = { pickWaFile.launch(arrayOf("*/*")) },
-                    )
+                            },
+                            onDismissBackupBanner = { dismissedBannerSession = unlockSession },
+                            syncSession = syncSession,
+                            syncRunState = syncRunState,
+                            pendingSyncCount = pendingSyncCount,
+                            onSyncNow = { scope.launch { container.syncManager.syncNow() } },
+                            onSendWhatsApp = {
+                                waSendPreselectedAreaId = null
+                                if (syncSession.hasWaPassphrase) {
+                                    showWaSendSheet = true
+                                } else {
+                                    waPassphraseNeededForSend = true
+                                }
+                            },
+                            onImportWhatsApp = { pickWaFile.launch(arrayOf("*/*")) },
+                        )
+                    }
                 }
             }
         }

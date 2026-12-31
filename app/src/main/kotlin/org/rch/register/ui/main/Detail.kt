@@ -4,6 +4,15 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -243,7 +252,24 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initia
                 onSelect = { tab = it; shown = false },
             )
 
-            when (tab) {
+            val motionLevel = LocalMotionLevel.current
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    when (motionLevel) {
+                        AnimationLevel.NONE -> EnterTransition.None togetherWith ExitTransition.None
+                        AnimationLevel.MINIMAL -> fadeIn(tween(100)) togetherWith fadeOut(tween(80))
+                        AnimationLevel.COMPLETE -> {
+                            val dir = if (targetState > initialState) 1 else -1
+                            (slideInHorizontally(IosMotion.FluidOffset) { dir * it / 3 } + fadeIn(tween(160))) togetherWith
+                                (slideOutHorizontally(IosMotion.FluidOffset) { -dir * it / 3 } + fadeOut(tween(140)))
+                        }
+                    }
+                },
+                label = "detailTabSlide",
+            ) { activeTab ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            when (activeTab) {
                 0 -> {
                     InsetGroupedSection(header = stringResource(S.sec_identity)) {
                         detailLine(S.f_husbandOrGuardianName, w.husbandOrGuardianName)
@@ -549,6 +575,8 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initia
                     today = today,
                     onJumpToDeliveryTab = { tab = 2 },
                 )
+            }
+            }
             }
             }
         }

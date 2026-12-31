@@ -25,6 +25,7 @@ import org.rch.register.data.sync.WhatsAppSyncManager
 import org.rch.register.domain.ClinicalRules
 import org.rch.register.security.KeystoreCrypto
 import org.rch.register.security.PinManager
+import org.rch.register.ui.cupertino.MotionStore
 import org.rch.register.ui.cupertino.ThemeStore
 
 /** Everything database- and network-backed is lazy, so cold startup stays fast on 4 GB devices. */
@@ -32,6 +33,7 @@ class AppContainer(context: Context) {
     private val app = context.applicationContext
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val themeStore by lazy { ThemeStore(app) }
+    val motionStore by lazy { MotionStore(app) }
     val crypto by lazy { KeystoreCrypto() }
     val pin by lazy { PinManager(app, crypto) }
     val rules = ClinicalRules()

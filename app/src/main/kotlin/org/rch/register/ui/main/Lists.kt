@@ -148,7 +148,7 @@ fun Dashboard(
         NotificationBellButton(hasDot = hasUnreadNotifications, onClick = onNotifications)
     }
     val settingsButton: @Composable () -> Unit = {
-        CircleIconButton(R.drawable.ic_settings, stringResource(R.string.settings), onSettings)
+        AnimatedSettingsIconButton(stringResource(R.string.settings), onSettings)
     }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -235,9 +235,9 @@ fun Dashboard(
                         (Kpi.entries.map { it as Any } + listOf("IMM_DUE", "IMM_OVERDUE")).chunked(columns)
                     }
                     Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        allTiles.forEach { group ->
+                        allTiles.forEachIndexed { rowIdx, group ->
                             Row(
-                                Modifier.height(IntrinsicSize.Min),
+                                Modifier.height(IntrinsicSize.Min).iosScrollMotion("kpi_row_$rowIdx"),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 group.forEach { entry ->
@@ -267,7 +267,7 @@ fun Dashboard(
                     }
                 }
                 item(key = "extras", contentType = "extras") {
-                    Box(Modifier.padding(bottom = 12.dp)) {
+                    Box(Modifier.padding(bottom = 12.dp).iosScrollMotion("dashboard_extras")) {
                         ExtrasSection(
                             extras = extras,
                             onOpenRegistered = { extrasSheet = "reg" },
@@ -290,15 +290,33 @@ fun Dashboard(
             }
         }
 
-        AnimatedVisibility(collapsed, enter = fadeIn(), exit = fadeOut()) {
-            CupertinoTopBar(
-                stringResource(R.string.app_short_name), collapsed = true,
-                leading = menuButton,
-                trailing = {
-                    bellButton()
-                    settingsButton()
-                },
-            )
+        val motionLevel = LocalMotionLevel.current
+        if (motionLevel == AnimationLevel.NONE) {
+            if (collapsed) {
+                CupertinoTopBar(
+                    stringResource(R.string.app_short_name), collapsed = true,
+                    leading = menuButton,
+                    trailing = {
+                        bellButton()
+                        settingsButton()
+                    },
+                )
+            }
+        } else {
+            AnimatedVisibility(
+                collapsed,
+                enter = fadeIn(IosMotion.MinimalFloat),
+                exit = fadeOut(IosMotion.MinimalFloat),
+            ) {
+                CupertinoTopBar(
+                    stringResource(R.string.app_short_name), collapsed = true,
+                    leading = menuButton,
+                    trailing = {
+                        bellButton()
+                        settingsButton()
+                    },
+                )
+            }
         }
 
         val accent = Pink.colors.accent
@@ -642,7 +660,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.womanRows(
     ) { index, item ->
         val rowShape = groupedRowShape(index, lastIndex)
         Column(
-            Modifier.fillMaxWidth().clip(rowShape).background(Pink.colors.surface),
+            Modifier.fillMaxWidth().iosScrollMotion("w_${item.woman.id}").clip(rowShape).background(Pink.colors.surface),
         ) {
             if (index > 0) Hairline(startInset = 68.dp)
             WomanRow(container, item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
@@ -724,7 +742,7 @@ fun FilteredList(
                 ) { index, item ->
                     val rowShape = groupedRowShape(index, lastIndex)
                     Column(
-                        Modifier.fillMaxWidth().clip(rowShape)
+                        Modifier.fillMaxWidth().iosScrollMotion("fl_${item.woman.id}").clip(rowShape)
                             .background(Pink.colors.surface),
                     ) {
                         if (index > 0) Hairline(startInset = 68.dp)

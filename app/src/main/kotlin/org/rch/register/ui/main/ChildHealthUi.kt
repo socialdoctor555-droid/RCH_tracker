@@ -948,7 +948,7 @@ fun ImmunizationListScreen(
                             areaName.takeIf { it.isNotBlank() },
                         ).joinToString(" · ")
 
-                        Column(Modifier.fillMaxWidth().clip(rowShape).background(c.surface)) {
+                        Column(Modifier.fillMaxWidth().iosScrollMotion("imm_${item.pwId}_${item.childName}").clip(rowShape).background(c.surface)) {
                             if (index > 0) Hairline(startInset = 64.dp)
                             Row(
                                 Modifier.fillMaxWidth()

@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.rch.register.R
 
 @Composable
@@ -97,7 +99,7 @@ private val SwitchSpring = spring<Dp>(dampingRatio = 0.75f, stiffness = Spring.S
 private val SheetEnterSpec = tween<Float>(durationMillis = 140, easing = FastOutSlowInEasing)
 private val SpinnerSpec = infiniteRepeatable<Float>(tween(900, easing = LinearEasing))
 
-/** Spring press-scale with a faint tint, used instead of a ripple. Apply before the background. */
+/** Spring press-scale with a faint tint, used instead of a ripple. Respects [LocalMotionLevel]. */
 @Composable
 fun Modifier.pressScaleClickable(
     enabled: Boolean = true,
@@ -107,25 +109,36 @@ fun Modifier.pressScaleClickable(
     shape: Shape = RectangleShape,
     onClick: () -> Unit,
 ): Modifier {
+    val motion = LocalMotionLevel.current
+    val needsClip = shape != RectangleShape
+    if (motion == AnimationLevel.NONE) {
+        val source = remember { MutableInteractionSource() }
+        return this
+            .then(if (needsClip) Modifier.clip(shape) else Modifier)
+            .clickable(source, null, enabled, onClickLabel, role, onClick)
+    }
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scaleState = animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = PressScaleSpring,
-        label = "pressScale",
-    )
+    val scaleState = if (motion == AnimationLevel.COMPLETE) {
+        animateFloatAsState(
+            targetValue = if (pressed) pressedScale else 1f,
+            animationSpec = IosMotion.PressSpring,
+            label = "pressScale",
+        )
+    } else null
     val tintAlphaState = animateFloatAsState(
         targetValue = if (pressed) 0.08f else 0f,
         animationSpec = PressTintSpec,
         label = "pressTint",
     )
     val accent = Pink.colors.accent
-    val needsClip = shape != RectangleShape
     return this
         .graphicsLayer {
-            val s = scaleState.value
-            scaleX = s
-            scaleY = s
+            if (scaleState != null) {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            }
             if (needsClip) {
                 this.shape = shape
                 clip = true
@@ -216,12 +229,17 @@ fun CollapsibleGroupedSection(
     val rows = GroupScope().apply(content).rows
     if (rows.isEmpty()) return
     val colors = Pink.colors
+    val motion = LocalMotionLevel.current
     val errTone = colors.fieldError
-    val chevronAngleState = animateFloatAsState(
-        targetValue = if (expanded) 90f else 0f,
-        animationSpec = ChevronSpring,
-        label = "sectionChevron",
-    )
+    val chevronAngle = when (motion) {
+        AnimationLevel.NONE -> if (expanded) 90f else 0f
+        AnimationLevel.MINIMAL -> animateFloatAsState(
+            if (expanded) 90f else 0f, IosMotion.MinimalFloat, label = "sectionChevron",
+        ).value
+        AnimationLevel.COMPLETE -> animateFloatAsState(
+            if (expanded) 90f else 0f, ChevronSpring, label = "sectionChevron",
+        ).value
+    }
     val borderMod = when {
         hasError -> Modifier.border(1.5.dp, errTone.ink, GroupShape)
         colors.isDark -> Modifier.border(0.5.dp, colors.hairline, GroupShape)
@@ -256,21 +274,33 @@ fun CollapsibleGroupedSection(
             PinkIcon(
                 icon = R.drawable.ic_chevron_right,
                 contentDescription = null,
-                modifier = Modifier.graphicsLayer { rotationZ = chevronAngleState.value },
+                modifier = Modifier.graphicsLayer { rotationZ = chevronAngle },
                 tint = if (hasError) errTone.ink else colors.textTertiary,
                 size = 16.dp,
             )
         }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = ExpandEnter,
-            exit = ShrinkExit,
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                Hairline()
-                rows.forEachIndexed { index, (inset, row) ->
-                    if (index > 0) Hairline(startInset = inset)
-                    row()
+        if (motion == AnimationLevel.NONE) {
+            if (expanded) {
+                Column(Modifier.fillMaxWidth()) {
+                    Hairline()
+                    rows.forEachIndexed { index, (inset, row) ->
+                        if (index > 0) Hairline(startInset = inset)
+                        row()
+                    }
+                }
+            }
+        } else {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = if (motion == AnimationLevel.COMPLETE) ExpandEnter else fadeIn(IosMotion.MinimalFloat),
+                exit = if (motion == AnimationLevel.COMPLETE) ShrinkExit else fadeOut(IosMotion.MinimalFloat),
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Hairline()
+                    rows.forEachIndexed { index, (inset, row) ->
+                        if (index > 0) Hairline(startInset = inset)
+                        row()
+                    }
                 }
             }
         }
@@ -371,13 +401,15 @@ fun CupertinoSegmentedControl(
             .padding(3.dp),
     ) {
         val width = maxWidth / options.size
-        val offsetState = animateDpAsState(
-            width * selected.coerceIn(0, options.lastIndex),
-            SegmentSpring,
-            label = "segment",
-        )
+        val motion = LocalMotionLevel.current
+        val targetOffset = width * selected.coerceIn(0, options.lastIndex)
+        val thumbOffset = when (motion) {
+            AnimationLevel.NONE -> targetOffset
+            AnimationLevel.MINIMAL -> animateDpAsState(targetOffset, IosMotion.MinimalDp, label = "segment").value
+            AnimationLevel.COMPLETE -> animateDpAsState(targetOffset, IosMotion.FluidDp, label = "segment").value
+        }
         Box(
-            Modifier.offset { IntOffset(offsetState.value.roundToPx(), 0) }
+            Modifier.offset { IntOffset(thumbOffset.roundToPx(), 0) }
                 .width(width).fillMaxHeight()
                 .shadow(2.dp, SegThumbShape).clip(SegThumbShape)
                 .background(if (colors.isDark) colors.pressed else colors.surface),
@@ -413,12 +445,19 @@ fun CupertinoSwitch(
     enabled: Boolean = true,
 ) {
     val colors = Pink.colors
-    val trackState = animateColorAsState(if (checked) colors.accent else colors.switchOff, label = "switchTrack")
-    val thumbState = animateDpAsState(
-        if (checked) 23.dp else 3.dp,
-        SwitchSpring,
-        label = "switchThumb",
-    )
+    val motion = LocalMotionLevel.current
+    val targetTrack = if (checked) colors.accent else colors.switchOff
+    val targetThumb = if (checked) 23.dp else 3.dp
+    val trackColor = when (motion) {
+        AnimationLevel.NONE -> targetTrack
+        AnimationLevel.MINIMAL -> animateColorAsState(targetTrack, IosMotion.MinimalColor, label = "switchTrack").value
+        AnimationLevel.COMPLETE -> animateColorAsState(targetTrack, label = "switchTrack").value
+    }
+    val thumbOffset = when (motion) {
+        AnimationLevel.NONE -> targetThumb
+        AnimationLevel.MINIMAL -> animateDpAsState(targetThumb, IosMotion.MinimalDp, label = "switchThumb").value
+        AnimationLevel.COMPLETE -> animateDpAsState(targetThumb, IosMotion.SwitchSpring, label = "switchThumb").value
+    }
     Box(
         modifier.graphicsLayer { alpha = if (enabled) 1f else 0.5f }
             .toggleable(
@@ -430,10 +469,10 @@ fun CupertinoSwitch(
                 onValueChange = onCheckedChange,
             )
             .size(width = 50.dp, height = 30.dp).clip(CircleShape)
-            .drawBehind { drawRect(trackState.value) },
+            .drawBehind { drawRect(trackColor) },
     ) {
         Box(
-            Modifier.offset { IntOffset(thumbState.value.roundToPx(), 3.dp.roundToPx()) }.size(24.dp)
+            Modifier.offset { IntOffset(thumbOffset.roundToPx(), 3.dp.roundToPx()) }.size(24.dp)
                 .shadow(3.dp, CircleShape).background(Color.White, CircleShape),
         )
     }
@@ -512,18 +551,23 @@ fun CupertinoTextField(
         stringResource(if (passwordVisible) R.string.cd_hide_password else R.string.cd_show_password)
     } else null
 
-    val ring by animateColorAsState(
-        when {
-            hasError -> errTone.ink
-            focused -> colors.accent
-            else -> Color.Transparent
-        },
+    val motion = LocalMotionLevel.current
+    val targetRing = when {
+        hasError -> errTone.ink
+        focused -> colors.accent
+        else -> Color.Transparent
+    }
+    val targetRowFill = if (hasError) errTone.fill else Color.Transparent
+    val ring = if (motion == AnimationLevel.NONE) targetRing else animateColorAsState(
+        targetRing,
+        animationSpec = IosMotion.MinimalColor,
         label = "focusRing",
-    )
-    val rowFill by animateColorAsState(
-        if (hasError) errTone.fill else Color.Transparent,
+    ).value
+    val rowFill = if (motion == AnimationLevel.NONE) targetRowFill else animateColorAsState(
+        targetRowFill,
+        animationSpec = IosMotion.MinimalColor,
         label = "errorFill",
-    )
+    ).value
     val align = if (inline) TextAlign.End else TextAlign.Start
     BasicTextField(
         value = value,
@@ -638,9 +682,15 @@ fun CupertinoSheet(
 ) {
     if (!visible) return
     val colors = Pink.colors
-    val enterProgress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        enterProgress.animateTo(1f, SheetEnterSpec)
+    val motion = LocalMotionLevel.current
+    val enterProgress = remember(motion) { Animatable(if (motion == AnimationLevel.NONE) 1f else 0f) }
+    if (motion != AnimationLevel.NONE) {
+        LaunchedEffect(motion) {
+            enterProgress.animateTo(
+                1f,
+                if (motion == AnimationLevel.COMPLETE) IosMotion.SheetSpring else IosMotion.MinimalFloat,
+            )
+        }
     }
     Dialog(
         onDismissRequest = onDismiss,
@@ -654,8 +704,17 @@ fun CupertinoSheet(
             Column(
                 Modifier.align(Alignment.BottomCenter)
                     .graphicsLayer {
-                        translationY = (1f - enterProgress.value) * 96.dp.toPx()
-                        alpha = enterProgress.value
+                        val p = enterProgress.value
+                        if (motion == AnimationLevel.COMPLETE) {
+                            translationY = (1f - p) * 84.dp.toPx()
+                            val s = 0.985f + 0.015f * p
+                            scaleX = s
+                            scaleY = s
+                            alpha = p.coerceIn(0f, 1f)
+                        } else if (motion == AnimationLevel.MINIMAL) {
+                            translationY = (1f - p) * 24.dp.toPx()
+                            alpha = p.coerceIn(0f, 1f)
+                        }
                     }
                     .statusBarsPadding().widthIn(max = 640.dp).fillMaxWidth()
                     .clip(SheetShape)
@@ -692,18 +751,22 @@ fun CupertinoTopBar(
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = Pink.colors
-    val fillState = animateColorAsState(
-        if (collapsed) colors.surface.copy(alpha = 0.94f) else colors.canvas.copy(alpha = 0f),
-        label = "barFill",
-    )
-    val titleAlphaState = animateFloatAsState(if (collapsed) 1f else 0f, label = "barTitle")
-    Column(modifier.fillMaxWidth().drawBehind { drawRect(fillState.value) }.statusBarsPadding()) {
+    val motion = LocalMotionLevel.current
+    val targetFill = if (collapsed) colors.surface.copy(alpha = 0.94f) else colors.canvas.copy(alpha = 0f)
+    val targetTitleAlpha = if (collapsed) 1f else 0f
+    val barFill = if (motion == AnimationLevel.NONE) targetFill else animateColorAsState(
+        targetFill, IosMotion.MinimalColor, label = "barFill",
+    ).value
+    val titleAlpha = if (motion == AnimationLevel.NONE) targetTitleAlpha else animateFloatAsState(
+        targetTitleAlpha, IosMotion.MinimalFloat, label = "barTitle",
+    ).value
+    Column(modifier.fillMaxWidth().drawBehind { drawRect(barFill) }.statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp)) {
             Box(Modifier.align(Alignment.CenterStart)) { leading() }
             PinkText(
                 title,
                 Modifier.align(Alignment.Center).padding(horizontal = 96.dp)
-                    .graphicsLayer { alpha = titleAlphaState.value },
+                    .graphicsLayer { alpha = titleAlpha },
                 PinkType.headline,
                 maxLines = 1,
             )
@@ -739,14 +802,88 @@ fun CircleIconButton(
     ) { PinkIcon(icon, contentDescription, tint = c.accentDeep) }
 }
 
+/**
+ * Settings gear button with Apple iOS-style tactile rotation + pop on tap before opening Settings.
+ * - COMPLETE: 120-degree fluid spring rotation + subtle pop (~90ms cue) as Settings slides in.
+ * - MINIMAL: Crisp 45-degree micro-turn then opens immediately.
+ * - NONE: Zero rotation, instant open.
+ */
+@Composable
+fun AnimatedSettingsIconButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Pink.colors
+    val motion = LocalMotionLevel.current
+    if (motion == AnimationLevel.NONE) {
+        CircleIconButton(R.drawable.ic_settings, contentDescription, onClick, modifier)
+        return
+    }
+    val scope = rememberCoroutineScope()
+    val rotation = remember { Animatable(0f) }
+    val popScale = remember { Animatable(1f) }
+    var opening by remember { mutableStateOf(false) }
+
+    Box(
+        modifier.size(44.dp)
+            .pressScaleClickable(
+                enabled = !opening,
+                shape = CircleShape,
+                onClickLabel = contentDescription,
+            ) {
+                if (opening) return@pressScaleClickable
+                opening = true
+                scope.launch {
+                    if (motion == AnimationLevel.COMPLETE) {
+                        val spinJob = launch {
+                            rotation.animateTo(rotation.value + 120f, IosMotion.GearSpinSpring)
+                        }
+                        val scaleJob = launch {
+                            popScale.animateTo(0.88f, tween(45))
+                            popScale.animateTo(1.06f, IosMotion.PressSpring)
+                            popScale.animateTo(1f, IosMotion.PressSpring)
+                        }
+                        delay(85L)
+                        onClick()
+                        spinJob.join()
+                        scaleJob.join()
+                    } else {
+                        rotation.animateTo(rotation.value + 45f, tween(65, easing = FastOutSlowInEasing))
+                        onClick()
+                    }
+                    opening = false
+                }
+            }
+            .background(c.surface)
+            .then(if (c.isDark) Modifier.border(0.5.dp, c.hairline, CircleShape) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        PinkIcon(
+            icon = R.drawable.ic_settings,
+            contentDescription = contentDescription,
+            tint = c.accentDeep,
+            modifier = Modifier.graphicsLayer {
+                rotationZ = rotation.value
+                scaleX = popScale.value
+                scaleY = popScale.value
+            },
+        )
+    }
+}
+
 @Composable
 fun CupertinoSpinner(modifier: Modifier = Modifier, size: Dp = 32.dp) {
-    val stepState = rememberInfiniteTransition(label = "spinner").animateFloat(
-        0f, 8f, SpinnerSpec, label = "spinnerStep",
-    )
+    val motion = LocalMotionLevel.current
     val color = Pink.colors.accent
+    val stepInt = if (motion == AnimationLevel.NONE) {
+        0
+    } else {
+        rememberInfiniteTransition(label = "spinner").animateFloat(
+            0f, 8f, SpinnerSpec, label = "spinnerStep",
+        ).value.toInt()
+    }
     Canvas(modifier.size(size)) {
-        val stepInt = stepState.value.toInt()
         val radius = this.size.minDimension / 2
         repeat(8) { i ->
             rotate(i * 45f) {

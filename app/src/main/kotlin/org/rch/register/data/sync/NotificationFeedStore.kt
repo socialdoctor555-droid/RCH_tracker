@@ -32,9 +32,14 @@ data class NotificationFeedState(
     val events: List<SyncActivityEvent> = emptyList(),
     val lastSeenFeedAtMs: Long = 0L,
     val lastSeenDueDate: String = "",
+    val dismissedAlertDate: String = "",
+    val dismissedAlertIds: Set<String> = emptySet(),
 ) {
     val unreadSyncCount: Int
         get() = events.count { it.timestampMs > lastSeenFeedAtMs }
+
+    fun activeDismissedIds(todayIso: String): Set<String> =
+        NotificationFeedStore.effectiveDismissedForDay(dismissedAlertDate, dismissedAlertIds, todayIso)
 }
 
 enum class ImmunizationUrgency { OVERDUE, DUE_TODAY, UPCOMING }
@@ -91,6 +96,68 @@ class NotificationFeedStore(context: Context) {
         }
     }
 
+    /** Swipes away a single ASHA/Team sync event and returns it for instant Undo. */
+    fun dismissSyncEvent(eventId: String): SyncActivityEvent? {
+        synchronized(lock) {
+            val current = _state.value
+            val removed = current.events.firstOrNull { it.id == eventId } ?: return null
+            val remaining = current.events.filterNot { it.id == eventId }
+            prefs.edit().putString(K_EVENTS, serializeEvents(remaining)).apply()
+            _state.value = current.copy(events = remaining)
+            return removed
+        }
+    }
+
+    fun restoreSyncEvent(event: SyncActivityEvent) {
+        synchronized(lock) {
+            val current = _state.value
+            if (current.events.any { it.id == event.id }) return
+            val merged = (current.events + event)
+                .sortedByDescending { it.timestampMs }
+                .take(MAX_EVENTS)
+            prefs.edit().putString(K_EVENTS, serializeEvents(merged)).apply()
+            _state.value = current.copy(events = merged)
+        }
+    }
+
+    /** Swipes away a due/vaccine notification card for today (auto-resets tomorrow). */
+    fun dismissAlertForToday(alertId: String, todayIso: String = LocalDate.now().toString()) {
+        synchronized(lock) {
+            val current = _state.value
+            val baseSet = effectiveDismissedForDay(current.dismissedAlertDate, current.dismissedAlertIds, todayIso)
+            val updated = HashSet<String>(baseSet.size + 1).apply {
+                addAll(baseSet)
+                add(alertId)
+            }
+            prefs.edit()
+                .putString(K_DISMISSED_DATE, todayIso)
+                .putStringSet(K_DISMISSED_IDS, updated)
+                .apply()
+            _state.value = current.copy(dismissedAlertDate = todayIso, dismissedAlertIds = updated)
+        }
+    }
+
+    fun restoreAlertForToday(alertId: String, todayIso: String = LocalDate.now().toString()) {
+        synchronized(lock) {
+            val current = _state.value
+            val baseSet = effectiveDismissedForDay(current.dismissedAlertDate, current.dismissedAlertIds, todayIso)
+            val updated = HashSet<String>(baseSet).apply { remove(alertId) }
+            prefs.edit()
+                .putString(K_DISMISSED_DATE, todayIso)
+                .putStringSet(K_DISMISSED_IDS, updated)
+                .apply()
+            _state.value = current.copy(dismissedAlertDate = todayIso, dismissedAlertIds = updated)
+        }
+    }
+
+    fun restoreAllDismissedAlerts() {
+        synchronized(lock) {
+            val current = _state.value
+            prefs.edit().remove(K_DISMISSED_DATE).remove(K_DISMISSED_IDS).apply()
+            _state.value = current.copy(dismissedAlertDate = "", dismissedAlertIds = emptySet())
+        }
+    }
+
     fun clearSyncEvents() {
         synchronized(lock) {
             val nowMs = System.currentTimeMillis()
@@ -111,10 +178,14 @@ class NotificationFeedStore(context: Context) {
         val events = if (raw.isNullOrBlank()) emptyList() else parseEvents(raw)
         val seenFeed = prefs.getLong(K_LAST_SEEN_FEED, 0L)
         val seenDue = prefs.getString(K_LAST_SEEN_DUE_DATE, "").orEmpty()
+        val disDate = prefs.getString(K_DISMISSED_DATE, "").orEmpty()
+        val disIds = HashSet(prefs.getStringSet(K_DISMISSED_IDS, emptySet()).orEmpty())
         return NotificationFeedState(
             events = events,
             lastSeenFeedAtMs = seenFeed,
             lastSeenDueDate = seenDue,
+            dismissedAlertDate = disDate,
+            dismissedAlertIds = disIds,
         )
     }
 
@@ -125,7 +196,15 @@ class NotificationFeedStore(context: Context) {
         private const val K_EVENTS = "events_json"
         private const val K_LAST_SEEN_FEED = "last_seen_feed_ms"
         private const val K_LAST_SEEN_DUE_DATE = "last_seen_due_date"
+        private const val K_DISMISSED_DATE = "dismissed_alert_date"
+        private const val K_DISMISSED_IDS = "dismissed_alert_ids"
         private const val MAX_EVENTS = 40
+
+        fun effectiveDismissedForDay(
+            storedDate: String,
+            storedIds: Set<String>,
+            todayIso: String,
+        ): Set<String> = if (storedDate == todayIso) storedIds else emptySet()
 
         private data class UipScheduleItem(
             val label: String,

@@ -301,6 +301,37 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
             }
         }
 
+        InsetGroupedSection(header = stringResource(R.string.anim_settings_header)) {
+            row {
+                Box(Modifier.padding(12.dp)) {
+                    val levels = AnimationLevel.entries
+                    val aNone = stringResource(R.string.anim_level_none)
+                    val aMin = stringResource(R.string.anim_level_minimal)
+                    val aFull = stringResource(R.string.anim_level_complete)
+                    val animOptions = remember(aNone, aMin, aFull) { listOf(aNone, aMin, aFull) }
+                    CupertinoSegmentedControl(
+                        options = animOptions,
+                        selected = levels.indexOf(container.motionStore.level).coerceAtLeast(0),
+                        onSelect = { container.motionStore.level = levels[it] },
+                    )
+                }
+            }
+            row {
+                PinkText(
+                    text = stringResource(
+                        when (container.motionStore.level) {
+                            AnimationLevel.NONE -> R.string.anim_desc_none
+                            AnimationLevel.MINIMAL -> R.string.anim_desc_minimal
+                            AnimationLevel.COMPLETE -> R.string.anim_desc_complete
+                        },
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    style = PinkType.footnote,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+
         InsetGroupedSection(header = stringResource(R.string.pin_settings_header)) {
             row(58.dp) {
                 GroupedRow(

@@ -1,7 +1,17 @@
 package org.rch.register.ui.main
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,13 +24,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import org.rch.register.R
 import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.AreaEntity
@@ -167,6 +183,19 @@ fun NotificationsScreen(
     var bundle by remember { mutableStateOf(OnDemandAlertsBundle()) }
     var selectedDueMother by remember { mutableStateOf<GroupedMotherDueAlert?>(null) }
     var selectedVaccineMother by remember { mutableStateOf<GroupedMotherVaccineAlert?>(null) }
+    var lastClearedUndo by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    val clearedToastLabel = stringResource(R.string.notif_cleared_toast)
+    val todayIso = today.toString()
+    val dismissedToday = remember(feedState.dismissedAlertDate, feedState.dismissedAlertIds, todayIso) {
+        feedState.activeDismissedIds(todayIso)
+    }
+
+    LaunchedEffect(lastClearedUndo) {
+        if (lastClearedUndo != null) {
+            delay(4_500L)
+            lastClearedUndo = null
+        }
+    }
 
     val areaNameById = remember(areas) { areas.associate { it.id to displayName(it.name) } }
     val areaNameByUuid = remember(areas) { areas.associate { it.recordUuid to displayName(it.name) } }
@@ -491,18 +520,33 @@ fun NotificationsScreen(
         grouped.entries.map { it.key to it.value.toList() }
     }
 
+    val visibleDueByArea = remember(bundle.dueByArea, dismissedToday) {
+        bundle.dueByArea.mapNotNull { (area, list) ->
+            val kept = list.filterNot { "due_${it.pwId}" in dismissedToday }
+            if (kept.isEmpty()) null else area to kept
+        }
+    }
+    val visibleImmByArea = remember(bundle.immunizationByArea, dismissedToday) {
+        bundle.immunizationByArea.mapNotNull { (area, list) ->
+            val kept = list.filterNot { "vac_${it.pwId}" in dismissedToday }
+            if (kept.isEmpty()) null else area to kept
+        }
+    }
+    val visibleDueCount = remember(visibleDueByArea) { visibleDueByArea.sumOf { it.second.size } }
+    val visibleImmCount = remember(visibleImmByArea) { visibleImmByArea.sumOf { it.second.size } }
+
     val tAll = stringResource(R.string.notif_tab_all)
     val tSync = stringResource(R.string.notif_tab_sync)
     val tDue = stringResource(R.string.notif_tab_due)
     val tVac = stringResource(R.string.notif_tab_vaccine)
     val totalSyncEvents = feedState.events.size
-    val totalAll = totalSyncEvents + bundle.totalDueMothers + bundle.totalImmunizationMothers
-    val filterTabs = remember(tAll, tSync, tDue, tVac, totalAll, totalSyncEvents, bundle.totalDueMothers, bundle.totalImmunizationMothers) {
+    val totalAll = totalSyncEvents + visibleDueCount + visibleImmCount
+    val filterTabs = remember(tAll, tSync, tDue, tVac, totalAll, totalSyncEvents, visibleDueCount, visibleImmCount) {
         listOf(
             if (totalAll > 0) "$tAll ($totalAll)" else tAll,
             if (totalSyncEvents > 0) "$tSync ($totalSyncEvents)" else tSync,
-            if (bundle.totalDueMothers > 0) "$tDue (${bundle.totalDueMothers})" else tDue,
-            if (bundle.totalImmunizationMothers > 0) "$tVac (${bundle.totalImmunizationMothers})" else tVac,
+            if (visibleDueCount > 0) "$tDue ($visibleDueCount)" else tDue,
+            if (visibleImmCount > 0) "$tVac ($visibleImmCount)" else tVac,
         )
     }
 
@@ -521,11 +565,40 @@ fun NotificationsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "filter-hud", contentType = "filter") {
-                CupertinoSegmentedControl(
-                    options = filterTabs,
-                    selected = filterTab,
-                    onSelect = { filterTab = it },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CupertinoSegmentedControl(
+                        options = filterTabs,
+                        selected = filterTab,
+                        onSelect = { filterTab = it },
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        PinkText(
+                            stringResource(R.string.notif_swipe_hint),
+                            style = PinkType.caption,
+                            color = c.textTertiary,
+                        )
+                        if (dismissedToday.isNotEmpty()) {
+                            Box(
+                                Modifier.pressScaleClickable(role = Role.Button, shape = CircleShape) {
+                                    container.notificationFeed.restoreAllDismissedAlerts()
+                                    lastClearedUndo = null
+                                }
+                                    .background(c.accentSoft)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                            ) {
+                                PinkText(
+                                    stringResource(R.string.notif_restore_dismissed, dismissedToday.size),
+                                    style = NotifBadgeBold,
+                                    color = c.accentDeep,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             if (filterTab == 0 || filterTab == 1) {
@@ -595,10 +668,28 @@ fun NotificationsScreen(
                         key = { (area, _) -> "sync_area_$area" },
                         contentType = { "sync_area_card" },
                     ) { (areaName, events) ->
-                        AreaNotificationCard(areaName = areaName, count = events.size, areaTone = c.hbnc) {
+                        AreaNotificationCard(
+                            areaName = areaName,
+                            count = events.size,
+                            areaTone = c.hbnc,
+                            modifier = Modifier.iosScrollMotion("sync_area_$areaName"),
+                        ) {
                             events.forEachIndexed { idx, ev ->
                                 if (idx > 0) Hairline(startInset = 16.dp)
-                                SyncActivityEventRow(ev, isNew = ev.timestampMs > initialSeenFeedMs, nowMs = nowMs)
+                                key(ev.id) {
+                                    SwipeToClearNotificationRow(
+                                        onClear = {
+                                            val removed = container.notificationFeed.dismissSyncEvent(ev.id)
+                                            if (removed != null) {
+                                                lastClearedUndo = clearedToastLabel to {
+                                                    container.notificationFeed.restoreSyncEvent(removed)
+                                                }
+                                            }
+                                        },
+                                    ) {
+                                        SyncActivityEventRow(ev, isNew = ev.timestampMs > initialSeenFeedMs, nowMs = nowMs)
+                                    }
+                                }
                             }
                         }
                     }
@@ -621,23 +712,40 @@ fun NotificationsScreen(
                     item(key = "due-loading", contentType = "loading") {
                         Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) { CupertinoSpinner(size = 24.dp) }
                     }
-                } else if (bundle.dueByArea.isEmpty()) {
+                } else if (visibleDueByArea.isEmpty()) {
                     item(key = "due-empty", contentType = "empty") {
                         NotifEmptyCard(stringResource(R.string.notif_sec_due_empty))
                     }
                 } else {
                     items(
-                        items = bundle.dueByArea,
+                        items = visibleDueByArea,
                         key = { (area, _) -> "due_area_$area" },
                         contentType = { "due_area_card" },
                     ) { (areaName, mothers) ->
-                        AreaNotificationCard(areaName = areaName, count = mothers.size, areaTone = c.ancDue) {
+                        AreaNotificationCard(
+                            areaName = areaName,
+                            count = mothers.size,
+                            areaTone = c.ancDue,
+                            modifier = Modifier.iosScrollMotion("due_area_$areaName"),
+                        ) {
                             mothers.forEachIndexed { idx, motherGroup ->
                                 if (idx > 0) Hairline(startInset = 22.dp)
-                                GroupedMotherDueRow(
-                                    group = motherGroup,
-                                    onClick = { selectedDueMother = motherGroup },
-                                )
+                                val alertKey = "due_${motherGroup.pwId}"
+                                key(alertKey) {
+                                    SwipeToClearNotificationRow(
+                                        onClear = {
+                                            container.notificationFeed.dismissAlertForToday(alertKey, todayIso)
+                                            lastClearedUndo = "${motherGroup.motherName} · $clearedToastLabel" to {
+                                                container.notificationFeed.restoreAlertForToday(alertKey, todayIso)
+                                            }
+                                        },
+                                    ) {
+                                        GroupedMotherDueRow(
+                                            group = motherGroup,
+                                            onClick = { selectedDueMother = motherGroup },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -660,28 +768,91 @@ fun NotificationsScreen(
                     item(key = "vac-loading", contentType = "loading") {
                         Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) { CupertinoSpinner(size = 24.dp) }
                     }
-                } else if (bundle.immunizationByArea.isEmpty()) {
+                } else if (visibleImmByArea.isEmpty()) {
                     item(key = "vac-empty", contentType = "empty") {
                         NotifEmptyCard(stringResource(R.string.notif_sec_vaccine_empty))
                     }
                 } else {
                     items(
-                        items = bundle.immunizationByArea,
+                        items = visibleImmByArea,
                         key = { (area, _) -> "vac_area_$area" },
                         contentType = { "vac_area_card" },
                     ) { (areaName, groups) ->
-                        AreaNotificationCard(areaName = areaName, count = groups.size, areaTone = c.pnc) {
+                        AreaNotificationCard(
+                            areaName = areaName,
+                            count = groups.size,
+                            areaTone = c.pnc,
+                            modifier = Modifier.iosScrollMotion("vac_area_$areaName"),
+                        ) {
                             groups.forEachIndexed { idx, group ->
                                 if (idx > 0) Hairline(startInset = 22.dp)
-                                GroupedMotherVaccineRow(
-                                    group = group,
-                                    overdueFmt = overdueFmt,
-                                    todayFmt = todayFmt,
-                                    upcomingFmt = upcomingFmt,
-                                    onClick = { selectedVaccineMother = group },
-                                )
+                                val alertKey = "vac_${group.pwId}"
+                                key(alertKey) {
+                                    SwipeToClearNotificationRow(
+                                        onClear = {
+                                            container.notificationFeed.dismissAlertForToday(alertKey, todayIso)
+                                            lastClearedUndo = "${group.motherName} · $clearedToastLabel" to {
+                                                container.notificationFeed.restoreAlertForToday(alertKey, todayIso)
+                                            }
+                                        },
+                                    ) {
+                                        GroupedMotherVaccineRow(
+                                            group = group,
+                                            overdueFmt = overdueFmt,
+                                            todayFmt = todayFmt,
+                                            upcomingFmt = upcomingFmt,
+                                            onClick = { selectedVaccineMother = group },
+                                        )
+                                    }
+                                }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        val motion = LocalMotionLevel.current
+        AnimatedVisibility(
+            visible = lastClearedUndo != null,
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            enter = if (motion == AnimationLevel.NONE) fadeIn(androidx.compose.animation.core.snap())
+            else slideInVertically { it / 2 } + fadeIn(IosMotion.MinimalFloat),
+            exit = if (motion == AnimationLevel.NONE) fadeOut(androidx.compose.animation.core.snap())
+            else slideOutVertically { it / 2 } + fadeOut(IosMotion.MinimalFloat),
+        ) {
+            lastClearedUndo?.let { (msg, undoAction) ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(CircleShape)
+                        .background(if (c.isDark) c.surface else c.textPrimary)
+                        .border(0.75.dp, c.hairline, CircleShape)
+                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PinkText(
+                        msg,
+                        Modifier.weight(1f),
+                        PinkType.footnote,
+                        if (c.isDark) c.textPrimary else c.surface,
+                        maxLines = 1,
+                    )
+                    Box(
+                        Modifier.pressScaleClickable(role = Role.Button, shape = CircleShape) {
+                            undoAction()
+                            lastClearedUndo = null
+                        }
+                            .background(c.accent)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        PinkText(
+                            stringResource(R.string.notif_undo_btn),
+                            style = NotifBadgeBold,
+                            color = c.onAccent,
+                        )
                     }
                 }
             }
@@ -822,16 +993,130 @@ private fun NotifSectionHeader(title: String, accentTone: Tone) {
     }
 }
 
+/**
+ * Apple iOS-style swipe-to-left notification row for clearing alerts:
+ * - COMPLETE: Rubber-band drag, progressive red Clear pill reveal, fluid spring glide-off + collapse.
+ * - MINIMAL: Fast 120ms slide-off.
+ * - NONE: Instant snap-clear past threshold (zero animation lag).
+ */
+@Composable
+private fun SwipeToClearNotificationRow(
+    onClear: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val c = Pink.colors
+    val motion = LocalMotionLevel.current
+    val scope = rememberCoroutineScope()
+    val offsetX = remember { Animatable(0f) }
+    var rowWidthPx by remember { mutableFloatStateOf(0f) }
+    var dismissed by remember { mutableStateOf(false) }
+
+    val dragState = rememberDraggableState { delta ->
+        if (dismissed) return@rememberDraggableState
+        val w = rowWidthPx.coerceAtLeast(360f)
+        val raw = (offsetX.value + delta).coerceAtMost(0f)
+        val clamped = if (motion == AnimationLevel.COMPLETE) {
+            val softLimit = -w * 0.45f
+            if (raw < softLimit) softLimit + (raw - softLimit) * 0.35f else raw
+        } else {
+            raw.coerceAtLeast(-w * 0.65f)
+        }
+        scope.launch { offsetX.snapTo(clamped) }
+    }
+
+    AnimatedVisibility(
+        visible = !dismissed,
+        exit = when (motion) {
+            AnimationLevel.NONE -> fadeOut(androidx.compose.animation.core.snap())
+            AnimationLevel.MINIMAL -> fadeOut(IosMotion.MinimalFloat)
+            AnimationLevel.COMPLETE -> shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeOut(IosMotion.MinimalFloat)
+        },
+    ) {
+        Box(
+            Modifier.fillMaxWidth()
+                .clipToBounds()
+                .onSizeChanged { rowWidthPx = it.width.toFloat() },
+        ) {
+            val w = rowWidthPx.coerceAtLeast(360f)
+            val threshold = w * 0.30f
+            val progress = (abs(offsetX.value) / threshold).coerceIn(0f, 1.2f)
+
+            // Trailing red iOS Clear action revealed behind the swiping row
+            if (offsetX.value < -2f) {
+                Box(
+                    Modifier.matchParentSize()
+                        .background(c.highRisk.ink.copy(alpha = (0.14f + 0.78f * progress.coerceAtMost(1f))))
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Row(
+                        Modifier.graphicsLayer {
+                            val s = if (motion == AnimationLevel.COMPLETE) 0.82f + 0.18f * progress.coerceAtMost(1f) else 1f
+                            scaleX = s
+                            scaleY = s
+                            alpha = progress.coerceIn(0f, 1f)
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PinkIcon(R.drawable.ic_clear, null, tint = androidx.compose.ui.graphics.Color.White, size = 18.dp)
+                        PinkText(
+                            stringResource(R.string.notif_swipe_clear),
+                            style = NotifBadgeBold,
+                            color = androidx.compose.ui.graphics.Color.White,
+                        )
+                    }
+                }
+            }
+
+            // Foreground notification row sliding left on RenderThread graphicsLayer
+            Box(
+                Modifier.fillMaxWidth()
+                    .graphicsLayer { translationX = offsetX.value }
+                    .background(c.surface)
+                    .draggable(
+                        state = dragState,
+                        orientation = Orientation.Horizontal,
+                        enabled = !dismissed,
+                        onDragStopped = { velocity ->
+                            val shouldClear = offsetX.value <= -threshold || velocity < -950f
+                            scope.launch {
+                                if (shouldClear) {
+                                    when (motion) {
+                                        AnimationLevel.NONE -> offsetX.snapTo(-w)
+                                        AnimationLevel.MINIMAL -> offsetX.animateTo(-w, IosMotion.MinimalFloat)
+                                        AnimationLevel.COMPLETE -> offsetX.animateTo(-w, IosMotion.FluidFloat)
+                                    }
+                                    dismissed = true
+                                    onClear()
+                                } else {
+                                    when (motion) {
+                                        AnimationLevel.NONE -> offsetX.snapTo(0f)
+                                        AnimationLevel.MINIMAL -> offsetX.animateTo(0f, IosMotion.MinimalFloat)
+                                        AnimationLevel.COMPLETE -> offsetX.animateTo(0f, IosMotion.SwipeReturnSpring)
+                                    }
+                                }
+                            }
+                        },
+                    ),
+            ) {
+                content()
+            }
+        }
+    }
+}
+
 @Composable
 private fun AreaNotificationCard(
     areaName: String,
     count: Int,
     areaTone: Tone,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Pink.colors
     Column(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .clip(AreaCardShape)
             .background(c.surface)
             .border(

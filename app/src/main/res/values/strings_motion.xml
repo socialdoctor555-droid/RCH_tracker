@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings: Animation Level (3 Categories) -->
+    <string name="anim_settings_header">Animations</string>
+    <string name="anim_level_none">No animation</string>
+    <string name="anim_level_minimal">Minimal</string>
+    <string name="anim_level_complete">Complete</string>
+    <string name="anim_desc_none">All animations are turned off. Best for low-end smartphones to prevent lag while scrolling or filling forms.</string>
+    <string name="anim_desc_minimal">Light, fast fades and transitions only — smooth on budget phones with very low CPU and battery usage.</string>
+    <string name="anim_desc_complete">Full iOS-style fluid springs, list scroll animations, left/right swipe parallax, Settings gear spin, and swipe-to-clear notifications.</string>
+
+    <!-- Notification Swipe-Left to Clear -->
+    <string name="notif_swipe_clear">Clear</string>
+    <string name="notif_swipe_hint">Swipe left on any notification to clear it</string>
+    <string name="notif_cleared_toast">Notification cleared</string>
+    <string name="notif_undo_btn">Undo</string>
+    <string name="notif_restore_dismissed">Restore cleared (%1$d)</string>
+</resources>
