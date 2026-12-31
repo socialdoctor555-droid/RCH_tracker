@@ -30,7 +30,7 @@ import org.rch.register.data.sync.EvaluatedVaccineDose
 import org.rch.register.data.sync.HbycVisitRecord
 import org.rch.register.data.sync.VaccineDoseRecord
 import org.rch.register.di.AppContainer
-import org.rch.register.domain.FollowUpStatus
+import org.rch.register.domain.DueState
 import org.rch.register.domain.Sex
 import org.rch.register.domain.SyncState
 import org.rch.register.ui.cupertino.*
@@ -160,7 +160,7 @@ fun ChildAndVaccineTab(
     // Child Hero Summary Card
     val bwTag = remember(baby.birthWeightKg) { ChildHealth.birthWeightTag(baby.birthWeightKg) }
     val ageStr = remember(deliveryDate, today) { formatBabyAge(deliveryDate, today) }
-    val hbncDone = remember(activeRecord.visits) { activeRecord.visits.count { it.status == FollowUpStatus.COMPLETED } }
+    val hbncDone = remember(activeRecord.visits, today) { activeRecord.visits.count { container.rules.followUpState(it.status, it.scheduledDate, today) == DueState.COMPLETED } }
     val hbncTotal = activeRecord.visits.size
 
     Column(

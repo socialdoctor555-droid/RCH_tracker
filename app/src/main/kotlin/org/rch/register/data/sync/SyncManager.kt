@@ -1037,7 +1037,7 @@ class SyncManager(
             val remoteDeleted = row.optBoolean("is_deleted", false)
             val areaUuid = row.optString("area_uuid")
             val actor = row.optString("updated_by_name", "").trim()
-            val completed = payload.optString("status", "").equals("COMPLETED", ignoreCase = true)
+            val completed = payload.optString("status", "").let { it.equals("DONE", ignoreCase = true) || it.equals("COMPLETED", ignoreCase = true) }
             val existing = dao.findPncByUuid(uuid) ?: dao.findPncByNaturalKey(pwId, dayNum)
             var didApply = false
             if (existing == null) {
@@ -1076,7 +1076,7 @@ class SyncManager(
             val remoteDeleted = row.optBoolean("is_deleted", false)
             val areaUuid = row.optString("area_uuid")
             val actor = row.optString("updated_by_name", "").trim()
-            val completed = payload.optString("status", "").equals("COMPLETED", ignoreCase = true)
+            val completed = payload.optString("status", "").let { it.equals("DONE", ignoreCase = true) || it.equals("COMPLETED", ignoreCase = true) }
             val existing = dao.findHbncByUuid(uuid) ?: dao.findHbncByNaturalKey(newbornId, dayNum)
             var didApply = false
             if (existing == null) {

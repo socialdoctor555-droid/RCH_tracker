@@ -736,7 +736,7 @@ class WhatsAppSyncManager(
                     val remoteTs = row.optLong("client_updated_at", 0L)
                     val pncPhotos = VisitPhotoPaths.parse(payload.optString("reportPhotoPaths", ""))
                     val existing = dao.findPncByUuid(uuid) ?: dao.findPncByNaturalKey(pwId, dayNum)
-                    val pncCompleted = payload.optString("status", "").equals("COMPLETED", ignoreCase = true)
+                    val pncCompleted = payload.optString("status", "").let { it.equals("DONE", ignoreCase = true) || it.equals("COMPLETED", ignoreCase = true) }
                     if (existing == null) {
                         dao.insertPnc(SyncPayloadMapper.pncFromRemote(row, 0L, pwId))
                         pncPhotos.forEach { wantedPhotos.add(it) }
@@ -763,7 +763,7 @@ class WhatsAppSyncManager(
                     val remoteTs = row.optLong("client_updated_at", 0L)
                     val hbncPhotos = VisitPhotoPaths.parse(payload.optString("reportPhotoPaths", ""))
                     val existing = dao.findHbncByUuid(uuid) ?: dao.findHbncByNaturalKey(newbornId, dayNum)
-                    val hbncCompleted = payload.optString("status", "").equals("COMPLETED", ignoreCase = true)
+                    val hbncCompleted = payload.optString("status", "").let { it.equals("DONE", ignoreCase = true) || it.equals("COMPLETED", ignoreCase = true) }
                     if (existing == null) {
                         dao.insertHbnc(SyncPayloadMapper.hbncFromRemote(row, 0L, newbornId))
                         hbncPhotos.forEach { wantedPhotos.add(it) }

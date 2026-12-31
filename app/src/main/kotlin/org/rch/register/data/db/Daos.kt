@@ -300,10 +300,10 @@ interface SyncDao {
     @Query("SELECT COUNT(*) FROM delivery_outcomes WHERE isDeleted = 0")
     suspend fun countAllDeliveries(): Int
 
-    @Query("SELECT COUNT(*) FROM pnc_visits WHERE isDeleted = 0 AND status = 'COMPLETED'")
+    @Query("SELECT COUNT(*) FROM pnc_visits WHERE isDeleted = 0 AND status IN ('DONE', 'COMPLETED')")
     suspend fun countCompletedPnc(): Int
 
-    @Query("SELECT COUNT(*) FROM hbnc_visits WHERE isDeleted = 0 AND status = 'COMPLETED'")
+    @Query("SELECT COUNT(*) FROM hbnc_visits WHERE isDeleted = 0 AND status IN ('DONE', 'COMPLETED')")
     suspend fun countCompletedHbnc(): Int
 
     @Query("SELECT reportPhotoPaths FROM anc_visits WHERE isDeleted = 0 AND reportPhotoPaths != ''")
