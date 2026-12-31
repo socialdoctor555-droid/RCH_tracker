@@ -270,6 +270,7 @@ private fun WaPillChip(
 fun WhatsAppSyncSettingsSection(
     container: AppContainer,
     areas: List<AreaEntity>,
+    onOpenProfile: () -> Unit = {},
     onMessage: (String, Boolean) -> Unit,
 ) {
     val session by container.syncSession.state.collectAsStateWithLifecycle()
@@ -314,10 +315,11 @@ fun WhatsAppSyncSettingsSection(
         row(58.dp) {
             GroupedRow(
                 title = stringResource(R.string.wa_profile_title),
-                subtitle = staffLabel.ifBlank { profileNotSet },
+                subtitle = (if (staffLabel.isNotBlank()) staffLabel else profileNotSet) +
+                    " · " + stringResource(R.string.prof_tap_open_sub),
                 icon = R.drawable.ic_mother,
                 iconTone = c.deliveryDue,
-                onClick = { showProfileSheet = true },
+                onClick = onOpenProfile,
             )
         }
         row(58.dp) {
@@ -423,7 +425,7 @@ fun WhatsAppSyncSettingsSection(
 }
 
 @Composable
-private fun WhatsAppProfileSheet(
+fun WhatsAppProfileSheet(
     initialRole: StaffRole,
     initialName: String,
     onDismiss: () -> Unit,
@@ -547,7 +549,11 @@ fun WhatsAppPassphraseSheet(
                     scope.launch {
                         val chars = pass1.toCharArray()
                         val res = runCatching {
-                            withContext(Dispatchers.IO) { container.syncSession.saveWhatsAppPassphrase(chars) }
+                            withContext(Dispatchers.IO) {
+                                val fp = container.syncSession.saveWhatsAppPassphrase(chars)
+                                container.profileActivity.saveWhatsAppPassphrasePlain(chars)
+                                fp
+                            }
                         }
                         chars.fill('\u0000')
                         busy = false

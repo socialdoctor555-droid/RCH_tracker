@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Profile Page (ANM / ASHA / WhatsApp / Offline) -->
+    <string name="prof_title">My Profile</string>
+    <string name="prof_tap_open_sub">Tap to view profile, activity stats &amp; password recovery</string>
+    <string name="prof_offline_header">Profile</string>
+    <string name="prof_offline_title">My Profile (Offline Register)</string>
+    <string name="prof_offline_sub">Tap to view start date, active days &amp; total mothers added</string>
+    <string name="prof_role_offline">Offline</string>
+    <string name="prof_edit_identity_btn">Edit Name &amp; Role</string>
+    <string name="prof_all_areas_count">All %1$d Sub-Centre area(s)</string>
+    <string name="prof_area_unassigned">No area assigned yet</string>
+    <string name="prof_status_active">Active</string>
+    <string name="prof_status_whatsapp">WhatsApp Mode</string>
+    <string name="prof_status_offline">Offline Mode</string>
+
+    <string name="prof_sec_account">Account &amp; Usage</string>
+    <string name="prof_registered_on">Registered on</string>
+    <string name="prof_login_method">Login method</string>
+    <string name="prof_method_new_anm">New ANM · Created Sub-Centre</string>
+    <string name="prof_method_invite">Joined via Invite Code</string>
+    <string name="prof_method_email">Email &amp; Password Sign-in</string>
+    <string name="prof_method_whatsapp">WhatsApp Encrypted Sync (.rchsync)</string>
+    <string name="prof_method_offline">Complete Offline (Local Device)</string>
+    <string name="prof_login_id">Staff login ID</string>
+    <string name="prof_days_since">Days since registration</string>
+    <string name="prof_days_value">%1$d day(s)</string>
+    <string name="prof_active_days">Active days using profile</string>
+    <string name="prof_active_days_val">%1$d active day(s)</string>
+    <string name="prof_last_active_today">Last active today</string>
+    <string name="prof_last_active_on">Last active %1$s</string>
+    <string name="prof_key_id">Sync Key ID</string>
+    <string name="prof_last_synced">Last cloud sync</string>
+    <string name="prof_last_wa_sync">Last WhatsApp sync</string>
+    <string name="prof_never">Not yet</string>
+
+    <string name="prof_sec_stats">Register Activity (Since Beginning)</string>
+    <string name="prof_kpi_total_mothers">Total Mothers</string>
+    <string name="prof_kpi_active_anc">Active ANC</string>
+    <string name="prof_kpi_delivered">Delivered</string>
+    <string name="prof_kpi_high_risk">High Risk</string>
+    <string name="prof_stat_mothers_total">Pregnant mothers in register</string>
+    <string name="prof_stat_mothers_by_you">%1$d logged/updated by you</string>
+    <string name="prof_stat_anc">ANC visits recorded</string>
+    <string name="prof_stat_anc_sub">%1$d logged/updated by you</string>
+    <string name="prof_stat_deliveries">Deliveries recorded</string>
+    <string name="prof_stat_followups">PNC &amp; HBNC visits completed</string>
+    <string name="prof_stat_followups_sub">%1$d PNC · %2$d HBNC</string>
+    <string name="prof_stat_reports">Lab report pages attached</string>
+    <string name="prof_stat_areas">Village areas covered</string>
+
+    <string name="prof_sec_security">Password, Passphrase &amp; Recovery</string>
+    <string name="prof_passphrase_title">Sync passphrase</string>
+    <string name="prof_passphrase_hidden">Saved securely on this phone (Key ID: %1$s)</string>
+    <string name="prof_passphrase_not_cached">Set or update your passphrase once on this device to view/copy it here.</string>
+    <string name="prof_passphrase_reveal">View</string>
+    <string name="prof_passphrase_hide">Hide</string>
+    <string name="prof_passphrase_copy">Copy</string>
+    <string name="prof_passphrase_copied">Passphrase copied to clipboard</string>
+    <string name="prof_passphrase_update">Update</string>
+    <string name="prof_verify_pin_title">Verify App PIN</string>
+    <string name="prof_verify_pin_body">Enter your e-Maatrini PIN to reveal your saved sync passphrase.</string>
+    <string name="prof_verify_pin_label">App PIN</string>
+    <string name="prof_verify_pin_wrong">Incorrect PIN. Try again.</string>
+    <string name="prof_verify_btn">Verify &amp; View</string>
+
+    <string name="prof_recovery_title">Password recovery question</string>
+    <string name="prof_recovery_not_set">Not set yet — add one so you can reset a forgotten password anytime</string>
+    <string name="prof_recovery_set_pill">Protected</string>
+    <string name="prof_recovery_unset_pill">Set up</string>
+    <string name="prof_recovery_sheet_title">Account Password Recovery</string>
+    <string name="prof_recovery_sheet_hint">If you ever forget your Supabase login password (especially with an @emaatrini.local ID), answering this question lets you set a new password right inside the app.</string>
+    <string name="prof_recovery_saved">Password recovery question saved</string>
+
+    <string name="prof_change_pw_title">Change login password</string>
+    <string name="prof_change_pw_sub">Update the password used to sign in to Team Sync</string>
+    <string name="prof_change_pw_new">New password (6+ chars)</string>
+    <string name="prof_change_pw_confirm">Re-enter new password</string>
+    <string name="prof_change_pw_saved">Login password updated successfully</string>
+    <string name="prof_change_pw_mismatch">Passwords do not match</string>
+
+    <!-- Forgot Password / Passphrase Recovery Sheet (Sign-In) -->
+    <string name="rec_forgot_btn">Forgot password or passphrase?</string>
+    <string name="rec_sheet_title">Recover Account Access</string>
+    <string name="rec_tab_password">Login Password</string>
+    <string name="rec_tab_passphrase">Sync Passphrase</string>
+    <string name="rec_pw_hint">Enter your Staff Login ID / email to reset a forgotten password using your saved Recovery Question (works for @emaatrini.local and regular emails).</string>
+    <string name="rec_check_btn">Find recovery question</string>
+    <string name="rec_question_label">Your recovery question</string>
+    <string name="rec_answer_label">Your recovery answer</string>
+    <string name="rec_reset_btn">Reset password</string>
+    <string name="rec_reset_success">Password reset! Sign in now with your new password.</string>
+    <string name="rec_not_found_local">No recovery question is saved for this login ID yet.\n\n• If you are an ASHA: ask your ANM to revoke your old account in Manage Staff and generate a new Invite Code.\n• If you are the ANM: reset this user\'s password in Supabase Dashboard → Authentication → Users, then set a Recovery Question in Profile.</string>
+    <string name="rec_not_found_email">No recovery question is saved for this email, so you can send a standard password reset email instead.</string>
+    <string name="rec_send_email_btn">Send reset email</string>
+    <string name="rec_email_sent">Reset email sent! Check your inbox, reset your password, then sign in.</string>
+    <string name="rec_passphrase_title">How to retrieve a forgotten Sync Passphrase</string>
+    <string name="rec_passphrase_body">For patient privacy, your Sub-Centre sync passphrase is end-to-end encrypted on your phone and is never stored on Supabase.\n\n1. Fastest way (from any signed-in phone): Ask your ANM or a signed-in teammate to open Settings → tap their Profile → tap View next to Sync passphrase (and verify the 8-character Key ID).\n\n2. If no signed-in phone is left: Sign in with a new 8+ character passphrase and share it with your team. All clinical records (mothers, ANC, Delivery, PNC, HBNC) will still sync normally; only older encrypted cloud photos would need to be re-attached.</string>
+    <string name="rec_signup_optional_title">Password recovery question (optional)</string>
+    <string name="rec_signup_optional_badge">Recommended</string>
+    <string name="rec_signup_optional_hint">Add a recovery question now so you can reset your login password inside the app if you ever forget it.</string>
+</resources>

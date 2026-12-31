@@ -3,6 +3,8 @@ package org.rch.register.data.sync
 import org.junit.Assert.*
 import org.junit.Test
 import org.rch.register.domain.SyncState
+import java.time.LocalDate
+import java.time.ZoneOffset
 import org.rch.register.data.backup.GcmInputStream
 import org.rch.register.data.backup.GcmOutputStream
 import java.io.ByteArrayInputStream
@@ -159,5 +161,28 @@ class WhatsAppSyncLogicTest {
                 remoteDeleted = false,
             ),
         )
+    }
+
+    @Test
+    fun profileActivity_helpers_parseIso_computeInclusiveDays_andDetectLocalIds() {
+        val ms = ProfileActivityStore.parseIsoToEpochMillis("2026-12-20T10:30:00Z")
+        assertTrue(ms != null && ms > 0L)
+        val days = ProfileActivityStore.inclusiveDaysSince(
+            registeredAtMs = ms!!,
+            today = LocalDate.of(2026, 12, 31),
+            zone = ZoneOffset.UTC,
+        )
+        assertEquals(12, days)
+        assertEquals(
+            1,
+            ProfileActivityStore.inclusiveDaysSince(
+                registeredAtMs = ms,
+                today = LocalDate.of(2026, 12, 20),
+                zone = ZoneOffset.UTC,
+            ),
+        )
+        assertTrue(ProfileActivityStore.isLocalOnlyLoginId("anm1@emaatrini.local"))
+        assertTrue(ProfileActivityStore.isLocalOnlyLoginId("asha@janani.local"))
+        assertFalse(ProfileActivityStore.isLocalOnlyLoginId("nurse@gmail.com"))
     }
 }

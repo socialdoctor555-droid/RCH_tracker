@@ -13,6 +13,7 @@ import org.rch.register.data.db.AppDatabase
 import org.rch.register.data.db.DatabaseProvider
 import org.rch.register.data.photo.PhotoStore
 import org.rch.register.data.repository.RegisterRepository
+import org.rch.register.data.sync.ProfileActivityStore
 import org.rch.register.data.sync.SupabaseClient
 import org.rch.register.data.sync.SyncConfig
 import org.rch.register.data.sync.SyncManager
@@ -41,6 +42,7 @@ class AppContainer(context: Context) {
 
     val syncConfig: SyncConfig by lazy { SyncConfig.fromBuildConfig() }
     val syncSession: SyncSessionStore by lazy { SyncSessionStore(app, crypto) }
+    val profileActivity: ProfileActivityStore by lazy { ProfileActivityStore(app, crypto) }
     private val supabaseClientLazy: Lazy<SupabaseClient> = lazy { SupabaseClient(syncConfig) }
     val supabaseClient: SupabaseClient get() = supabaseClientLazy.value
     private val syncManagerLazy: Lazy<SyncManager> = lazy {
@@ -52,6 +54,7 @@ class AppContainer(context: Context) {
             dbProvider = { database },
             crypto = crypto,
             photos = photos,
+            profileActivity = profileActivity,
         )
     }
     val syncManager: SyncManager get() = syncManagerLazy.value

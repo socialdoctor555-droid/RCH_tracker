@@ -250,6 +250,46 @@ interface SyncDao {
     )
     suspend fun pendingTotalCount(): Int
 
+    // --- Lifetime profile statistics (read-only, zero schema change) ---
+    @Query("SELECT COUNT(*) FROM pregnant_women WHERE isDeleted = 0")
+    suspend fun countAllWomen(): Int
+
+    @Query("SELECT COUNT(*) FROM pregnant_women WHERE isDeleted = 0 AND status = 'ACTIVE_ANC'")
+    suspend fun countActiveWomen(): Int
+
+    @Query("SELECT COUNT(*) FROM pregnant_women WHERE isDeleted = 0 AND status IN ('DELIVERED_PNC_HBNC', 'CLOSED')")
+    suspend fun countDeliveredOrClosedWomen(): Int
+
+    @Query("SELECT COUNT(*) FROM pregnant_women WHERE isDeleted = 0 AND LOWER(TRIM(updatedByName)) = LOWER(TRIM(:actor))")
+    suspend fun countWomenByActor(actor: String): Int
+
+    @Query("SELECT COUNT(*) FROM anc_visits WHERE isDeleted = 0")
+    suspend fun countAllAncVisits(): Int
+
+    @Query("SELECT COUNT(*) FROM anc_visits WHERE isDeleted = 0 AND LOWER(TRIM(updatedByName)) = LOWER(TRIM(:actor))")
+    suspend fun countAncByActor(actor: String): Int
+
+    @Query("SELECT COUNT(*) FROM delivery_outcomes WHERE isDeleted = 0")
+    suspend fun countAllDeliveries(): Int
+
+    @Query("SELECT COUNT(*) FROM pnc_visits WHERE isDeleted = 0 AND status = 'COMPLETED'")
+    suspend fun countCompletedPnc(): Int
+
+    @Query("SELECT COUNT(*) FROM hbnc_visits WHERE isDeleted = 0 AND status = 'COMPLETED'")
+    suspend fun countCompletedHbnc(): Int
+
+    @Query("SELECT reportPhotoPaths FROM anc_visits WHERE isDeleted = 0 AND reportPhotoPaths != ''")
+    suspend fun ancReportPhotoStrings(): List<String>
+
+    @Query("SELECT reportPhotoPaths FROM pnc_visits WHERE isDeleted = 0 AND reportPhotoPaths != ''")
+    suspend fun pncReportPhotoStrings(): List<String>
+
+    @Query("SELECT reportPhotoPaths FROM hbnc_visits WHERE isDeleted = 0 AND reportPhotoPaths != ''")
+    suspend fun hbncReportPhotoStrings(): List<String>
+
+    @Query("SELECT MIN(registrationDate) FROM pregnant_women WHERE isDeleted = 0")
+    suspend fun earliestRegistrationDate(): LocalDate?
+
     // --- Area-scoped export queries for WhatsApp .rchsync (read-only, zero schema change) ---
     @Query("SELECT * FROM areas")
     suspend fun allAreas(): List<AreaEntity>

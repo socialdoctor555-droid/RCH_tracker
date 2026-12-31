@@ -29,6 +29,7 @@ import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
 import org.rch.register.di.AppContainer
+import org.rch.register.security.RECOVERY_QUESTION_RES
 import org.rch.register.ui.cupertino.*
 
 private val SyncBannerShape = RoundedCornerShape(18.dp)
@@ -149,6 +150,7 @@ fun TeamSyncDashboardBar(
 fun TeamSyncSettingsSection(
     container: AppContainer,
     areas: List<AreaEntity>,
+    onOpenProfile: () -> Unit = {},
     onMessage: (String, Boolean) -> Unit,
 ) {
     val session by container.syncManager.sessionState.collectAsStateWithLifecycle()
@@ -216,10 +218,11 @@ fun TeamSyncSettingsSection(
                         profile.email,
                         session.teamKeyFingerprint.ifBlank { "—" },
                         lastLabel,
-                    ),
-                    icon = R.drawable.ic_sync,
+                    ) + "\n" + stringResource(R.string.prof_tap_open_sub),
+                    icon = R.drawable.ic_mother,
                     iconTone = if (session.lastError != null) c.highRisk else c.hbnc,
-                    showChevron = false,
+                    showChevron = true,
+                    onClick = onOpenProfile,
                     trailing = {
                         when {
                             syncing -> CupertinoSpinner(size = 18.dp)
@@ -393,6 +396,15 @@ private fun TeamSyncSignInSheet(
     var passphraseAgain by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var infoBanner by remember { mutableStateOf<String?>(null) }
+    var showForgotSheet by rememberSaveable { mutableStateOf(false) }
+    var recoveryExpanded by rememberSaveable { mutableStateOf(false) }
+    var recQIdx by rememberSaveable { mutableIntStateOf(0) }
+    var pickingRecQ by remember { mutableStateOf(false) }
+    var recAnswer by remember { mutableStateOf("") }
+    val allRecQuestions = RECOVERY_QUESTION_RES.map { stringResource(it) }
+    val selectedRecQuestion = allRecQuestions.getOrElse(recQIdx) { allRecQuestions.first() }
+    val resetSuccessMsg = stringResource(R.string.rec_reset_success)
 
     val tSignIn = stringResource(R.string.sync_tab_signin)
     val tNewAnm = stringResource(R.string.sync_tab_new_anm)
@@ -513,6 +525,53 @@ private fun TeamSyncSignInSheet(
                 style = PinkType.caption,
                 color = c.textSecondary,
             )
+            if (modeTab == 0) {
+                CupertinoButton(
+                    text = stringResource(R.string.rec_forgot_btn),
+                    onClick = { showForgotSheet = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    kind = ButtonKind.SOFT,
+                    enabled = !busy,
+                )
+            } else {
+                CollapsibleGroupedSection(
+                    title = stringResource(R.string.rec_signup_optional_title),
+                    expanded = recoveryExpanded,
+                    onToggle = { recoveryExpanded = !recoveryExpanded },
+                    badgeText = stringResource(R.string.rec_signup_optional_badge),
+                    badgeTone = c.hbnc,
+                ) {
+                    row {
+                        PinkText(
+                            stringResource(R.string.rec_signup_optional_hint),
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            PinkType.caption,
+                            c.textSecondary,
+                        )
+                    }
+                    row {
+                        GroupedRow(
+                            title = stringResource(R.string.pin_recovery_pick_question),
+                            subtitle = selectedRecQuestion,
+                            onClick = { if (!busy) pickingRecQ = true },
+                        )
+                    }
+                    row {
+                        Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            CupertinoTextField(
+                                value = recAnswer,
+                                onValueChange = { recAnswer = it; error = null },
+                                label = stringResource(R.string.pin_recovery_answer_label),
+                                placeholder = stringResource(R.string.pin_recovery_answer_placeholder),
+                                enabled = !busy,
+                            )
+                        }
+                    }
+                }
+            }
+            infoBanner?.let { msg ->
+                PinkText(msg, style = PinkType.footnote, color = c.noRisk.ink)
+            }
             error?.let { msg ->
                 PinkText(msg, style = PinkType.footnote, color = c.highRisk.ink)
             }
@@ -547,9 +606,11 @@ private fun TeamSyncSignInSheet(
                         val fName = fullName.trim()
                         val invCode = inviteCode.trim()
                         scope.launch {
+                            val optQ = if (recAnswer.trim().length >= 2) selectedRecQuestion else null
+                            val optA = recAnswer.trim().takeIf { it.length >= 2 }
                             val res = when (modeTab) {
-                                1 -> container.syncManager.createSubCentreAndSignIn(tName, fName, em, pw, passChars)
-                                2 -> container.syncManager.joinWithInviteAndSignIn(invCode, fName, em, pw, passChars)
+                                1 -> container.syncManager.createSubCentreAndSignIn(tName, fName, em, pw, passChars, optQ, optA)
+                                2 -> container.syncManager.joinWithInviteAndSignIn(invCode, fName, em, pw, passChars, optQ, optA)
                                 else -> container.syncManager.signIn(em, pw, passChars)
                             }
                             if (res.isSuccess) {
@@ -582,10 +643,53 @@ private fun TeamSyncSignInSheet(
             }
         }
     }
+
+    if (showForgotSheet) {
+        AccountRecoverySheet(
+            container = container,
+            initialEmail = email,
+            onDismiss = { showForgotSheet = false },
+            onPasswordResetSuccess = { resetEmail ->
+                showForgotSheet = false
+                email = resetEmail
+                password = ""
+                error = null
+                infoBanner = resetSuccessMsg
+            },
+        )
+    }
+
+    if (pickingRecQ) {
+        CupertinoSheet(
+            visible = true,
+            onDismiss = { pickingRecQ = false },
+            title = stringResource(R.string.pin_recovery_pick_question),
+        ) {
+            Column(
+                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                InsetGroupedSection {
+                    allRecQuestions.forEachIndexed { idx, qText ->
+                        row {
+                            GroupedRow(
+                                title = qText,
+                                showChevron = false,
+                                trailing = if (idx == recQIdx) {
+                                    { PinkIcon(R.drawable.ic_check, null, tint = c.accentDeep, size = 18.dp) }
+                                } else null,
+                                onClick = { recQIdx = idx; pickingRecQ = false },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun TeamPassphraseSheet(
+fun TeamPassphraseSheet(
     container: AppContainer,
     onDismiss: () -> Unit,
     onSaved: (String) -> Unit,

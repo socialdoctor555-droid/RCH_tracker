@@ -46,6 +46,7 @@ import org.rch.register.R
 import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.sync.StaffRole
+import org.rch.register.data.sync.LoginMethod
 import org.rch.register.data.sync.SyncMode
 import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
@@ -111,6 +112,18 @@ fun MainScreen(
         if (uri != null) waImportUriStr = uri.toString()
     }
 
+    LaunchedEffect(syncSession.syncMode, syncSession.profile?.userId) {
+        val key = container.profileActivity.profileKeyFor(syncSession)
+        val defaultMethod = when (syncSession.syncMode) {
+            SyncMode.SUPABASE_SYNC -> LoginMethod.EMAIL_PASSWORD
+            SyncMode.WHATSAPP_SYNC -> LoginMethod.WHATSAPP_SYNC
+            SyncMode.OFFLINE_ONLY -> LoginMethod.OFFLINE_ONLY
+        }
+        withContext(Dispatchers.IO) {
+            container.profileActivity.recordActiveToday(key, defaultMethod)
+        }
+    }
+
     LaunchedEffect(incomingSyncUri, syncSession.syncMode) {
         if (incomingSyncUri != null) {
             if (syncSession.isWhatsAppMode) {
@@ -155,7 +168,7 @@ fun MainScreen(
         setDrawer(false)
     }
     val openWoman: (Long) -> Unit = remember { { id -> route = "pw:$id" } }
-    BackHandler(route != "home" || drawerOpen) { if (drawerOpen) setDrawer(false) else go("home") }
+    BackHandler(route != "home" || drawerOpen) { if (drawerOpen) setDrawer(false) else if (route == "profile") go("settings") else go("home") }
 
     val kpi = if (route.startsWith("kpi:")) Kpi.valueOf(route.removePrefix("kpi:")) else null
     val areaId = if (route.startsWith("area:")) route.removePrefix("area:").toLong() else null
@@ -167,6 +180,7 @@ fun MainScreen(
         route == "new" -> stringResource(R.string.add_woman)
         route == "areas" -> stringResource(R.string.areas_manage)
         route == "settings" -> stringResource(R.string.settings)
+        route == "profile" -> stringResource(R.string.prof_title)
         else -> stringResource(R.string.app_short_name)
     }
 
@@ -198,10 +212,16 @@ fun MainScreen(
             if (wide) Sidebar(route, areas, perArea, syncSession, Modifier.width(280.dp)) { go(it) }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val content = Modifier.fillMaxWidth().weight(1f)
-                // Screens without their own header (areas, settings) get a compact back-only bar.
-                if (route == "areas" || route == "settings") CupertinoTopBar(
+                // Screens without their own header (areas, settings, profile) get a compact back-only bar.
+                if (route == "areas" || route == "settings" || route == "profile") CupertinoTopBar(
                     title, collapsed = true,
-                    leading = { CircleIconButton(R.drawable.ic_back, stringResource(R.string.back), { go("home") }) },
+                    leading = {
+                        CircleIconButton(
+                            R.drawable.ic_back,
+                            stringResource(R.string.back),
+                            { go(if (route == "profile") "settings" else "home") },
+                        )
+                    },
                 )
                 val padded = content.navigationBarsPadding().imePadding()
                 when {
@@ -227,7 +247,8 @@ fun MainScreen(
                             }
                         } else null,
                     )
-                    route == "settings" -> SettingsScreen(container, areas, padded)
+                    route == "settings" -> SettingsScreen(container, areas, padded, onOpenProfile = { go("profile") })
+                    route == "profile" -> ProfileScreen(container = container, areas = areas, modifier = padded)
                     kpi != null || areaId != null || extraFilter != null -> FilteredList(
                         container, areas, areaId, kpi, title,
                         onBack = { go("home") },

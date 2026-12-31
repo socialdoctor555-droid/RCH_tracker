@@ -58,6 +58,7 @@ class SyncManager(
     private val dbProvider: () -> AppDatabase,
     private val crypto: KeystoreCrypto,
     private val photos: PhotoStore,
+    private val profileActivity: ProfileActivityStore? = null,
 ) {
     private val app = context.applicationContext
     private val syncMutex = Mutex()
@@ -94,8 +95,12 @@ class SyncManager(
             session.saveAuthTokens(auth.accessToken, auth.refreshToken, auth.expiresAtEpochSec, auth.email, auth.userId)
             session.saveProfile(profile)
             session.saveTeamPassphrase(teamPassphrase, profile.teamId)
+            profileActivity?.recordSupabaseLogin(profile.userId, LoginMethod.EMAIL_PASSWORD, auth.createdAtIso)
+            profileActivity?.saveTeamPassphrasePlain(profile.userId, teamPassphrase)
             session.setSyncMode(SyncMode.SUPABASE_SYNC)
             refreshAreaAshaCache(auth.accessToken, profile, force = true)
+            runCatching { client.getMyAccountRecovery(auth.accessToken) }
+                .onSuccess { rec -> profileActivity?.saveRecoveryStatus(profile.userId, rec.hasRecovery, rec.question) }
             Result.success(profile)
         } catch (t: Throwable) {
             Result.failure(t)
@@ -114,17 +119,19 @@ class SyncManager(
         email: String,
         password: String,
         teamPassphrase: CharArray,
+        recoveryQuestion: String? = null,
+        recoveryAnswer: String? = null,
     ): Result<StaffProfile> = withContext(Dispatchers.IO) {
         try {
             require(teamName.trim().length >= 2) { "Sub-Centre name must be at least 2 characters" }
             require(fullName.trim().length >= 2) { "Your name must be at least 2 characters" }
-            require(email.contains("@")) { "Enter a valid login ID / email (e.g. anm@janani.local)" }
+            require(email.contains("@")) { "Enter a valid login ID / email (e.g. anm@emaatrini.local)" }
             require(password.length >= 6) { "Password must be at least 6 characters" }
             require(teamPassphrase.size >= 8) { "Sub-Centre sync passphrase must be at least 8 characters" }
 
             val auth = signUpOrSignIn(email.trim(), password, fullName.trim())
             val profile = client.createSubCentreAsAnm(auth.accessToken, teamName.trim(), fullName.trim(), auth.email)
-            persistFreshSession(auth, profile, teamPassphrase)
+            persistFreshSession(auth, profile, teamPassphrase, LoginMethod.NEW_ANM_SUBCENTRE, recoveryQuestion, recoveryAnswer)
             Result.success(profile)
         } catch (t: Throwable) {
             Result.failure(t)
@@ -142,18 +149,20 @@ class SyncManager(
         email: String,
         password: String,
         teamPassphrase: CharArray,
+        recoveryQuestion: String? = null,
+        recoveryAnswer: String? = null,
     ): Result<StaffProfile> = withContext(Dispatchers.IO) {
         try {
             val normalizedCode = InviteCodeHelper.normalize(inviteCode)
             require(InviteCodeHelper.isValid(normalizedCode)) { "Invite code must be 8 characters (e.g. A1B2-C3D4)" }
             require(fullName.trim().length >= 2) { "Your name must be at least 2 characters" }
-            require(email.contains("@")) { "Enter a valid login ID / email (e.g. asha1@janani.local)" }
+            require(email.contains("@")) { "Enter a valid login ID / email (e.g. asha1@emaatrini.local)" }
             require(password.length >= 6) { "Password must be at least 6 characters" }
             require(teamPassphrase.size >= 8) { "Sub-Centre sync passphrase must be at least 8 characters" }
 
             val auth = signUpOrSignIn(email.trim(), password, fullName.trim())
             val profile = client.redeemTeamInvite(auth.accessToken, normalizedCode, fullName.trim(), auth.email)
-            persistFreshSession(auth, profile, teamPassphrase)
+            persistFreshSession(auth, profile, teamPassphrase, LoginMethod.INVITE_CODE, recoveryQuestion, recoveryAnswer)
             Result.success(profile)
         } catch (t: Throwable) {
             Result.failure(t)
@@ -174,6 +183,9 @@ class SyncManager(
         auth: AuthTokenResult,
         profile: StaffProfile,
         teamPassphrase: CharArray,
+        loginMethod: LoginMethod,
+        recoveryQuestion: String?,
+        recoveryAnswer: String?,
     ) {
         val prevTeamId = session.state.value.profile?.teamId
         val prevUserId = session.state.value.profile?.userId
@@ -183,20 +195,92 @@ class SyncManager(
         session.saveAuthTokens(auth.accessToken, auth.refreshToken, auth.expiresAtEpochSec, auth.email, auth.userId)
         session.saveProfile(profile)
         session.saveTeamPassphrase(teamPassphrase, profile.teamId)
+        profileActivity?.recordSupabaseLogin(profile.userId, loginMethod, auth.createdAtIso)
+        profileActivity?.saveTeamPassphrasePlain(profile.userId, teamPassphrase)
         session.setSyncMode(SyncMode.SUPABASE_SYNC)
         refreshAreaAshaCache(auth.accessToken, profile, force = true)
+        if (!recoveryQuestion.isNullOrBlank() && !recoveryAnswer.isNullOrBlank() && recoveryAnswer.trim().length >= 2) {
+            runCatching { client.setAccountRecovery(auth.accessToken, recoveryQuestion, recoveryAnswer) }
+                .onSuccess { profileActivity?.saveRecoveryStatus(profile.userId, true, recoveryQuestion.trim()) }
+        }
     }
 
     suspend fun updateTeamPassphrase(passphrase: CharArray): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val teamId = session.state.value.profile?.teamId
+            val profile = session.state.value.profile
                 ?: throw SyncAuthException("Sign in before setting the Sub-Centre passphrase.")
-            val fp = session.saveTeamPassphrase(passphrase, teamId)
+            val fp = session.saveTeamPassphrase(passphrase, profile.teamId)
+            profileActivity?.saveTeamPassphrasePlain(profile.userId, passphrase)
             Result.success(fp)
         } catch (t: Throwable) {
             Result.failure(t)
         } finally {
             passphrase.fill('\u0000')
+        }
+    }
+
+    suspend fun refreshProfileMetadata() = withContext(Dispatchers.IO) {
+        runCatching {
+            val (token, profile) = ensureValidSession(forceProfileCheck = false)
+            val key = "sb_${profile.userId}"
+            val current = profileActivity?.snapshotFor(key)
+            if (current == null || current.registeredAtMs <= 0L) {
+                runCatching { client.fetchCurrentUserCreatedAt(token) }
+                    .onSuccess { iso -> profileActivity?.recordRegisteredAtIfKnown(profile.userId, iso) }
+            }
+            runCatching { client.getMyAccountRecovery(token) }
+                .onSuccess { rec -> profileActivity?.saveRecoveryStatus(profile.userId, rec.hasRecovery, rec.question) }
+        }
+    }
+
+    suspend fun changeLoginPassword(newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(newPassword.length >= 6) { "New password must be at least 6 characters." }
+            val (token, _) = ensureValidSession(forceProfileCheck = false)
+            client.updatePassword(token, newPassword)
+        }
+    }
+
+    suspend fun saveAccountRecovery(question: String, answer: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val q = question.trim()
+            val a = answer.trim()
+            require(q.length >= 5) { "Select a recovery question." }
+            require(a.length >= 2) { "Recovery answer must be at least 2 characters." }
+            val (token, profile) = ensureValidSession(forceProfileCheck = false)
+            client.setAccountRecovery(token, q, a)
+            profileActivity?.saveRecoveryStatus(profile.userId, true, q)
+            q
+        }
+    }
+
+    suspend fun lookupRecoveryQuestion(email: String): Result<RecoveryLookupResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(email.contains("@")) { "Enter your Staff Login ID / email." }
+            client.getAccountRecoveryQuestion(email.trim())
+        }
+    }
+
+    suspend fun resetPasswordWithRecovery(
+        email: String,
+        answer: String,
+        newPassword: String,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(email.contains("@")) { "Enter your Staff Login ID / email." }
+            require(answer.trim().length >= 2) { "Enter your recovery answer." }
+            require(newPassword.length >= 6) { "New password must be at least 6 characters." }
+            val res = client.resetPasswordWithRecovery(email.trim(), answer.trim(), newPassword)
+            if (!res.ok) {
+                throw SyncException(res.error.ifBlank { "Could not reset password." })
+            }
+        }
+    }
+
+    suspend fun sendPasswordResetEmail(email: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(email.contains("@")) { "Enter a valid email address." }
+            client.sendPasswordResetEmail(email.trim())
         }
     }
 
@@ -212,6 +296,7 @@ class SyncManager(
         cancelScheduledSync()
         clearTransientCaches()
         runCatching { dbProvider().syncDao().clearCursors() }
+        profileActivity?.clearTeamPassphrase(session.state.value.profile?.userId)
         session.signOut()
         _runState.value = SyncRunState.Idle
     }
@@ -547,6 +632,9 @@ class SyncManager(
                 refreshed.email.ifBlank { currentProfile.email },
                 refreshed.userId,
             )
+            if (refreshed.createdAtIso.isNotBlank()) {
+                profileActivity?.recordRegisteredAtIfKnown(currentProfile.userId, refreshed.createdAtIso)
+            }
             token = refreshed.accessToken
             refreshedToken = true
         }

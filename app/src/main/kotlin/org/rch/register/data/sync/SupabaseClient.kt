@@ -17,6 +17,23 @@ data class AuthTokenResult(
     val expiresAtEpochSec: Long,
     val userId: String,
     val email: String,
+    val createdAtIso: String = "",
+)
+
+data class MyRecoveryStatus(
+    val hasRecovery: Boolean,
+    val question: String,
+)
+
+data class RecoveryLookupResult(
+    val found: Boolean,
+    val question: String = "",
+    val lockedSeconds: Int = 0,
+)
+
+data class RecoveryResetResult(
+    val ok: Boolean,
+    val error: String = "",
 )
 
 open class SyncException(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -104,6 +121,108 @@ class SupabaseClient(
             .post(body)
             .build()
         return parseAuthResponse(executeJsonObject(req, isAuth = true), "")
+    }
+
+    fun fetchCurrentUserCreatedAt(accessToken: String): String {
+        ensureConfigured()
+        val url = "${config.authBaseUrl}/user".toHttpUrl()
+        val req = authedBuilder(url, accessToken).get().build()
+        return executeJsonObject(req, isAuth = true).optString("created_at", "")
+    }
+
+    fun updatePassword(accessToken: String, newPassword: String) {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("password", newPassword)
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.authBaseUrl}/user".toHttpUrl()
+        val req = authedBuilder(url, accessToken).put(body).build()
+        executeJsonObject(req, isAuth = true)
+    }
+
+    fun sendPasswordResetEmail(email: String) {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("email", email.trim())
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.authBaseUrl}/recover".toHttpUrl()
+        val req = Request.Builder()
+            .url(url)
+            .header("apikey", config.normalizedKey)
+            .post(body)
+            .build()
+        executeEmpty(req)
+    }
+
+    fun setAccountRecovery(accessToken: String, question: String, answer: String) {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("p_question", question.trim())
+            .put("p_answer", answer.trim())
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/set_account_recovery".toHttpUrl()
+        val req = authedBuilder(url, accessToken).post(body).build()
+        executeJsonObject(req)
+    }
+
+    fun getMyAccountRecovery(accessToken: String): MyRecoveryStatus {
+        ensureConfigured()
+        val body = "{}".toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/get_my_account_recovery".toHttpUrl()
+        val req = authedBuilder(url, accessToken).post(body).build()
+        val obj = executeJsonObject(req)
+        return MyRecoveryStatus(
+            hasRecovery = obj.optBoolean("has_recovery", false),
+            question = obj.optString("question", ""),
+        )
+    }
+
+    fun getAccountRecoveryQuestion(email: String): RecoveryLookupResult {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("p_email", email.trim())
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/get_account_recovery_question".toHttpUrl()
+        val req = Request.Builder()
+            .url(url)
+            .header("apikey", config.normalizedKey)
+            .post(body)
+            .build()
+        val obj = executeJsonObject(req)
+        return RecoveryLookupResult(
+            found = obj.optBoolean("found", false),
+            question = obj.optString("question", ""),
+            lockedSeconds = obj.optInt("locked_seconds", 0),
+        )
+    }
+
+    fun resetPasswordWithRecovery(
+        email: String,
+        answer: String,
+        newPassword: String,
+    ): RecoveryResetResult {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("p_email", email.trim())
+            .put("p_answer", answer.trim())
+            .put("p_new_password", newPassword)
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/reset_password_with_recovery".toHttpUrl()
+        val req = Request.Builder()
+            .url(url)
+            .header("apikey", config.normalizedKey)
+            .post(body)
+            .build()
+        val obj = executeJsonObject(req)
+        return RecoveryResetResult(
+            ok = obj.optBoolean("ok", false),
+            error = obj.optString("error", ""),
+        )
     }
 
     fun fetchStaffProfile(accessToken: String, userId: String, fallbackEmail: String = ""): StaffProfile {
@@ -410,8 +529,9 @@ class SupabaseClient(
         val user = obj.optJSONObject("user")
         val userId = user?.optString("id").orEmpty()
         val email = user?.optString("email")?.takeIf { it.isNotBlank() } ?: fallbackEmail
+        val createdAt = user?.optString("created_at").orEmpty()
         if (userId.isEmpty()) throw SyncAuthException("Invalid authentication response.")
-        return AuthTokenResult(access, refresh, expiresAt, userId, email)
+        return AuthTokenResult(access, refresh, expiresAt, userId, email, createdAt)
     }
 
     private fun parseStaffProfile(obj: JSONObject, fallbackEmail: String): StaffProfile {
