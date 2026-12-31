@@ -99,4 +99,18 @@
     <string name="rec_signup_optional_title">Password recovery question (optional)</string>
     <string name="rec_signup_optional_badge">Recommended</string>
     <string name="rec_signup_optional_hint">Add a recovery question now so you can reset your login password inside the app if you ever forget it.</string>
+
+    <!-- Sidebar Profile & Staff shortcuts + Staff Profile Photo -->
+    <string name="prof_sidebar_view_sub">View profile, stats &amp; recovery</string>
+    <string name="prof_sidebar_manage_staff">Manage ASHA &amp; ANM staff</string>
+    <string name="prof_sidebar_manage_staff_sub">Invites, areas &amp; handover</string>
+    <string name="prof_sync_settings_sub">Key ID: %1$s · %2$s</string>
+    <string name="prof_avatar_sheet_title">Profile Photo</string>
+    <string name="prof_avatar_sheet_hint">Add a clear profile photo for your account. Stored compressed (~25 KB) and encrypted on your device.</string>
+    <string name="prof_avatar_camera_btn">Camera</string>
+    <string name="prof_avatar_gallery_btn">Gallery</string>
+    <string name="prof_avatar_saved">Profile photo updated</string>
+    <string name="prof_avatar_removed">Profile photo removed</string>
+    <string name="prof_avatar_failed">Could not save profile photo</string>
+    <string name="prof_camera_flip">Flip</string>
 </resources>

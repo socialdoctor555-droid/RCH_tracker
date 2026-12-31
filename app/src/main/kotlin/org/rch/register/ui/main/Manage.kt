@@ -164,7 +164,7 @@ fun AreasScreen(
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: Modifier, onOpenProfile: () -> Unit = {}) {
+fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: Modifier) {
     val model: BackupViewModel = viewModel(factory = ViewModels.backup(container))
     val busy by model.busy.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
@@ -258,14 +258,10 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
         )
 
         when (syncSession.syncMode) {
-            SyncMode.OFFLINE_ONLY -> OfflineProfileSettingsSection(
-                container = container,
-                onOpenProfile = onOpenProfile,
-            )
+            SyncMode.OFFLINE_ONLY -> Unit
             SyncMode.WHATSAPP_SYNC -> WhatsAppSyncSettingsSection(
                 container = container,
                 areas = areas,
-                onOpenProfile = onOpenProfile,
                 onMessage = { msg, isErr ->
                     autoStatusMsg = msg
                     autoStatusError = isErr
@@ -274,7 +270,6 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
             SyncMode.SUPABASE_SYNC -> TeamSyncSettingsSection(
                 container = container,
                 areas = areas,
-                onOpenProfile = onOpenProfile,
                 onMessage = { msg, isErr ->
                     autoStatusMsg = msg
                     autoStatusError = isErr

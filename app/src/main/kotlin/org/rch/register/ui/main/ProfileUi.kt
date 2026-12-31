@@ -1,11 +1,18 @@
 package org.rch.register.ui.main
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PersistableBundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -19,7 +26,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,28 +87,65 @@ private fun copySecretToClipboard(context: Context, label: String, text: String,
     cm.setPrimaryClip(clip)
 }
 
-/** Compact tappable Profile row shown in Settings when in Complete Offline mode. */
+/**
+ * Circular ANM / ASHA profile avatar used in both the Dashboard Sidebar and Profile page.
+ * Shows the encrypted compact avatar if set, or falls back to a clean accent icon badge.
+ */
 @Composable
-fun OfflineProfileSettingsSection(
+fun StaffAvatar(
     container: AppContainer,
-    onOpenProfile: () -> Unit,
+    avatarPath: String?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    showCameraBadge: Boolean = false,
+    onClick: (() -> Unit)? = null,
 ) {
-    val c = Pink.colors
-    val session by container.syncSession.state.collectAsStateWithLifecycle()
-    val displayTitle = if (session.waDisplayName.isNotBlank()) {
-        "${session.waDisplayName} (${session.waRole.name})"
-    } else {
-        stringResource(R.string.prof_offline_title)
+    val colors = Pink.colors
+    val bitmap by produceState(
+        initialValue = avatarPath?.let(container.repository::cachedThumbnail),
+        key1 = avatarPath,
+    ) {
+        if (value == null && avatarPath != null) {
+            value = runCatching { container.repository.loadThumbnail(avatarPath) }.getOrNull()
+        }
     }
-    InsetGroupedSection(header = stringResource(R.string.prof_offline_header)) {
-        row(58.dp) {
-            GroupedRow(
-                title = displayTitle,
-                subtitle = stringResource(R.string.prof_offline_sub),
-                icon = R.drawable.ic_mother,
-                iconTone = Tone(c.accentDeep, c.accentSoft),
-                onClick = onOpenProfile,
-            )
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    val clickMod = if (onClick != null) {
+        Modifier.pressScaleClickable(shape = CircleShape, pressedScale = 0.94f, onClick = onClick)
+    } else Modifier
+
+    Box(modifier.size(size)) {
+        Box(
+            Modifier.fillMaxSize()
+                .then(clickMod)
+                .clip(CircleShape)
+                .background(colors.accentSoft)
+                .border(0.75.dp, colors.hairline, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (imageBitmap != null) {
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                PinkIcon(R.drawable.ic_mother, null, tint = colors.accentDeep, size = size * 0.52f)
+            }
+        }
+        if (showCameraBadge) {
+            val badgeSize = (size * 0.36f).coerceIn(20.dp, 26.dp)
+            Box(
+                Modifier.align(Alignment.BottomEnd)
+                    .size(badgeSize)
+                    .clip(CircleShape)
+                    .background(colors.accent)
+                    .border(1.5.dp, colors.surface, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                PinkIcon(R.drawable.ic_camera, null, tint = colors.onAccent, size = badgeSize * 0.56f)
+            }
         }
     }
 }
@@ -137,6 +185,53 @@ fun ProfileScreen(
     var showEditIdentity by rememberSaveable { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var statusErr by remember { mutableStateOf(false) }
+    var showAvatarOptions by remember { mutableStateOf(false) }
+    var showAvatarCamera by remember { mutableStateOf(false) }
+    var showAvatarViewer by remember { mutableStateOf(false) }
+    var avatarBusy by remember { mutableStateOf(false) }
+
+    val avatarSavedMsg = stringResource(R.string.prof_avatar_saved)
+    val avatarRemovedMsg = stringResource(R.string.prof_avatar_removed)
+    val avatarFailedMsg = stringResource(R.string.prof_avatar_failed)
+
+    val askCameraPermission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        if (granted) showAvatarCamera = true
+        else {
+            statusErr = true
+            statusMsg = avatarFailedMsg
+        }
+    }
+
+    val pickAvatarGallery = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        if (uri != null) {
+            avatarBusy = true
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        container.profileActivity.importCompactAvatar(context, container.photos, uri, profileKey)
+                    }
+                }
+                avatarBusy = false
+                if (res.isSuccess) {
+                    statusErr = false
+                    statusMsg = avatarSavedMsg
+                } else {
+                    statusErr = true
+                    statusMsg = avatarFailedMsg
+                }
+            }
+        }
+    }
+
+    fun launchAvatarCamera() {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) showAvatarCamera = true else askCameraPermission.launch(Manifest.permission.CAMERA)
+    }
+
+    fun launchAvatarGallery() {
+        pickAvatarGallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+    }
 
     // Always clear any revealed passphrase when leaving the Profile screen.
     DisposableEffect(Unit) {
@@ -296,15 +391,23 @@ fun ProfileScreen(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val avatarPath = activityState.avatarPhotoPath
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                IconBadge(
-                    icon = R.drawable.ic_mother,
-                    tone = Tone(c.accentDeep, c.accentSoft),
-                    size = 54.dp,
+                StaffAvatar(
+                    container = container,
+                    avatarPath = avatarPath,
+                    size = 66.dp,
+                    showCameraBadge = true,
+                    onClick = {
+                        if (!avatarBusy) {
+                            if (avatarPath != null) showAvatarViewer = true
+                            else showAvatarOptions = true
+                        }
+                    },
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     PinkText(displayNameText, style = PinkType.title)
@@ -314,6 +417,26 @@ fun ProfileScreen(
                         Pill(statusPillText, statusPillTone)
                     }
                 }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CupertinoButton(
+                    text = stringResource(R.string.prof_avatar_camera_btn),
+                    onClick = { launchAvatarCamera() },
+                    modifier = Modifier.weight(1f),
+                    kind = ButtonKind.SOFT,
+                    enabled = !avatarBusy,
+                    icon = R.drawable.ic_camera,
+                )
+                CupertinoButton(
+                    text = stringResource(R.string.prof_avatar_gallery_btn),
+                    onClick = { launchAvatarGallery() },
+                    modifier = Modifier.weight(1f),
+                    kind = ButtonKind.SOFT,
+                    enabled = !avatarBusy,
+                )
+            }
+            if (avatarBusy) {
+                Box(Modifier.fillMaxWidth(), Alignment.Center) { CupertinoSpinner(size = 20.dp) }
             }
             if (!isSupabase) {
                 CupertinoButton(
@@ -696,6 +819,100 @@ fun ProfileScreen(
                 showEditIdentity = false
                 statusErr = false
                 statusMsg = profileSavedMsg
+            },
+        )
+    }
+
+    if (showAvatarOptions) {
+        CupertinoSheet(
+            visible = true,
+            onDismiss = { showAvatarOptions = false },
+            title = stringResource(R.string.prof_avatar_sheet_title),
+        ) {
+            PinkText(
+                stringResource(R.string.prof_avatar_sheet_hint),
+                style = PinkType.footnote,
+                color = c.textSecondary,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CupertinoButton(
+                    text = stringResource(R.string.prof_avatar_camera_btn),
+                    onClick = {
+                        showAvatarOptions = false
+                        launchAvatarCamera()
+                    },
+                    modifier = Modifier.weight(1f),
+                    kind = ButtonKind.PRIMARY,
+                    icon = R.drawable.ic_camera,
+                )
+                CupertinoButton(
+                    text = stringResource(R.string.prof_avatar_gallery_btn),
+                    onClick = {
+                        showAvatarOptions = false
+                        launchAvatarGallery()
+                    },
+                    modifier = Modifier.weight(1f),
+                    kind = ButtonKind.SOFT,
+                )
+            }
+        }
+    }
+
+    if (showAvatarCamera) {
+        CameraCapture(
+            container = container,
+            onClose = { showAvatarCamera = false },
+            onPhoto = { tempFile ->
+                showAvatarCamera = false
+                avatarBusy = true
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        runCatching {
+                            container.profileActivity.importCompactAvatar(container.photos, tempFile, profileKey)
+                        }
+                    }
+                    avatarBusy = false
+                    if (res.isSuccess) {
+                        statusErr = false
+                        statusMsg = avatarSavedMsg
+                    } else {
+                        statusErr = true
+                        statusMsg = avatarFailedMsg
+                    }
+                }
+            },
+            onError = {
+                showAvatarCamera = false
+                statusErr = true
+                statusMsg = avatarFailedMsg
+            },
+            showCameraFlip = true,
+        )
+    }
+
+    val viewerAvatar = activityState.avatarPhotoPath
+    if (showAvatarViewer && viewerAvatar != null) {
+        PhotoViewer(
+            container = container,
+            name = viewerAvatar,
+            onClose = { showAvatarViewer = false },
+            onCamera = {
+                showAvatarViewer = false
+                launchAvatarCamera()
+            },
+            onPick = {
+                showAvatarViewer = false
+                launchAvatarGallery()
+            },
+            onDelete = {
+                showAvatarViewer = false
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        container.profileActivity.removeAvatar(container.photos, profileKey)
+                    }
+                    statusErr = false
+                    statusMsg = avatarRemovedMsg
+                }
             },
         )
     }

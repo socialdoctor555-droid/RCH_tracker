@@ -1,7 +1,16 @@
 package org.rch.register.data.sync
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.rch.register.data.photo.PhotoStore
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.rch.register.security.KeystoreCrypto
@@ -28,6 +37,7 @@ data class ProfileActivityState(
     val hasSavedWaPassphrase: Boolean = false,
     val hasRecoveryQuestion: Boolean = false,
     val recoveryQuestion: String = "",
+    val avatarPhotoPath: String? = null,
 )
 
 /**
@@ -205,6 +215,104 @@ class ProfileActivityStore(
         }
     }
 
+    fun saveAvatarPath(profileKey: String, photoName: String?) {
+        synchronized(lock) {
+            val key = k(profileKey, "avatar")
+            val edit = prefs.edit()
+            if (photoName.isNullOrBlank()) edit.remove(key) else edit.putString(key, photoName)
+            edit.apply()
+            if (currentKey == profileKey) _state.value = loadForKey(profileKey)
+        }
+    }
+
+    /**
+     * Imports a staff (ANM/ASHA) profile photo from a gallery Uri in compact medium-low quality
+     * (max 480 px, JPEG q=65, ~18-35 KB) so it stays sharp in avatars while saving storage.
+     */
+    fun importCompactAvatar(context: Context, photos: PhotoStore, uri: Uri, profileKey: String): String {
+        val temp = photos.newTempFile()
+        try {
+            checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                temp.outputStream().use { input.copyTo(it, bufferSize = 16_384) }
+            }
+            return importCompactAvatar(photos, temp, profileKey)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    /**
+     * Takes ownership of [temp] and always deletes it. Compresses to max 480 px / JPEG 65,
+     * encrypts in [PhotoStore], removes any previous staff avatar file, and updates state.
+     */
+    fun importCompactAvatar(photos: PhotoStore, temp: File, profileKey: String): String {
+        var source: Bitmap? = null
+        var fixed: Bitmap? = null
+        var jpegBytes: ByteArray? = null
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(temp.path, bounds)
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            check(maxDim > 0) { "Not a valid image" }
+            var sample = 1
+            while (maxDim / (sample * 2) >= AVATAR_MAX_PX) sample *= 2
+            val decoded = checkNotNull(
+                BitmapFactory.decodeFile(
+                    temp.path,
+                    BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    },
+                ),
+            ) { "Not a valid image" }
+            source = decoded
+            val exif = runCatching { ExifInterface(temp) }.getOrNull()
+            val scale = minOf(1f, AVATAR_MAX_PX.toFloat() / maxOf(decoded.width, decoded.height))
+            val matrix = Matrix().apply {
+                postScale(scale, scale)
+                if (exif?.isFlipped == true) postScale(-1f, 1f)
+                val rot = exif?.rotationDegrees ?: 0
+                if (rot != 0) postRotate(rot.toFloat())
+            }
+            val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            fixed = rotated
+            if (rotated !== decoded) {
+                decoded.recycle()
+                source = null
+            }
+            val encoded = ByteArrayOutputStream(24 * 1024).also {
+                rotated.compress(Bitmap.CompressFormat.JPEG, AVATAR_JPEG_QUALITY, it)
+            }.toByteArray()
+            jpegBytes = encoded
+            rotated.recycle()
+            fixed = null
+
+            val newName = "${UUID.randomUUID()}.enc"
+            photos.write(newName, encoded)
+            val oldName = prefs.getString(k(profileKey, "avatar"), null)
+            saveAvatarPath(profileKey, newName)
+            if (!oldName.isNullOrBlank() && oldName != newName) {
+                runCatching { photos.delete(oldName) }
+            }
+            return newName
+        } finally {
+            jpegBytes?.fill(0)
+            val f = fixed
+            if (f != null && !f.isRecycled) f.recycle()
+            val s = source
+            if (s != null && !s.isRecycled) s.recycle()
+            temp.delete()
+        }
+    }
+
+    fun removeAvatar(photos: PhotoStore, profileKey: String) {
+        val oldName = prefs.getString(k(profileKey, "avatar"), null)
+        saveAvatarPath(profileKey, null)
+        if (!oldName.isNullOrBlank()) {
+            runCatching { photos.delete(oldName) }
+        }
+    }
+
     fun snapshotFor(profileKey: String): ProfileActivityState = synchronized(lock) {
         loadForKey(profileKey)
     }
@@ -225,6 +333,7 @@ class ProfileActivityStore(
         val hasWaPass = !prefs.getString(K_WA_PASS_ENC, null).isNullOrBlank()
         val hasRec = prefs.getBoolean(k(profileKey, "has_rec"), false)
         val recQ = prefs.getString(k(profileKey, "rec_q"), "").orEmpty()
+        val avatar = prefs.getString(k(profileKey, "avatar"), null)?.takeIf { it.isNotBlank() }
         return ProfileActivityState(
             profileKey = profileKey,
             registeredAtMs = regMs,
@@ -235,6 +344,7 @@ class ProfileActivityStore(
             hasSavedWaPassphrase = hasWaPass,
             hasRecoveryQuestion = hasRec,
             recoveryQuestion = recQ,
+            avatarPhotoPath = avatar,
         )
     }
 
@@ -246,6 +356,8 @@ class ProfileActivityStore(
         const val DEFAULT_WHATSAPP_KEY = "whatsapp_local"
         private const val K_LAST_KEY = "last_profile_key"
         private const val K_WA_PASS_ENC = "wa_pass_enc"
+        private const val AVATAR_MAX_PX = 480
+        private const val AVATAR_JPEG_QUALITY = 65
 
         fun parseIsoToEpochMillis(iso: String?): Long? {
             if (iso.isNullOrBlank()) return null

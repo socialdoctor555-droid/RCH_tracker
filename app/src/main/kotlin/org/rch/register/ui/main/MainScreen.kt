@@ -47,6 +47,7 @@ import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.LoginMethod
+import org.rch.register.data.sync.ProfileActivityState
 import org.rch.register.data.sync.SyncMode
 import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
@@ -85,6 +86,8 @@ fun MainScreen(
     val perArea by areaModel.womenPerArea.collectAsStateWithLifecycle()
     val autoBackupState by container.autoBackup.state.collectAsStateWithLifecycle()
     val syncSession by container.syncSession.state.collectAsStateWithLifecycle()
+    val profileActivity by container.profileActivity.state.collectAsStateWithLifecycle()
+    var showStaffManageSheet by rememberSaveable { mutableStateOf(false) }
     val syncRunState = if (syncSession.isSupabaseMode) {
         container.syncManager.runState.collectAsStateWithLifecycle().value
     } else {
@@ -168,7 +171,7 @@ fun MainScreen(
         setDrawer(false)
     }
     val openWoman: (Long) -> Unit = remember { { id -> route = "pw:$id" } }
-    BackHandler(route != "home" || drawerOpen) { if (drawerOpen) setDrawer(false) else if (route == "profile") go("settings") else go("home") }
+    BackHandler(route != "home" || drawerOpen) { if (drawerOpen) setDrawer(false) else go("home") }
 
     val kpi = if (route.startsWith("kpi:")) Kpi.valueOf(route.removePrefix("kpi:")) else null
     val areaId = if (route.startsWith("area:")) route.removePrefix("area:").toLong() else null
@@ -209,7 +212,20 @@ fun MainScreen(
                 },
             ),
         ) {
-            if (wide) Sidebar(route, areas, perArea, syncSession, Modifier.width(280.dp)) { go(it) }
+            if (wide) Sidebar(
+                container = container,
+                route = route,
+                areas = areas,
+                perArea = perArea,
+                syncSession = syncSession,
+                profileActivity = profileActivity,
+                modifier = Modifier.width(280.dp),
+                onOpenStaffManage = {
+                    setDrawer(false)
+                    showStaffManageSheet = true
+                },
+                onGo = { go(it) },
+            )
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val content = Modifier.fillMaxWidth().weight(1f)
                 // Screens without their own header (areas, settings, profile) get a compact back-only bar.
@@ -219,7 +235,7 @@ fun MainScreen(
                         CircleIconButton(
                             R.drawable.ic_back,
                             stringResource(R.string.back),
-                            { go(if (route == "profile") "settings" else "home") },
+                            { go("home") },
                         )
                     },
                 )
@@ -247,7 +263,7 @@ fun MainScreen(
                             }
                         } else null,
                     )
-                    route == "settings" -> SettingsScreen(container, areas, padded, onOpenProfile = { go("profile") })
+                    route == "settings" -> SettingsScreen(container, areas, padded)
                     route == "profile" -> ProfileScreen(container = container, areas = areas, modifier = padded)
                     kpi != null || areaId != null || extraFilter != null -> FilteredList(
                         container, areas, areaId, kpi, title,
@@ -311,16 +327,34 @@ fun MainScreen(
                     ),
             )
             Sidebar(
-                route, areas, perArea, syncSession,
-                Modifier.width(DRAWER_WIDTH)
+                container = container,
+                route = route,
+                areas = areas,
+                perArea = perArea,
+                syncSession = syncSession,
+                profileActivity = profileActivity,
+                modifier = Modifier.width(DRAWER_WIDTH)
                     .offset { IntOffset(((progress.value - 1f) * widthPx).roundToInt(), 0) }
                     .draggable(
                         state = drag,
                         orientation = Orientation.Horizontal,
                         onDragStopped = { velocity -> setDrawer(velocity > -800f && progress.value > 0.5f) },
                     ),
-            ) { go(it) }
+                onOpenStaffManage = {
+                    setDrawer(false)
+                    showStaffManageSheet = true
+                },
+                onGo = { go(it) },
+            )
         }
+    }
+
+    if (showStaffManageSheet && syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM) {
+        StaffManageSheet(
+            container = container,
+            areas = areas,
+            onDismiss = { showStaffManageSheet = false },
+        )
     }
 
     if (autoBackupRunning || autoBackupFailed) {
@@ -510,14 +544,32 @@ private fun AutoBackupPromptDialog(
 
 @Composable
 private fun Sidebar(
+    container: AppContainer,
     route: String,
     areas: List<AreaEntity>,
     perArea: Map<Long, Int>,
     syncSession: SyncSessionState,
+    profileActivity: ProfileActivityState,
     modifier: Modifier,
+    onOpenStaffManage: () -> Unit,
     onGo: (String) -> Unit,
 ) {
     val colors = Pink.colors
+    val profile = syncSession.profile
+    val isSignedIn = syncSession.isSupabaseActive && profile != null
+    val isSignedInAnm = isSignedIn && profile?.role == StaffRole.ANM
+
+    val profileTitle = when {
+        isSignedIn && profile != null -> "${profile.fullName.ifBlank { profile.email }} (${profile.role.name})"
+        syncSession.waDisplayName.isNotBlank() -> "${syncSession.waDisplayName} (${syncSession.waRole.name})"
+        else -> stringResource(R.string.prof_title)
+    }
+    val profileSub = when {
+        isSignedIn && profile != null -> profile.teamName.ifBlank { stringResource(R.string.prof_sidebar_view_sub) }
+        syncSession.isWhatsAppMode -> stringResource(R.string.prof_status_whatsapp)
+        else -> stringResource(R.string.prof_sidebar_view_sub)
+    }
+
     Column(
         modifier.fillMaxHeight().shadow(if (colors.isDark) 0.dp else 8.dp, SidebarShape).clip(SidebarShape).background(colors.surface)
             .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, SidebarShape) else Modifier)
@@ -553,6 +605,74 @@ private fun Sidebar(
                 Pill(stringResource(badgeRes), Tone(colors.accentDeep, colors.accentSoft))
             }
         }
+
+        // Quick-access ANM / ASHA Profile & Team Staff card (single swipe from Dashboard)
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(SidebarAreaShape)
+                .background(colors.canvas)
+                .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, SidebarAreaShape) else Modifier),
+        ) {
+            val profileSelected = route == "profile"
+            Row(
+                Modifier.fillMaxWidth()
+                    .pressScaleClickable(role = Role.Tab, shape = SidebarAreaShape) { onGo("profile") }
+                    .background(if (profileSelected) colors.accentSoft else colors.accentSoft.copy(alpha = 0f))
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                StaffAvatar(
+                    container = container,
+                    avatarPath = profileActivity.avatarPhotoPath,
+                    size = 42.dp,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    PinkText(
+                        profileTitle,
+                        style = PinkType.headline,
+                        color = if (profileSelected) colors.accentDeep else colors.textPrimary,
+                        maxLines = 1,
+                    )
+                    PinkText(
+                        profileSub,
+                        style = PinkType.caption,
+                        color = if (profileSelected) colors.accentDeep.copy(alpha = 0.85f) else colors.textSecondary,
+                        maxLines = 1,
+                    )
+                }
+                PinkIcon(R.drawable.ic_chevron_right, null, tint = colors.textTertiary, size = 15.dp)
+            }
+            if (isSignedInAnm) {
+                Hairline(startInset = 54.dp)
+                Row(
+                    Modifier.fillMaxWidth()
+                        .pressScaleClickable(role = Role.Button, shape = SidebarRowShape, onClick = onOpenStaffManage)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                ) {
+                    IconBadge(R.drawable.ic_mother, colors.deliveryDue, size = 32.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        PinkText(
+                            stringResource(R.string.prof_sidebar_manage_staff),
+                            style = PinkType.subhead,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                        )
+                        PinkText(
+                            stringResource(R.string.prof_sidebar_manage_staff_sub),
+                            style = PinkType.caption,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                    PinkIcon(R.drawable.ic_chevron_right, null, tint = colors.textTertiary, size = 15.dp)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(2.dp))
         SidebarRow(stringResource(R.string.dashboard_title), route == "home") { onGo("home") }
         PinkText(
             stringResource(R.string.areas_header).uppercase(),

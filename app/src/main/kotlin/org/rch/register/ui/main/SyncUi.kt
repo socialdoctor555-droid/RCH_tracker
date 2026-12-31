@@ -150,7 +150,6 @@ fun TeamSyncDashboardBar(
 fun TeamSyncSettingsSection(
     container: AppContainer,
     areas: List<AreaEntity>,
-    onOpenProfile: () -> Unit = {},
     onMessage: (String, Boolean) -> Unit,
 ) {
     val session by container.syncManager.sessionState.collectAsStateWithLifecycle()
@@ -163,7 +162,6 @@ fun TeamSyncSettingsSection(
     var showSignIn by rememberSaveable { mutableStateOf(false) }
     var showPassphrase by rememberSaveable { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
-    var showStaffSheet by rememberSaveable { mutableStateOf(false) }
 
     val syncOkFmt = stringResource(R.string.sync_result_ok)
     val syncFailFmt = stringResource(R.string.sync_result_failed)
@@ -211,18 +209,15 @@ fun TeamSyncSettingsSection(
             }
             row(58.dp) {
                 GroupedRow(
-                    title = "${profile.fullName.ifBlank { profile.email }} (${profile.role.name})",
+                    title = profile.teamName.ifBlank { "Sub-Centre" },
                     subtitle = stringResource(
-                        R.string.sync_account_sub,
-                        profile.teamName.ifBlank { "Sub-Centre" },
-                        profile.email,
+                        R.string.prof_sync_settings_sub,
                         session.teamKeyFingerprint.ifBlank { "—" },
                         lastLabel,
-                    ) + "\n" + stringResource(R.string.prof_tap_open_sub),
-                    icon = R.drawable.ic_mother,
+                    ),
+                    icon = R.drawable.ic_sync,
                     iconTone = if (session.lastError != null) c.highRisk else c.hbnc,
-                    showChevron = true,
-                    onClick = onOpenProfile,
+                    showChevron = false,
                     trailing = {
                         when {
                             syncing -> CupertinoSpinner(size = 18.dp)
@@ -244,15 +239,6 @@ fun TeamSyncSettingsSection(
                 }
             }
             if (profile.role == StaffRole.ANM) {
-                row(58.dp) {
-                    GroupedRow(
-                        title = stringResource(R.string.sync_manage_staff_title),
-                        subtitle = stringResource(R.string.sync_manage_staff_sub_v5),
-                        icon = R.drawable.ic_mother,
-                        iconTone = c.deliveryDue,
-                        onClick = { showStaffSheet = true },
-                    )
-                }
                 row(58.dp) {
                     GroupedRow(
                         title = stringResource(R.string.sync_autoclean_title),
@@ -369,13 +355,7 @@ fun TeamSyncSettingsSection(
         }
     }
 
-    if (showStaffSheet) {
-        StaffManageSheet(
-            container = container,
-            areas = areas,
-            onDismiss = { showStaffSheet = false },
-        )
-    }
+
 }
 
 @Composable
@@ -760,7 +740,7 @@ fun TeamPassphraseSheet(
 }
 
 @Composable
-private fun StaffManageSheet(
+fun StaffManageSheet(
     container: AppContainer,
     areas: List<AreaEntity>,
     onDismiss: () -> Unit,

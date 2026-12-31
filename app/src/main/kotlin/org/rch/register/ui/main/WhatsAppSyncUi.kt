@@ -270,7 +270,6 @@ private fun WaPillChip(
 fun WhatsAppSyncSettingsSection(
     container: AppContainer,
     areas: List<AreaEntity>,
-    onOpenProfile: () -> Unit = {},
     onMessage: (String, Boolean) -> Unit,
 ) {
     val session by container.syncSession.state.collectAsStateWithLifecycle()
@@ -312,16 +311,6 @@ fun WhatsAppSyncSettingsSection(
     }
 
     InsetGroupedSection(header = stringResource(R.string.wa_settings_header)) {
-        row(58.dp) {
-            GroupedRow(
-                title = stringResource(R.string.wa_profile_title),
-                subtitle = (if (staffLabel.isNotBlank()) staffLabel else profileNotSet) +
-                    " · " + stringResource(R.string.prof_tap_open_sub),
-                icon = R.drawable.ic_mother,
-                iconTone = c.deliveryDue,
-                onClick = onOpenProfile,
-            )
-        }
         row(58.dp) {
             GroupedRow(
                 title = stringResource(R.string.wa_passphrase_title),

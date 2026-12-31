@@ -9,6 +9,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.view.CameraController
@@ -897,12 +898,17 @@ fun VisitReportPhotosSection(
 }
 
 @Composable
-private fun CameraCapture(
-    container: AppContainer, onClose: () -> Unit, onPhoto: (File) -> Unit, onError: () -> Unit,
+internal fun CameraCapture(
+    container: AppContainer,
+    onClose: () -> Unit,
+    onPhoto: (File) -> Unit,
+    onError: () -> Unit,
+    showCameraFlip: Boolean = false,
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var taking by remember { mutableStateOf(false) }
+    var useFront by remember { mutableStateOf(false) }
     val controller = remember {
         LifecycleCameraController(context).apply { setEnabledUseCases(CameraController.IMAGE_CAPTURE) }
     }
@@ -912,10 +918,40 @@ private fun CameraCapture(
     }
     Dialog(onDismissRequest = onClose, properties = secureFullScreen) {
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
-            AndroidView(
-                { PreviewView(it).apply { this.controller = controller; scaleType = PreviewView.ScaleType.FIT_CENTER } },
-                Modifier.weight(1f).fillMaxWidth(),
-            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                AndroidView(
+                    { PreviewView(it).apply { this.controller = controller; scaleType = PreviewView.ScaleType.FIT_CENTER } },
+                    Modifier.fillMaxSize(),
+                )
+                if (showCameraFlip) {
+                    val flipLabel = stringResource(R.string.prof_camera_flip)
+                    Row(
+                        Modifier.align(Alignment.TopEnd)
+                            .padding(14.dp)
+                            .pressScaleClickable(
+                                enabled = !taking,
+                                onClickLabel = flipLabel,
+                                shape = CircleShape,
+                            ) {
+                                val nextFront = !useFront
+                                val target = if (nextFront) CameraSelector.DEFAULT_FRONT_CAMERA
+                                else CameraSelector.DEFAULT_BACK_CAMERA
+                                runCatching {
+                                    controller.cameraSelector = target
+                                    useFront = nextFront
+                                }
+                            }
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PinkIcon(R.drawable.ic_sync, null, tint = Color.White, size = 16.dp)
+                        PinkText(flipLabel, style = PinkType.caption, color = Color.White)
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CupertinoButton(stringResource(R.string.photo_close), onClose, Modifier.weight(1f), ButtonKind.SOFT)
                 CupertinoButton(
@@ -959,7 +995,7 @@ private fun clampOffset(raw: Offset, targetScale: Float, size: IntSize): Offset 
 }
 
 @Composable
-private fun PhotoViewer(
+internal fun PhotoViewer(
     container: AppContainer,
     name: String,
     onClose: () -> Unit,
