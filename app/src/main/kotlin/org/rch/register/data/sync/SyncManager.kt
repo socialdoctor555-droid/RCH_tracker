@@ -1152,8 +1152,8 @@ class SyncManager(
                 val area = cachedArea(w.areaId) ?: continue
                 if (!canPushArea(area.recordUuid)) continue
 
-                // Upload any new encrypted card/profile photos first
-                if (teamKey != null) {
+                // Upload any new encrypted card/profile photos first (skip for deleted tombstones)
+                if (!w.isDeleted && teamKey != null) {
                     val photoNames = listOfNotNull(w.profilePhotoPath, w.aadhaarFrontPhotoPath, w.aadhaarBackPhotoPath).distinct()
                     for (photoName in photoNames) {
                         if (uploadPhotoIfNeeded(token, profile.teamId, area.recordUuid, w.recordUuid, photoName, teamKey)) {
@@ -1162,7 +1162,7 @@ class SyncManager(
                     }
                 }
 
-                val aadhaarE2ee = if (w.aadhaarEncrypted != null && teamKey != null) {
+                val aadhaarE2ee = if (!w.isDeleted && w.aadhaarEncrypted != null && teamKey != null) {
                     runCatching {
                         val plain = crypto.decryptText(w.aadhaarEncrypted)
                         TeamE2eeCrypto.encryptString(plain, teamKey, aad = aadhaarAad(profile.teamId, w.recordUuid))
@@ -1189,7 +1189,7 @@ class SyncManager(
                 val w = cachedWoman(v.pwId) ?: continue
                 val area = cachedArea(w.areaId) ?: continue
                 if (!canPushArea(area.recordUuid)) continue
-                if (teamKey != null) {
+                if (!v.isDeleted && teamKey != null) {
                     val visitPhotos = (listOfNotNull(v.usgEncryptedPhotoPath) + v.reportPhotoList()).distinct()
                     for (photoName in visitPhotos) {
                         if (uploadPhotoIfNeeded(token, profile.teamId, area.recordUuid, w.recordUuid, photoName, teamKey)) {
@@ -1260,7 +1260,7 @@ class SyncManager(
                 val w = cachedWoman(v.pwId) ?: continue
                 val area = cachedArea(w.areaId) ?: continue
                 if (!canPushArea(area.recordUuid)) continue
-                if (teamKey != null) {
+                if (!v.isDeleted && teamKey != null) {
                     for (photoName in v.reportPhotoList()) {
                         if (uploadPhotoIfNeeded(token, profile.teamId, area.recordUuid, w.recordUuid, photoName, teamKey)) {
                             photosUploaded++
@@ -1289,7 +1289,7 @@ class SyncManager(
                 val w = cachedWoman(d.pwId) ?: continue
                 val area = cachedArea(w.areaId) ?: continue
                 if (!canPushArea(area.recordUuid)) continue
-                if (teamKey != null) {
+                if (!v.isDeleted && teamKey != null) {
                     for (photoName in v.reportPhotoList()) {
                         if (uploadPhotoIfNeeded(token, profile.teamId, area.recordUuid, w.recordUuid, photoName, teamKey)) {
                             photosUploaded++
@@ -1349,6 +1349,17 @@ class SyncManager(
          * Skips both older remote updates that lose to local pending edits and identical
          * already-synced rows (preventing redundant SQLCipher writes & Dashboard recomputations).
          */
+        /**
+         * Strict permission rule:
+         * - ASHA can NEVER delete a registered pregnant mother (in Supabase, WhatsApp, or named Offline profiles).
+         * - Only an ANM (or an unnamed solo Offline device) is permitted to delete a mother record.
+         */
+        fun canDeleteMother(session: SyncSessionState): Boolean = when (session.syncMode) {
+            SyncMode.SUPABASE_SYNC -> session.isSupabaseActive && session.profile?.role == StaffRole.ANM
+            SyncMode.WHATSAPP_SYNC -> session.waRole == StaffRole.ANM
+            SyncMode.OFFLINE_ONLY -> !(session.waDisplayName.isNotBlank() && session.waRole == StaffRole.ASHA)
+        }
+
         fun shouldApplyRemote(
             localSyncState: SyncState,
             localUpdatedAt: Long,

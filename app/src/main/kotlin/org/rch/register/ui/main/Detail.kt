@@ -31,11 +31,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.rch.register.R
 import org.rch.register.R.string as S
 import org.rch.register.data.db.currentAgeYears
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.displayPhotoPath
 import org.rch.register.data.db.VisitPhotoPaths
 import org.rch.register.data.sync.StaffRole
+import org.rch.register.data.sync.SyncManager
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.DueState
 import org.rch.register.domain.PwStatus
@@ -46,6 +49,7 @@ import org.rch.register.ui.viewmodel.ViewModels
 import java.time.LocalDate
 
 private val DetailCardShape = RoundedCornerShape(22.dp)
+private val DeleteBtnShape = RoundedCornerShape(16.dp)
 private val RiskBoxShape = RoundedCornerShape(14.dp)
 private val RiskChipStyle = PinkType.caption.copy(fontFeatureSettings = "tnum")
 
@@ -92,6 +96,10 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initia
     var clearingCloudPhotos by remember { mutableStateOf(false) }
     var cloudPhotoMsg by remember { mutableStateOf<String?>(null) }
     var cloudPhotoErr by remember { mutableStateOf(false) }
+    var showDeleteMother by remember { mutableStateOf(false) }
+    var deletingMother by remember { mutableStateOf(false) }
+    var deleteMotherError by remember { mutableStateOf<String?>(null) }
+    val canDeleteMother = SyncManager.canDeleteMother(syncSession)
 
     val d = detail ?: return
     val w = d.woman
@@ -219,7 +227,35 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initia
                     }
                 }
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val deleteIconButton: @Composable () -> Unit = {
+                    val deleteCd = stringResource(R.string.pw_delete_cd)
+                    Box(
+                        Modifier.size(48.dp)
+                            .pressScaleClickable(
+                                enabled = !deletingMother,
+                                onClickLabel = deleteCd,
+                                shape = DeleteBtnShape,
+                                onClick = {
+                                    deleteMotherError = null
+                                    showDeleteMother = true
+                                },
+                            )
+                            .background(colors.highRisk.fill)
+                            .border(
+                                width = if (colors.isDark) 0.75.dp else 0.5.dp,
+                                color = colors.highRisk.ink.copy(alpha = 0.35f),
+                                shape = DeleteBtnShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PinkIcon(R.drawable.ic_trash, deleteCd, tint = colors.highRisk.ink, size = 20.dp)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     CupertinoButton(stringResource(S.f_edit), { page = "edit" }, Modifier.weight(1f), ButtonKind.SOFT)
                     if (w.status == PwStatus.ACTIVE_ANC) {
                         CupertinoButton(
@@ -231,13 +267,25 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initia
                             stringResource(S.f_change_status), { statusSheet = true },
                             Modifier.weight(1f), ButtonKind.SOFT,
                         )
+                        if (canDeleteMother) {
+                            deleteIconButton()
+                        }
                     }
                 }
                 if (w.status == PwStatus.ACTIVE_ANC) {
-                    CupertinoButton(
-                        stringResource(S.f_change_status), { statusSheet = true },
-                        Modifier.fillMaxWidth(), ButtonKind.SOFT,
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CupertinoButton(
+                            stringResource(S.f_change_status), { statusSheet = true },
+                            Modifier.weight(1f), ButtonKind.SOFT,
+                        )
+                        if (canDeleteMother) {
+                            deleteIconButton()
+                        }
+                    }
                 }
             }
 
@@ -589,6 +637,91 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initia
         model = model,
         woman = w,
     )
+
+    if (showDeleteMother && canDeleteMother) {
+        val deleteFailText = stringResource(R.string.pw_delete_failed)
+        CupertinoSheet(
+            visible = true,
+            onDismiss = { if (!deletingMother) showDeleteMother = false },
+            title = stringResource(R.string.pw_delete_title, w.name),
+        ) {
+            PinkText(
+                stringResource(R.string.pw_delete_body),
+                style = PinkType.footnote,
+                color = colors.textSecondary,
+            )
+            deleteMotherError?.let { err ->
+                PinkText(err, style = PinkType.footnote, color = colors.highRisk.ink)
+            }
+            if (deletingMother) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), Alignment.Center) {
+                    CupertinoSpinner(size = 24.dp)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CupertinoButton(
+                    stringResource(R.string.action_cancel),
+                    { showDeleteMother = false },
+                    Modifier.weight(1f),
+                    ButtonKind.SOFT,
+                    enabled = !deletingMother,
+                )
+                CupertinoButton(
+                    stringResource(R.string.pw_delete_confirm),
+                    {
+                        if (deletingMother || !SyncManager.canDeleteMother(syncSession)) return@CupertinoButton
+                        deletingMother = true
+                        deleteMotherError = null
+                        val photoFiles = (
+                            listOfNotNull(
+                                w.profilePhotoPath,
+                                w.aadhaarFrontPhotoPath,
+                                w.aadhaarBackPhotoPath,
+                            ) + d.visits.flatMap { v ->
+                                listOfNotNull(v.usgEncryptedPhotoPath) + VisitPhotoPaths.parse(v.reportPhotoPaths)
+                            } + d.pnc.flatMap { v ->
+                                VisitPhotoPaths.parse(v.reportPhotoPaths)
+                            } + d.delivery?.babies.orEmpty().flatMap { b ->
+                                b.visits.flatMap { v -> VisitPhotoPaths.parse(v.reportPhotoPaths) }
+                            }
+                        ).distinct()
+                        val targetPwId = w.id
+                        val isSupabaseAnm = syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM
+                        detailScope.launch {
+                            val res = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    if (isSupabaseAnm) {
+                                        // Best-effort cloud photo cleanup before tombstoning locally.
+                                        runCatching { container.syncManager.deleteCloudPhotosForWoman(targetPwId) }
+                                    }
+                                    val now = System.currentTimeMillis()
+                                    val actor = container.syncSession.actorDisplayName()
+                                    container.database.syncDao().softDeleteWomanCascade(targetPwId, now, actor)
+                                    for (photoName in photoFiles) {
+                                        runCatching { container.photos.delete(photoName) }
+                                    }
+                                    if (isSupabaseAnm) {
+                                        container.syncManager.onLocalDataChanged()
+                                    }
+                                }
+                            }
+                            deletingMother = false
+                            if (res.isSuccess) {
+                                showDeleteMother = false
+                                onBack()
+                            } else {
+                                deleteMotherError = res.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                                    ?: deleteFailText
+                            }
+                        }
+                    },
+                    Modifier.weight(1f),
+                    ButtonKind.DESTRUCTIVE,
+                    enabled = !deletingMother,
+                )
+            }
+        }
+    }
 
     if (showClearCloudPhotos) {
         val clearedFmt = stringResource(R.string.sync_clear_cloud_photos_done)

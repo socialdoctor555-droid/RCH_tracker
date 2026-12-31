@@ -508,4 +508,61 @@ interface SyncDao {
 
     @Query("UPDATE hbnc_visits SET syncState = 'SYNCED' WHERE id = :id AND updatedAt = :expectedUpdatedAt")
     suspend fun markHbncSynced(id: Long, expectedUpdatedAt: Long)
+
+    // --- ANM-only soft-delete cascade (preserves sync tombstones across Supabase & WhatsApp) ---
+    @Query(
+        """UPDATE hbnc_visits
+        SET isDeleted = 1, syncState = 'PENDING_PUSH', updatedAt = :now, updatedByName = :actorName
+        WHERE newbornId IN (
+            SELECT n.id FROM newborns n
+            JOIN delivery_outcomes d ON d.id = n.deliveryId
+            WHERE d.pwId = :pwId
+        )"""
+    )
+    suspend fun softDeleteHbncByPw(pwId: Long, now: Long, actorName: String)
+
+    @Query(
+        """UPDATE pnc_visits
+        SET isDeleted = 1, syncState = 'PENDING_PUSH', updatedAt = :now, updatedByName = :actorName
+        WHERE pwId = :pwId"""
+    )
+    suspend fun softDeletePncByPw(pwId: Long, now: Long, actorName: String)
+
+    @Query(
+        """UPDATE newborns
+        SET isDeleted = 1, syncState = 'PENDING_PUSH', updatedAt = :now, updatedByName = :actorName
+        WHERE deliveryId IN (SELECT id FROM delivery_outcomes WHERE pwId = :pwId)"""
+    )
+    suspend fun softDeleteNewbornsByPw(pwId: Long, now: Long, actorName: String)
+
+    @Query(
+        """UPDATE delivery_outcomes
+        SET isDeleted = 1, syncState = 'PENDING_PUSH', updatedAt = :now, updatedByName = :actorName
+        WHERE pwId = :pwId"""
+    )
+    suspend fun softDeleteDeliveriesByPw(pwId: Long, now: Long, actorName: String)
+
+    @Query(
+        """UPDATE anc_visits
+        SET isDeleted = 1, syncState = 'PENDING_PUSH', updatedAt = :now, updatedByName = :actorName
+        WHERE pwId = :pwId"""
+    )
+    suspend fun softDeleteAncByPw(pwId: Long, now: Long, actorName: String)
+
+    @Query(
+        """UPDATE pregnant_women
+        SET isDeleted = 1, syncState = 'PENDING_PUSH', updatedAt = :now, updatedByName = :actorName
+        WHERE id = :pwId"""
+    )
+    suspend fun softDeleteWomanById(pwId: Long, now: Long, actorName: String)
+
+    @Transaction
+    suspend fun softDeleteWomanCascade(pwId: Long, now: Long, actorName: String) {
+        softDeleteHbncByPw(pwId, now, actorName)
+        softDeletePncByPw(pwId, now, actorName)
+        softDeleteNewbornsByPw(pwId, now, actorName)
+        softDeleteDeliveriesByPw(pwId, now, actorName)
+        softDeleteAncByPw(pwId, now, actorName)
+        softDeleteWomanById(pwId, now, actorName)
+    }
 }

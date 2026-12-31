@@ -340,4 +340,55 @@ class WhatsAppSyncLogicTest {
         assertTrue(fastFling in 75..135 && fastFling <= slowRemaining)
         assertEquals(75, nearlyOff)
     }
+
+    @Test
+    fun syncManager_canDeleteMother_allowsOnlyAnm_andStrictlyBlocksAsha() {
+        val anmProfile = StaffProfile(
+            userId = "u1", email = "anm@emaatrini.local", teamId = "t1",
+            teamName = "SC", fullName = "Meena", role = StaffRole.ANM,
+            assignedAreaUuid = null, isActive = true,
+        )
+        val ashaProfile = anmProfile.copy(userId = "u2", email = "asha@emaatrini.local", role = StaffRole.ASHA)
+
+        // Supabase Cloud Sync mode: ANM allowed, ASHA and signed-out strictly blocked
+        assertTrue(
+            SyncManager.canDeleteMother(
+                SyncSessionState(syncMode = SyncMode.SUPABASE_SYNC, isSignedIn = true, profile = anmProfile),
+            ),
+        )
+        assertFalse(
+            SyncManager.canDeleteMother(
+                SyncSessionState(syncMode = SyncMode.SUPABASE_SYNC, isSignedIn = true, profile = ashaProfile),
+            ),
+        )
+        assertFalse(
+            SyncManager.canDeleteMother(
+                SyncSessionState(syncMode = SyncMode.SUPABASE_SYNC, isSignedIn = false, profile = null),
+            ),
+        )
+
+        // WhatsApp Sync mode: ANM allowed, ASHA strictly blocked
+        assertTrue(
+            SyncManager.canDeleteMother(
+                SyncSessionState(syncMode = SyncMode.WHATSAPP_SYNC, waRole = StaffRole.ANM),
+            ),
+        )
+        assertFalse(
+            SyncManager.canDeleteMother(
+                SyncSessionState(syncMode = SyncMode.WHATSAPP_SYNC, waRole = StaffRole.ASHA),
+            ),
+        )
+
+        // Complete Offline mode: solo default allowed, explicitly configured ASHA blocked
+        assertTrue(
+            SyncManager.canDeleteMother(
+                SyncSessionState(syncMode = SyncMode.OFFLINE_ONLY, waRole = StaffRole.ASHA, waDisplayName = ""),
+            ),
+        )
+        assertFalse(
+            SyncManager.canDeleteMother(
+                SyncSessionState(syncMode = SyncMode.OFFLINE_ONLY, waRole = StaffRole.ASHA, waDisplayName = "Asha"),
+            ),
+        )
+    }
 }

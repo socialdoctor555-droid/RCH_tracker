@@ -105,4 +105,9 @@
     <string name="auto_backup_banner_saving">Backing up…</string>
     <string name="cd_show_password">Show password</string>
     <string name="cd_hide_password">Hide password</string>
+    <string name="pw_delete_cd">Delete pregnant mother</string>
+    <string name="pw_delete_title">Delete %1$s?</string>
+    <string name="pw_delete_body">This permanently removes this mother\'s record along with her ANC visits, delivery details, newborn/child profile, PNC/HBNC schedules, immunization doses, and encrypted photos. In Team Sync mode, this deletion also syncs across your Sub-Centre.\n\nOnly use Delete for duplicate or mistaken entries — use Change status for Delivered, Abortion, Migrated out, or Closed cases.</string>
+    <string name="pw_delete_confirm">Delete permanently</string>
+    <string name="pw_delete_failed">Could not delete record. Please try again.</string>
 </resources>
