@@ -5,13 +5,18 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
@@ -22,12 +27,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
@@ -50,6 +64,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private val PaletteItemShape = RoundedCornerShape(12.dp)
 private val PaletteActiveCaption = PinkType.caption.copy(fontWeight = FontWeight.SemiBold)
@@ -185,6 +202,8 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
     var autoStatusError by remember { mutableStateOf(false) }
     var showPinSetup by rememberSaveable { mutableStateOf(false) }
     var infoModal by rememberSaveable { mutableStateOf<String?>(null) }
+    var showFestiveDialog by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     var showRecoveryEdit by rememberSaveable { mutableStateOf(false) }
     var showRemovePinConfirm by remember { mutableStateOf(false) }
     val settingsScope = rememberCoroutineScope()
@@ -613,7 +632,24 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
                     ),
                     icon = R.drawable.ic_info,
                     iconTone = colors.deliveryDue,
-                    onClick = { infoModal = "about" },
+                    showChevron = true,
+                    onClick = null,
+                    modifier = Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            val startedAt = SystemClock.uptimeMillis()
+                            val up = withTimeoutOrNull(6_000L) {
+                                waitForUpOrCancellation()
+                            }
+                            val heldMs = SystemClock.uptimeMillis() - startedAt
+                            if (up != null) {
+                                infoModal = "about"
+                            } else if (heldMs >= 5_900L) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                showFestiveDialog = true
+                            }
+                        }
+                    },
                 )
             }
         }
@@ -633,6 +669,10 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
     // Guide, Disclaimer, Credits, or About modal opened from Settings
     infoModal?.let { mode ->
         InfoModalDialog(mode = mode, onDismiss = { infoModal = null }, syncMode = syncSession.syncMode)
+    }
+
+    if (showFestiveDialog) {
+        FestiveCelebrationDialog(onDismiss = { showFestiveDialog = false })
     }
 
     // Full-screen PIN setup / change dialog
@@ -1063,4 +1103,337 @@ private fun AppPalette.labelRes(): Int = when (this) {
     AppPalette.GREEN -> R.string.palette_green
     AppPalette.LAVENDER -> R.string.palette_lavender
     AppPalette.PEACH -> R.string.palette_peach
+}
+
+private data class FestiveShotSpec(
+    val xFrac: Float,
+    val yFrac: Float,
+    val periodSec: Float,
+    val phaseSec: Float,
+    val primary: Color,
+    val secondary: Color,
+    val rays: Int,
+    val maxRadiusFrac: Float,
+)
+
+private val FestiveShots = listOf(
+    FestiveShotSpec(0.20f, 0.24f, 2.55f, 0.00f, Color(0xFFFFD700), Color(0xFFFF6D00), 22, 0.23f),
+    FestiveShotSpec(0.80f, 0.22f, 2.75f, 0.65f, Color(0xFFFF2E93), Color(0xFFFF80AB), 20, 0.22f),
+    FestiveShotSpec(0.50f, 0.16f, 2.95f, 1.25f, Color(0xFF00E5FF), Color(0xFFFFF176), 24, 0.25f),
+    FestiveShotSpec(0.16f, 0.48f, 2.65f, 1.80f, Color(0xFF00E676), Color(0xFFEEFF41), 18, 0.19f),
+    FestiveShotSpec(0.84f, 0.46f, 2.85f, 2.15f, Color(0xFFE040FB), Color(0xFFFFD54F), 20, 0.20f),
+    FestiveShotSpec(0.34f, 0.30f, 3.10f, 0.95f, Color(0xFFFF9100), Color(0xFFFFF59D), 18, 0.19f),
+    FestiveShotSpec(0.68f, 0.32f, 2.90f, 1.55f, Color(0xFFFF5252), Color(0xFF18FFFF), 20, 0.21f),
+)
+
+private val FestiveCardShape = RoundedCornerShape(28.dp)
+private val FestiveNamePlateShape = RoundedCornerShape(22.dp)
+private val FestiveBorderBrush = Brush.linearGradient(
+    listOf(Color(0xFFFFD54F), Color(0xFFFF4081), Color(0xFF00E5FF), Color(0xFFFFAB00)),
+)
+private val FestiveSkyBrush = Brush.verticalGradient(
+    listOf(Color(0xFF07051A), Color(0xFF140B33), Color(0xFF260F46), Color(0xFF120829)),
+)
+private val FestiveDividerBrush = Brush.horizontalGradient(
+    listOf(Color.Transparent, Color(0xFFFFD54F), Color(0xFFFF4081), Color(0xFF00E5FF), Color.Transparent),
+)
+
+@Composable
+private fun FestiveCelebrationDialog(onDismiss: () -> Unit) {
+    val timeSec = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var startNanos = -1L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (startNanos < 0L) startNanos = frameNanos
+                timeSec.floatValue = (frameNanos - startNanos) / 1_000_000_000f
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        DialogBackdropBlurEffect(radiusDp = 24.dp)
+        Box(
+            Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.52f))
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        val up = waitForUpOrCancellation()
+                        if (up != null) onDismiss()
+                    }
+                }
+                .safeDrawingPadding()
+                .padding(horizontal = 22.dp, vertical = 28.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.fillMaxWidth()
+                    .widthIn(max = 420.dp)
+                    .height(430.dp)
+                    .clip(FestiveCardShape)
+                    .background(FestiveSkyBrush)
+                    .border(1.5.dp, FestiveBorderBrush, FestiveCardShape)
+                    .pointerInput(Unit) {
+                        // Consume taps inside the card so only outside taps or Close dismiss it.
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            waitForUpOrCancellation()?.consume()
+                        }
+                    },
+            ) {
+                // Full-card 120 Hz Canvas Diwali shots & twinkling night sky
+                Canvas(Modifier.fillMaxSize()) {
+                    val t = timeSec.floatValue
+                    val w = size.width
+                    val h = size.height
+                    val minDim = w.coerceAtMost(h)
+
+                    // Subtle twinkling background stars
+                    for (s in 0 until 26) {
+                        val sx = ((s * 73 + 19) % 94 + 3) / 100f * w
+                        val sy = ((s * 41 + 11) % 86 + 5) / 100f * h
+                        val twinkle = 0.25f + 0.75f * ((sin(t * (2.2f + (s % 5) * 0.55f) + s * 1.3f) + 1f) * 0.5f)
+                        val starColor = when (s % 4) {
+                            0 -> Color(0xFFFFF59D)
+                            1 -> Color(0xFFFF80AB)
+                            2 -> Color(0xFF84FFFF)
+                            else -> Color.White
+                        }
+                        drawCircle(
+                            color = starColor.copy(alpha = 0.55f * twinkle),
+                            radius = (1.1f + (s % 3) * 0.75f).dp.toPx(),
+                            center = Offset(sx, sy),
+                        )
+                    }
+
+                    // Staggered Diwali aerial shots: launch trail -> flash -> colorful starbursts
+                    for (shot in FestiveShots) {
+                        val cycle = ((t + shot.phaseSec) % shot.periodSec) / shot.periodSec
+                        val cx = shot.xFrac * w
+                        val cy = shot.yFrac * h
+
+                        if (cycle < 0.26f) {
+                            // Phase 1: Rising shot from bottom
+                            val p = cycle / 0.26f
+                            val ease = 1f - (1f - p) * (1f - p)
+                            val startY = h * 0.96f
+                            val curY = startY + (cy - startY) * ease
+                            val tailY = (curY + h * 0.11f * (1f - p * 0.45f)).coerceAtMost(h)
+                            val wobble = sin(p * 8f) * 3.dp.toPx()
+                            drawLine(
+                                brush = Brush.verticalGradient(
+                                    listOf(shot.primary, Color(0xFFFF9100).copy(alpha = 0.45f), Color.Transparent),
+                                    startY = curY,
+                                    endY = tailY,
+                                ),
+                                start = Offset(cx + wobble, curY),
+                                end = Offset(cx, tailY),
+                                strokeWidth = 2.6.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                            drawCircle(
+                                color = shot.primary.copy(alpha = 0.45f),
+                                radius = 7.dp.toPx(),
+                                center = Offset(cx + wobble, curY),
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = 2.6.dp.toPx(),
+                                center = Offset(cx + wobble, curY),
+                            )
+                        } else {
+                            // Phase 2 & 3: Burst flash + expanding colorful rays with gravity droop
+                            val p = ((cycle - 0.26f) / 0.74f).coerceIn(0f, 1f)
+                            val inv = 1f - p
+                            val spread = 1f - inv * inv * inv
+                            val maxR = minDim * shot.maxRadiusFrac
+                            val rOuter = maxR * spread
+                            val rTail = maxR * (spread - 0.22f).coerceAtLeast(0f)
+                            val droop = p * p * 34.dp.toPx()
+                            val fade = (1f - p * p).coerceIn(0f, 1f)
+
+                            if (p < 0.22f) {
+                                val flashAlpha = ((0.22f - p) / 0.22f).coerceIn(0f, 1f)
+                                drawCircle(
+                                    color = shot.primary.copy(alpha = 0.36f * flashAlpha),
+                                    radius = maxR * 0.48f * (0.5f + p * 2f),
+                                    center = Offset(cx, cy),
+                                )
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.75f * flashAlpha),
+                                    radius = 10.dp.toPx() * flashAlpha,
+                                    center = Offset(cx, cy),
+                                )
+                            }
+
+                            val stepRad = (2.0 * PI) / shot.rays
+                            for (i in 0 until shot.rays) {
+                                val angle = i * stepRad + (if (i % 2 == 0) 0.0 else 0.08)
+                                val cosA = cos(angle).toFloat()
+                                val sinA = sin(angle).toFloat()
+                                val lenScale = if (i % 2 == 0) 1f else 0.76f
+                                val headX = cx + cosA * rOuter * lenScale
+                                val headY = cy + sinA * rOuter * lenScale + droop * lenScale
+                                val tailX = cx + cosA * rTail * lenScale
+                                val tailY = cy + sinA * rTail * lenScale + droop * 0.65f * lenScale
+                                val sparkCol = if (i % 2 == 0) shot.primary else shot.secondary
+                                val shimmer = 0.65f + 0.35f * sin(t * 18f + i * 1.9f)
+                                val a = (fade * shimmer).coerceIn(0f, 1f)
+
+                                drawLine(
+                                    color = sparkCol.copy(alpha = a * 0.78f),
+                                    start = Offset(tailX, tailY),
+                                    end = Offset(headX, headY),
+                                    strokeWidth = (2.2f * inv + 0.8f).dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                )
+                                drawCircle(
+                                    color = sparkCol.copy(alpha = a * 0.36f),
+                                    radius = (4.6f * inv + 1.4f).dp.toPx(),
+                                    center = Offset(headX, headY),
+                                )
+                                drawCircle(
+                                    color = Color.White.copy(alpha = a * 0.92f),
+                                    radius = (1.8f * inv + 0.6f).dp.toPx(),
+                                    center = Offset(headX, headY),
+                                )
+                            }
+
+                            // Inner complementary sparkle ring
+                            val innerCount = (shot.rays / 2).coerceAtLeast(8)
+                            val innerStep = (2.0 * PI) / innerCount
+                            val rInner = maxR * 0.46f * spread
+                            for (j in 0 until innerCount) {
+                                val angle = j * innerStep + 0.25
+                                val ix = cx + cos(angle).toFloat() * rInner
+                                val iy = cy + sin(angle).toFloat() * rInner + droop * 0.55f
+                                val a = (fade * 0.88f).coerceIn(0f, 1f)
+                                drawCircle(
+                                    color = shot.secondary.copy(alpha = a),
+                                    radius = (2.2f * inv + 0.7f).dp.toPx(),
+                                    center = Offset(ix, iy),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Foreground festive nameplate & diya emblem
+                Column(
+                    Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Spacer(Modifier.height(10.dp))
+
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clip(FestiveNamePlateShape)
+                            .background(Color(0xFF0E0826).copy(alpha = 0.68f))
+                            .border(1.dp, FestiveBorderBrush, FestiveNamePlateShape)
+                            .padding(horizontal = 20.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        // Glowing Diya emblem
+                        Canvas(Modifier.size(56.dp)) {
+                            val t = timeSec.floatValue
+                            val flicker = sin(t * 9f) * 1.4.dp.toPx()
+                            val cx = size.width / 2f
+                            // Warm radial aura behind flame
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    listOf(Color(0xFFFFD54F).copy(alpha = 0.52f), Color(0xFFFF6D00).copy(alpha = 0.16f), Color.Transparent),
+                                    center = Offset(cx, size.height * 0.36f),
+                                    radius = size.width * 0.48f,
+                                ),
+                                radius = size.width * 0.48f,
+                                center = Offset(cx, size.height * 0.36f),
+                            )
+                            // Outer saffron flame
+                            val outerFlame = Path().apply {
+                                moveTo(cx, size.height * 0.54f)
+                                cubicTo(
+                                    cx - size.width * 0.17f, size.height * 0.42f,
+                                    cx - size.width * 0.10f, size.height * 0.22f,
+                                    cx + flicker * 0.4f, size.height * 0.10f,
+                                )
+                                cubicTo(
+                                    cx + size.width * 0.11f, size.height * 0.22f,
+                                    cx + size.width * 0.17f, size.height * 0.42f,
+                                    cx, size.height * 0.54f,
+                                )
+                                close()
+                            }
+                            drawPath(
+                                path = outerFlame,
+                                brush = Brush.verticalGradient(listOf(Color(0xFFFFF59D), Color(0xFFFFB300), Color(0xFFFF5722))),
+                            )
+                            // Inner bright core
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.90f),
+                                radius = 4.2.dp.toPx(),
+                                center = Offset(cx, size.height * 0.40f),
+                            )
+                            // Golden terracotta diya bowl
+                            val bowl = Path().apply {
+                                moveTo(cx - size.width * 0.34f, size.height * 0.58f)
+                                quadraticTo(cx, size.height * 0.68f, cx + size.width * 0.34f, size.height * 0.58f)
+                                cubicTo(
+                                    cx + size.width * 0.26f, size.height * 0.86f,
+                                    cx - size.width * 0.26f, size.height * 0.86f,
+                                    cx - size.width * 0.34f, size.height * 0.58f,
+                                )
+                                close()
+                            }
+                            drawPath(
+                                path = bowl,
+                                brush = Brush.horizontalGradient(
+                                    listOf(Color(0xFFD84315), Color(0xFFFF9800), Color(0xFFFFD54F), Color(0xFFFF9800), Color(0xFFD84315)),
+                                ),
+                            )
+                        }
+
+                        PinkText(
+                            text = "Subarna Madakami",
+                            style = PinkType.title.copy(
+                                fontSize = 26.sp,
+                                lineHeight = 32.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.4.sp,
+                            ),
+                            color = Color(0xFFFFE082),
+                            textAlign = TextAlign.Center,
+                        )
+
+                        Box(
+                            Modifier.fillMaxWidth(0.72f)
+                                .height(2.dp)
+                                .background(FestiveDividerBrush),
+                        )
+                    }
+
+                    Box(
+                        Modifier.clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(1.dp, Color(0xFFFFD54F).copy(alpha = 0.55f), CircleShape)
+                            .pressScaleClickable(shape = CircleShape, onClick = onDismiss)
+                            .padding(horizontal = 26.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PinkText(
+                            text = stringResource(R.string.ob_close),
+                            style = PinkType.headline,
+                            color = Color(0xFFFFF8E1),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
