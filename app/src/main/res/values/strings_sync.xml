@@ -38,7 +38,7 @@
     <string name="sync_signin_title">Sign in to Team Sync</string>
     <string name="sync_signin_hint">Enter your staff login created in Supabase and your shared Sub-Centre sync passphrase (used to end-to-end encrypt Aadhaar numbers and card photos).</string>
     <string name="sync_email_label">Staff email / login ID</string>
-    <string name="sync_email_placeholder">anm@emaatrini.local or asha1@emaatrini.local</string>
+    <string name="sync_email_placeholder">anm@maatrini.local or asha1@maatrini.local</string>
     <string name="sync_password_label">Account password</string>
     <string name="sync_passphrase_label">Sub-Centre sync passphrase (8+ chars)</string>
     <string name="sync_passphrase_again">Re-enter sync passphrase</string>
@@ -90,7 +90,7 @@
     <string name="sync_invite_code_label">Invite code (8 chars)</string>
     <string name="sync_invite_code_placeholder">e.g., A1B2-C3D4</string>
     <string name="sync_password_min_label">Create password (6+ chars)</string>
-    <string name="sync_login_id_tip">Use a simple login ID ending in @emaatrini.local (no real email required).</string>
+    <string name="sync_login_id_tip">Use a simple login ID ending in @maatrini.local (no real email required).</string>
     <string name="sync_create_subcentre_btn">Create &amp; start</string>
     <string name="sync_join_subcentre_btn">Join &amp; sync</string>
 
@@ -117,7 +117,7 @@
     <string name="sync_invite_copy">Copy</string>
     <string name="sync_invite_copied">Invite code copied</string>
     <string name="sync_invite_share">Share</string>
-    <string name="sync_invite_share_text">Join %1$s on e-Maatrini (%2$s).\nInvite code: %3$s\n\nUse your own login ID/password and enter the Sub-Centre sync passphrase shared separately with you.</string>
+    <string name="sync_invite_share_text">Join %1$s on Maatrini (%2$s).\nInvite code: %3$s\n\nUse your own login ID/password and enter the Sub-Centre sync passphrase shared separately with you.</string>
     <string name="sync_invite_list_header">Invite codes</string>
     <string name="sync_invite_empty">No invite codes created yet.</string>
     <string name="sync_invite_meta">%1$s · Used %2$d/%3$d</string>

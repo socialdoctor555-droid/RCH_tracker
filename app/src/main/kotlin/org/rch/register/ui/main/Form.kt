@@ -359,7 +359,7 @@ fun FormColumn(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CupertinoNumberWheelSheet(
+internal fun CupertinoNumberWheelSheet(
     title: String,
     range: IntRange,
     initialValue: Int,

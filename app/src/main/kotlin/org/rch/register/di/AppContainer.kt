@@ -132,6 +132,39 @@ class AppContainer(context: Context) {
         }
     }
 
+    /**
+     * Releases transient RAM, idle TLS sockets, and checkpoints WAL passively after a background
+     * sync or when leaving the app so Android can freeze/reclaim the process cleanly.
+     */
+    fun releaseBackgroundResources() {
+        trimMemory()
+        if (databaseLazy.isInitialized() && dbOpened) {
+            runCatching {
+                databaseLazy.value.openHelper.writableDatabase
+                    .query("PRAGMA wal_checkpoint(PASSIVE)")
+                    .use { it.moveToFirst() }
+            }
+        }
+    }
+
+    /**
+     * Called when the user backgrounds the app: cancels any redundant background sync job if
+     * nothing is pending locally and trims memory/sockets immediately.
+     */
+    fun onAppBackgrounded() {
+        if (databaseLazy.isInitialized() && dbOpened) {
+            val pending = runCatching { databaseLazy.value.syncDao().pendingTotalCount() }.getOrDefault(0)
+            if (pending == 0) {
+                if (syncManagerLazy.isInitialized()) {
+                    syncManagerLazy.value.cancelScheduledSync()
+                } else {
+                    runCatching { WorkManager.getInstance(app).cancelUniqueWork(SyncWorker.UNIQUE_WORK_NAME) }
+                }
+            }
+        }
+        releaseBackgroundResources()
+    }
+
     fun closeDatabaseIfOpen() {
         dbOpened = false
         repoScope.cancel()

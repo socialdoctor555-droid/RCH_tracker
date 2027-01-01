@@ -1,6 +1,16 @@
 # Changelog
 
-All notable changes to **e-Maatrini** are documented in this file.
+All notable changes to **Maatrini** are documented in this file.
+
+## [5.0.2-beta] — 2027-01-01
+
+### Branding, Battery Quiescence, Low-RAM Auto-Detect & Smart Obstetric Flow
+- **Final App Name — Maatrini:** Renamed the app cleanly from `e-Maatrini` to **`Maatrini`** across headers, settings, onboarding, illustrated guides, CSV exports, and documentation.
+- **Zero-Idle Background Quiescence:** After a sync completes, queued `SyncWorker` tasks are cancelled immediately, idle OkHttp TLS sockets are evicted, photo bitmap caches are trimmed, and SQLite WAL is checkpointed passively on background (`onStop()`), keeping RAM and battery draw minimal until the next open.
+- **Automatic Low-RAM / Low-End Device Detection (Onboarding Step 3):** Automatically detects total RAM and Android version on fresh install or after reset, pre-selecting **Low-End / Fast Mode** (Animations OFF + Blur OFF) on phones with 4 GB RAM or less or Android 8–11.
+- **Smart Conditional Pregnant Mother Registration Flow (MoHFW / NHM Guided):**
+  - Reordered **Identity & Contact** cleanly: Area, Name, Husband/Guardian, mandatory DOB, auto-calculated Age, Caste, Mobile (10 digits), optional ID (12 digits), ABHA ID (14 digits), and Blood group (can still register without selecting it).
+  - Asks **"Is this her 1st pregnancy?"** (`1st Pregnancy` | `2nd or More`) right after Identity: hides redundant Gravida/Para/Living/Abortions clutter for first-time mothers (`Primigravida`), and dynamically creates **Previous Pregnancy 1, 2…** cards (outcome, mode, date, birth weight, MoHFW complications) for 2nd/3rd+ pregnancies with automatic G-P-L-A calculation and PMSMA high-risk alerts.
 
 ## [5.0.1-beta] — 2027-01-01
 
@@ -29,4 +39,4 @@ All notable changes to **e-Maatrini** are documented in this file.
 - ANM-only mother deletion with confirmation sheet and full local + cloud cascade cleanup.
 - Dedicated `Child & Vaccine` tab inside Mother's Profile (RBSK 2.0, HBYC 3–15 mo, India NIS schedule) and separate Dashboard Immunization Due/Overdue KPI cards.
 - Area-wise Smart Notification Center with 1-row-per-mother grouping, 3-day upcoming window, unbounded overdue alerts, and instant swipe-left to clear.
-- Apple iOS-style fluid animations (`No animation` / `Minimal` / `Complete`), app-wide frosted glass blur with Settings toggle, first-run Visual Setup prompt, illustrated tap-to-zoom User Guide, and Settings → About e-Maatrini.
+- Apple iOS-style fluid animations (`No animation` / `Minimal` / `Complete`), app-wide frosted glass blur with Settings toggle, first-run Visual Setup prompt, illustrated tap-to-zoom User Guide, and Settings → About Maatrini.

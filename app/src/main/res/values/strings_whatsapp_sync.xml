@@ -68,7 +68,7 @@
     <string name="wa_send_generate_btn">Encrypt &amp; Share via WhatsApp</string>
     <string name="wa_send_working">Encrypting update…</string>
     <string name="wa_send_chooser_title">Share encrypted area update</string>
-    <string name="wa_send_caption">e-Maatrini encrypted update (%1$s · %2$d PW, %3$d visits, %4$d photos). Open e-Maatrini → WhatsApp Sync → Import .rchsync.</string>
+    <string name="wa_send_caption">Maatrini encrypted update (%1$s · %2$d PW, %3$d visits, %4$d photos). Open Maatrini → WhatsApp Sync → Import .rchsync.</string>
     <string name="wa_send_empty">No new changes since the last send. Switch to Full snapshot if you want to resend everything.</string>
     <string name="wa_send_done">Encrypted update ready (%1$d PW · %2$d visits · %3$d photos · %4$s)</string>
     <string name="wa_send_failed">Could not create update: %1$s</string>
@@ -93,6 +93,6 @@
 
     <!-- Incoming .rchsync file when WhatsApp mode is disabled -->
     <string name="wa_disabled_incoming_title">WhatsApp Sync is disabled</string>
-    <string name="wa_disabled_incoming_body">You opened a .rchsync update file, but e-Maatrini is currently in %1$s mode. Switch to WhatsApp Sync mode to import it?</string>
+    <string name="wa_disabled_incoming_body">You opened a .rchsync update file, but Maatrini is currently in %1$s mode. Switch to WhatsApp Sync mode to import it?</string>
     <string name="wa_disabled_switch_btn">Switch to WhatsApp Sync</string>
 </resources>

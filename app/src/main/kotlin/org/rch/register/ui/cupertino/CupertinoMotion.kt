@@ -1,5 +1,6 @@
 package org.rch.register.ui.cupertino
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.view.WindowManager
@@ -46,17 +47,47 @@ enum class AnimationLevel {
     COMPLETE,
 }
 
+data class DevicePerfProfile(
+    val totalRamGb: Int,
+    val sdkInt: Int,
+    val isLowRamDevice: Boolean,
+    val recommendLowEnd: Boolean,
+)
+
 class MotionStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private var _level by mutableStateOf(parseLevel(prefs.getString(KEY_LEVEL, null)))
-    private var _blurEnabled by mutableStateOf(prefs.getBoolean(KEY_BLUR_ENABLED, DEFAULT_BLUR_ENABLED))
+    val deviceProfile: DevicePerfProfile = detectDeviceProfile(context)
+    private val defaultLowEnd = deviceProfile.recommendLowEnd
+
+    private var _level by mutableStateOf(
+        prefs.getString(KEY_LEVEL, null)?.let(::parseLevel)
+            ?: if (defaultLowEnd) AnimationLevel.NONE else AnimationLevel.COMPLETE,
+    )
+    private var _blurEnabled by mutableStateOf(
+        if (prefs.contains(KEY_BLUR_ENABLED)) prefs.getBoolean(KEY_BLUR_ENABLED, DEFAULT_BLUR_ENABLED)
+        else !defaultLowEnd,
+    )
+
+    val hasUserConfigured: Boolean
+        get() = prefs.getBoolean(KEY_USER_CONFIGURED, false)
+
+    fun markUserConfigured() {
+        prefs.edit()
+            .putString(KEY_LEVEL, _level.name)
+            .putBoolean(KEY_BLUR_ENABLED, _blurEnabled)
+            .putBoolean(KEY_USER_CONFIGURED, true)
+            .apply()
+    }
 
     var level: AnimationLevel
         get() = _level
         set(value) {
             if (_level != value) {
                 _level = value
-                prefs.edit().putString(KEY_LEVEL, value.name).apply()
+                prefs.edit()
+                    .putString(KEY_LEVEL, value.name)
+                    .putBoolean(KEY_USER_CONFIGURED, true)
+                    .apply()
             }
         }
 
@@ -65,19 +96,61 @@ class MotionStore(context: Context) {
         set(value) {
             if (_blurEnabled != value) {
                 _blurEnabled = value
-                prefs.edit().putBoolean(KEY_BLUR_ENABLED, value).apply()
+                prefs.edit()
+                    .putBoolean(KEY_BLUR_ENABLED, value)
+                    .putBoolean(KEY_USER_CONFIGURED, true)
+                    .apply()
             }
         }
 
     companion object {
         const val PREFS_NAME = "motion"
         const val DEFAULT_BLUR_ENABLED = true
+        const val LOW_RAM_THRESHOLD_BYTES = 4_600_000_000L // <= ~4 GB RAM class devices
         private const val KEY_LEVEL = "animation_level"
         private const val KEY_BLUR_ENABLED = "blur_enabled"
+        private const val KEY_USER_CONFIGURED = "user_configured_v1"
 
         fun parseLevel(raw: String?): AnimationLevel =
             AnimationLevel.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
                 ?: AnimationLevel.COMPLETE
+
+        /**
+         * Pure-JVM device tier helper: recommends Low-End Mode (No animation + Blur OFF)
+         * for phones with <= 4 GB RAM, Android Go low-RAM flag, or Android < 12 (API < 31).
+         */
+        fun recommendLowEndMode(
+            totalRamBytes: Long,
+            isLowRamDevice: Boolean,
+            sdkInt: Int,
+        ): Boolean {
+            if (isLowRamDevice) return true
+            if (sdkInt < 31) return true
+            if (totalRamBytes in 1L..LOW_RAM_THRESHOLD_BYTES) return true
+            return false
+        }
+
+        fun approxRamGb(totalRamBytes: Long): Int {
+            if (totalRamBytes <= 0L) return 0
+            return ((totalRamBytes + 536_870_912L) / 1_073_741_824L).toInt().coerceAtLeast(1)
+        }
+
+        fun detectDeviceProfile(context: Context): DevicePerfProfile {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val memInfo = ActivityManager.MemoryInfo()
+            val totalBytes = runCatching {
+                am?.getMemoryInfo(memInfo)
+                memInfo.totalMem
+            }.getOrDefault(0L)
+            val isLowRam = runCatching { am?.isLowRamDevice == true }.getOrDefault(false)
+            val sdk = Build.VERSION.SDK_INT
+            return DevicePerfProfile(
+                totalRamGb = approxRamGb(totalBytes),
+                sdkInt = sdk,
+                isLowRamDevice = isLowRam,
+                recommendLowEnd = recommendLowEndMode(totalBytes, isLowRam, sdk),
+            )
+        }
 
         /**
          * Velocity-aware exit duration (75..135 ms) for swipe-left notification clear,

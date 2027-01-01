@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/e-maatrini-banner.png" alt="e-Maatrini — Maternal, Antenatal & Newborn Register" width="100%" />
+<img src="docs/e-maatrini-banner.png" alt="Maatrini — Maternal, Antenatal & Newborn Register" width="100%" />
 
-# 🌸 e-Maatrini
+# 🌸 Maatrini
 
 **Maternal, Antenatal & Newborn Register**
 
@@ -10,14 +10,14 @@
 
 <p>
   <a href="https://github.com/socialdoctor555-droid/e-Maatrini/releases"><img src="https://img.shields.io/github/v/release/socialdoctor555-droid/e-Maatrini?include_prereleases&style=for-the-badge&color=0D9488&label=Latest%20APK" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-5.0.1--beta-DF6589?style=for-the-badge" alt="Version 5.0.1-beta" />
+  <img src="https://img.shields.io/badge/Version-5.0.2--beta-DF6589?style=for-the-badge" alt="Version 5.0.2-beta" />
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026–37)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Security-SQLCipher%20%2B%20AES--256%20E2EE-2563EB?style=for-the-badge&logo=sqlite&logoColor=white" alt="Encrypted Storage" />
   <img src="https://img.shields.io/badge/Cost-Free%20for%20Sub--Centres-7C3AED?style=for-the-badge" alt="Free for Sub-Centres" />
 </p>
 
 <p>
-  <a href="#-sound-familiar">💡 Why e-Maatrini</a> ·
+  <a href="#-sound-familiar">💡 Why Maatrini</a> ·
   <a href="#-three-sync-modes">☁️ 3 Sync Modes</a> ·
   <a href="#-built-for-every-visit">✨ Features</a> ·
   <a href="#-privacy--end-to-end-security">🔒 Privacy</a> ·
@@ -35,9 +35,9 @@
 - 🌧️ **Worrying about paper notebooks getting torn, rain-soaked, faded, or lost** during busy village field visits?
 - 🧮 **Calculating EDD, POG, High-Risk flags, PNC/HBNC visit dates, and India NIS vaccine due dates by hand** every single week?
 
-**Meet `e-Maatrini`** — your entire sub-centre's maternal, newborn & child immunization register in your pocket, shared securely across your ANMs and ASHAs.
+**Meet `Maatrini`** — your entire sub-centre's maternal, newborn & child immunization register in your pocket, shared securely across your ANMs and ASHAs.
 
-| Everyday Paper Struggle | With **e-Maatrini (v5.0.1-beta)** |
+| Everyday Paper Struggle | With **Maatrini (v5.0.2-beta)** |
 | :--- | :--- |
 | Flipping through worn-out registers to find one mother | **Instant Global Search** by Name, Husband/Guardian, Mobile, or ABHA ID |
 | Chasing ASHAs for hardcopies of vitals, reports, or IDs | **Live ASHA ↔ ANM Sync** with encrypted multi-page lab reports & automatic local photo backup |
@@ -88,7 +88,7 @@ Switch cleanly anytime in **Settings → Sync Mode** (mutually exclusive — ena
 | 👶 **Delivery, Postnatal & Child / NIS Vaccine Tab** | Dedicated **Child & Vaccine** tab mapped inside the mother's profile — tracks birth anthropometry, APGAR, Vit-K, early breastfeeding, **RBSK 2.0 (4Ds)**, **HBYC (3–15 mo)**, and the full India **National Immunization Schedule (NIS · UIP)** from Birth to 16 years. |
 | 👤 **My Profile, Staff Control & Safe Deletion** | 1-swipe Sidebar access to **My Profile** (compact ~25 KB encrypted avatar, lifetime stats, PIN-protected Passphrase viewer, self-service Recovery Question) plus **ANM-only mother deletion** with confirmation and sync cascade. |
 | ✨ **Fluid iOS-Style Motion, Blur & Low-End Controls** | Smooth 120 Hz springs, frosted glass blur behind menus/sheets, **first-run Visual Setup**, and **Settings → Animations & Blur** (`No animation` / `Minimal` / `Complete` + Blur toggle) so budget phones stay lag-free. |
-| 📖 **Illustrated User Guide & About Screen** | Built-in tap-to-zoom illustrated guide, 72-hour rolling encrypted `.rchbak` auto-backups, de-identified CSV export, and **Settings → About e-Maatrini** with auto-stamped version & IST build timestamp. |
+| 📖 **Illustrated User Guide & About Screen** | Built-in tap-to-zoom illustrated guide, 72-hour rolling encrypted `.rchbak` auto-backups, de-identified CSV export, and **Settings → About Maatrini** with auto-stamped version & IST build timestamp. |
 
 ### 🎨 6 Accent Palettes + 4 Surface Modes (*Settings → Appearance*)
 
@@ -122,7 +122,7 @@ Switch cleanly anytime in **Settings → Sync Mode** (mutually exclusive — ena
 
 ## 🚀 Get Started in 3 Minutes
 
-1. **Download the APK:** Grab the latest `e-Maatrini` APK from [**GitHub Releases**](https://github.com/socialdoctor555-droid/e-Maatrini/releases) (or the latest green build in [**Actions**](https://github.com/socialdoctor555-droid/e-Maatrini/actions)).
+1. **Download the APK:** Grab the latest `Maatrini` APK from [**GitHub Releases**](https://github.com/socialdoctor555-droid/e-Maatrini/releases) (or the latest green build in [**Actions**](https://github.com/socialdoctor555-droid/e-Maatrini/actions)).
 2. **Solo / Offline Use:** Complete the mandatory Disclaimer & Credits, choose your preferred Animation/Blur preset, add your village Areas, and start registering mothers right away — zero internet needed.
 3. **Sub-Centre Team Sync:** As an **ANM**, open **Settings → Sync Mode → Supabase → New ANM**, set your shared **Sync Passphrase**, add your Areas, and generate **ASHA or Co-ANM Invite Codes**. Teammates tap **Join code** on their phones to sync immediately.
 
@@ -156,7 +156,7 @@ All schedules and high-risk thresholds live in auditable domain modules: [`Clini
 - **GitHub Actions Secrets** (*Settings → Secrets and variables → Actions*):
   - Signing: `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
   - Sync backend: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
-- **Release Tag Pattern:** Push a tag starting with `sync-v` (e.g., `sync-v5.0.1-beta`) to trigger automated signed APK attachment on GitHub Releases (tags containing `-beta`, `-rc`, or `-alpha` are automatically marked as Pre-releases).
+- **Release Tag Pattern:** Push a tag starting with `sync-v` (e.g., `sync-v5.0.2-beta`) to trigger automated signed APK attachment on GitHub Releases (tags containing `-beta`, `-rc`, or `-alpha` are automatically marked as Pre-releases).
 
 </details>
 
@@ -165,7 +165,7 @@ All schedules and high-risk thresholds live in auditable domain modules: [`Clini
 ## 📜 Disclaimer & Credits
 
 > [!IMPORTANT]
-> **Independent, Unofficial Tool:** `e-Maatrini` is **not** a clone of, affiliated with, endorsed by, or maintained by the Ministry of Health and Family Welfare (MoHFW), the Government of India, or any official government portal/app (including Janani, RCH, U-WIN, or ANMOL). Users remain solely responsible for complying with applicable Indian data-protection and patient-confidentiality laws (including the DPDP Act, IT Act, and Aadhaar Act).
+> **Independent, Unofficial Tool:** `Maatrini` is **not** a clone of, affiliated with, endorsed by, or maintained by the Ministry of Health and Family Welfare (MoHFW), the Government of India, or any official government portal/app (including Janani, RCH, U-WIN, or ANMOL). Users remain solely responsible for complying with applicable Indian data-protection and patient-confidentiality laws (including the DPDP Act, IT Act, and Aadhaar Act).
 
 <div align="center">
 

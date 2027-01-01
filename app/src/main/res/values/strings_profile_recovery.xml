@@ -59,7 +59,7 @@
     <string name="prof_passphrase_copied">Passphrase copied to clipboard</string>
     <string name="prof_passphrase_update">Update</string>
     <string name="prof_verify_pin_title">Verify App PIN</string>
-    <string name="prof_verify_pin_body">Enter your e-Maatrini PIN to reveal your saved sync passphrase.</string>
+    <string name="prof_verify_pin_body">Enter your Maatrini PIN to reveal your saved sync passphrase.</string>
     <string name="prof_verify_pin_label">App PIN</string>
     <string name="prof_verify_pin_wrong">Incorrect PIN. Try again.</string>
     <string name="prof_verify_btn">Verify &amp; View</string>
@@ -69,7 +69,7 @@
     <string name="prof_recovery_set_pill">Protected</string>
     <string name="prof_recovery_unset_pill">Set up</string>
     <string name="prof_recovery_sheet_title">Account Password Recovery</string>
-    <string name="prof_recovery_sheet_hint">If you ever forget your Supabase login password (especially with an @emaatrini.local ID), answering this question lets you set a new password right inside the app.</string>
+    <string name="prof_recovery_sheet_hint">If you ever forget your Supabase login password (especially with an @maatrini.local ID), answering this question lets you set a new password right inside the app.</string>
     <string name="prof_recovery_saved">Password recovery question saved</string>
 
     <string name="prof_change_pw_title">Change login password</string>
@@ -84,7 +84,7 @@
     <string name="rec_sheet_title">Recover Account Access</string>
     <string name="rec_tab_password">Login Password</string>
     <string name="rec_tab_passphrase">Sync Passphrase</string>
-    <string name="rec_pw_hint">Enter your Staff Login ID / email to reset a forgotten password using your saved Recovery Question (works for @emaatrini.local and regular emails).</string>
+    <string name="rec_pw_hint">Enter your Staff Login ID / email to reset a forgotten password using your saved Recovery Question (works for @maatrini.local and regular emails).</string>
     <string name="rec_check_btn">Find recovery question</string>
     <string name="rec_question_label">Your recovery question</string>
     <string name="rec_answer_label">Your recovery answer</string>

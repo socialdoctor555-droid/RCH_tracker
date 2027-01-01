@@ -124,7 +124,7 @@ private data class OnDemandAlertsBundle(
 
 /**
  * Circular bell icon button with a static (zero-animation, zero-battery-drain) unread dot
- * placed between the Dashboard e-Maatrini header and the Settings button.
+ * placed between the Dashboard Maatrini header and the Settings button.
  */
 @Composable
 fun NotificationBellButton(

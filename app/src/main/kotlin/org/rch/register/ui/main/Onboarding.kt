@@ -410,6 +410,8 @@ private fun VisualSetupStepCard(
 ) {
     val colors = Pink.colors
     val scrollState = rememberScrollState()
+    val profile = motionStore.deviceProfile
+    val recommendLowEnd = profile.recommendLowEnd
     val currentLevel = motionStore.level
     val currentBlur = motionStore.blurEnabled
     val isFullPreset = currentLevel == AnimationLevel.COMPLETE && currentBlur
@@ -438,30 +440,70 @@ private fun VisualSetupStepCard(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Preset 1: Full Animation & Blur
-            VisualPresetOptionCard(
-                title = stringResource(R.string.ob_vis_preset_full_title),
-                body = stringResource(R.string.ob_vis_preset_full_body),
-                badge = stringResource(R.string.ob_vis_preset_full_badge),
-                badgeTone = colors.deliveryDue,
-                selected = isFullPreset,
-                onClick = {
-                    motionStore.level = AnimationLevel.COMPLETE
-                    motionStore.blurEnabled = true
-                },
+            val detectedTone = if (recommendLowEnd) colors.noRisk else colors.deliveryDue
+            val ramDisplay = if (profile.totalRamGb > 0) "${profile.totalRamGb} GB RAM" else "Device RAM"
+            val detectedNote = stringResource(
+                if (recommendLowEnd) R.string.ob_vis_detected_low else R.string.ob_vis_detected_high,
+                ramDisplay,
+                Build.VERSION.RELEASE ?: "${profile.sdkInt}",
             )
-            // Preset 2: Low-End / Fast Mode (Disable Animations & Blur)
-            VisualPresetOptionCard(
-                title = stringResource(R.string.ob_vis_preset_fast_title),
-                body = stringResource(R.string.ob_vis_preset_fast_body),
-                badge = stringResource(R.string.ob_vis_preset_fast_badge),
-                badgeTone = colors.noRisk,
-                selected = isLowEndPreset,
-                onClick = {
-                    motionStore.level = AnimationLevel.NONE
-                    motionStore.blurEnabled = false
-                },
-            )
+            Box(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(detectedTone.fill)
+                    .border(0.5.dp, detectedTone.ink.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+            ) {
+                PinkText(detectedNote, style = PinkType.caption, color = detectedTone.ink)
+            }
+
+            if (recommendLowEnd) {
+                VisualPresetOptionCard(
+                    title = stringResource(R.string.ob_vis_preset_fast_title),
+                    body = stringResource(R.string.ob_vis_preset_fast_body),
+                    badge = stringResource(R.string.ob_vis_preset_full_badge),
+                    badgeTone = colors.noRisk,
+                    selected = isLowEndPreset,
+                    onClick = {
+                        motionStore.level = AnimationLevel.NONE
+                        motionStore.blurEnabled = false
+                    },
+                )
+                VisualPresetOptionCard(
+                    title = stringResource(R.string.ob_vis_preset_full_title),
+                    body = stringResource(R.string.ob_vis_preset_full_body),
+                    badge = stringResource(R.string.ob_vis_preset_full_alt_badge),
+                    badgeTone = colors.deliveryDue,
+                    selected = isFullPreset,
+                    onClick = {
+                        motionStore.level = AnimationLevel.COMPLETE
+                        motionStore.blurEnabled = true
+                    },
+                )
+            } else {
+                VisualPresetOptionCard(
+                    title = stringResource(R.string.ob_vis_preset_full_title),
+                    body = stringResource(R.string.ob_vis_preset_full_body),
+                    badge = stringResource(R.string.ob_vis_preset_full_badge),
+                    badgeTone = colors.deliveryDue,
+                    selected = isFullPreset,
+                    onClick = {
+                        motionStore.level = AnimationLevel.COMPLETE
+                        motionStore.blurEnabled = true
+                    },
+                )
+                VisualPresetOptionCard(
+                    title = stringResource(R.string.ob_vis_preset_fast_title),
+                    body = stringResource(R.string.ob_vis_preset_fast_body),
+                    badge = stringResource(R.string.ob_vis_preset_fast_badge),
+                    badgeTone = colors.noRisk,
+                    selected = isLowEndPreset,
+                    onClick = {
+                        motionStore.level = AnimationLevel.NONE
+                        motionStore.blurEnabled = false
+                    },
+                )
+            }
 
             // Fine-tune controls (3 categories + blur switch)
             InsetGroupedSection(header = stringResource(R.string.ob_vis_custom_header)) {
@@ -508,7 +550,10 @@ private fun VisualSetupStepCard(
 
         CupertinoButton(
             text = stringResource(R.string.ob_vis_continue),
-            onClick = onNext,
+            onClick = {
+                motionStore.markUserConfigured()
+                onNext()
+            },
             modifier = Modifier.fillMaxWidth(),
             kind = ButtonKind.PRIMARY,
         )
@@ -1099,7 +1144,7 @@ private fun AboutStepCard(
                 text = stringResource(R.string.about_copy_btn),
                 onClick = {
                     val summary = buildString {
-                        appendLine("e-Maatrini v${BuildConfig.VERSION_NAME} (Build #${BuildConfig.VERSION_CODE}, $buildTypeLabel)")
+                        appendLine("Maatrini v${BuildConfig.VERSION_NAME} (Build #${BuildConfig.VERSION_CODE}, $buildTypeLabel)")
                         appendLine("Built: ${BuildConfig.BUILD_DATE} at ${BuildConfig.BUILD_TIME}")
                         appendLine("Source: $branchCommit")
                         appendLine("Package: ${BuildConfig.APPLICATION_ID}")
@@ -1107,7 +1152,7 @@ private fun AboutStepCard(
                         appendLine("Device: $deviceLabel · $androidLabel · $abiLabel")
                     }.trim()
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("e-Maatrini Build Info", summary))
+                    cm?.setPrimaryClip(ClipData.newPlainText("Maatrini Build Info", summary))
                     copied = true
                 },
                 modifier = Modifier.weight(1f),

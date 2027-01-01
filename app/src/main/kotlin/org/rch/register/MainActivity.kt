@@ -19,7 +19,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.lock.LockScreen
@@ -52,6 +54,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         app.backgroundedAt = SystemClock.elapsedRealtime()
+        if (!isChangingConfigurations) {
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { app.container.onAppBackgrounded() }
+            }
+        }
         super.onStop()
     }
 

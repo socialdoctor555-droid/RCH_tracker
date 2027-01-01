@@ -2,7 +2,7 @@ package org.rch.register.domain
 
 /**
  * Centralized input sanitization and Indian NHM / NHA / UIDAI field limits
- * enforced across every form in e-Maatrini v5.0.
+ * enforced across every form in Maatrini v5.0.
  * Pure Kotlin (zero Android dependencies) for direct JVM unit testing.
  */
 object InputValidators {

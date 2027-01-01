@@ -17,7 +17,7 @@
     <string name="ob_disc_subtitle">Please read carefully and scroll to the end before accepting.</string>
 
     <string name="ob_disc_h1">1. Independent &amp; Unofficial Application</string>
-    <string name="ob_disc_b1">e-Maatrini is NOT a clone, replica, or official version of the Government of India\'s Janani, RCH, or ANMOL applications. Neither the Ministry of Health and Family Welfare (MoHFW), the Government of India (GoI), nor any state health authority is involved in developing, endorsing, or maintaining this application, and no government officials were involved in its development.</string>
+    <string name="ob_disc_b1">Maatrini is NOT a clone, replica, or official version of the Government of India\'s Janani, RCH, or ANMOL applications. Neither the Ministry of Health and Family Welfare (MoHFW), the Government of India (GoI), nor any state health authority is involved in developing, endorsing, or maintaining this application, and no government officials were involved in its development.</string>
 
     <string name="ob_disc_h2">2. Strict Confidentiality &amp; Zero Misuse</string>
     <string name="ob_disc_b2">You strictly undertake NOT to disclose, share, publish, or leak any details of pregnant women, newborn babies, family members, medical reports, or identification documents to any third party, on social media, or on messaging platforms, and NOT to use any stored information for personal, commercial, or self-profit purposes.</string>
@@ -50,10 +50,13 @@
 
     <!-- Step 3: First-Install / Post-Reset Animations & Blur Prompt -->
     <string name="ob_vis_title">Animations &amp; Blur Effects</string>
-    <string name="ob_vis_subtitle">Choose how smooth or lightweight e-Maatrini should feel on this phone.</string>
+    <string name="ob_vis_subtitle">Choose how smooth or lightweight Maatrini should feel on this phone.</string>
     <string name="ob_vis_preset_full_title">Full Animations &amp; Blur</string>
     <string name="ob_vis_preset_full_body">Enables smooth iOS-style list scroll motion, left/right swipe parallax, rotating Settings gear, swipe-to-clear notifications, and frosted glass blur behind menus &amp; sheets.</string>
     <string name="ob_vis_preset_full_badge">Recommended</string>
+    <string name="ob_vis_preset_full_alt_badge">Smooth UI</string>
+    <string name="ob_vis_detected_low">Detected %1$s · Android %2$s — Low-End / Fast Mode is pre-selected for smooth lag-free entry.</string>
+    <string name="ob_vis_detected_high">Detected %1$s · Android %2$s — Full Animations &amp; Blur is ready for this device.</string>
     <string name="ob_vis_preset_fast_title">Disable Animations &amp; Blur</string>
     <string name="ob_vis_preset_fast_body">Turns OFF all animations and blur effects for instant form entry, zero lag, and lowest battery usage on budget or older smartphones.</string>
     <string name="ob_vis_preset_fast_badge">Low-End / Fast</string>
@@ -62,7 +65,7 @@
     <string name="ob_vis_continue">Save &amp; Continue</string>
 
     <!-- Step 4: Illustrated Step-by-Step User Guide -->
-    <string name="ob_guide_title">How to Use e-Maatrini</string>
+    <string name="ob_guide_title">How to Use Maatrini</string>
     <string name="ob_guide_subtitle">Illustrated quick-start guide (tap any picture to zoom; reopen anytime in Settings)</string>
     <string name="ob_guide_tap_zoom">Tap to zoom</string>
     <string name="ob_guide_zoom_hint">Pinch or double-tap to zoom in and inspect details</string>
@@ -88,13 +91,13 @@
     <string name="ob_guide_s6_body">Tap the Bell icon on the Dashboard to open the area-wise Notification Center with All, Sync, Due, and Vaccine filters:\n• Sync Hub &amp; ASHA Updates: Trigger Sync now (or Send/Import .rchsync) at the top, and see area-wise ASHA updates with exact new PW counts (+N New PW) and entered ANC/Delivery/PNC/HBNC visit badges.\n• 1 Row Per Mother (Clean &amp; Compact): All due and overdue alerts for a mother collapse into a single row — showing visits &amp; vaccines due in the next 3 days plus ALL overdue items (if ANC 1, 2, 3 are missed, it highlights ANC 3 Overdue while all missed windows stay visible inside her profile). Tap a row to inspect &amp; jump straight to the right tab.\n• Swipe Left to Clear: Swipe any notification left to clear it smoothly, with an instant Undo bar and \"Restore cleared\" button.</string>
 
     <string name="ob_guide_s7_title">7. Passwords, Recovery, Backups &amp; Performance</string>
-    <string name="ob_guide_s7_body">• Password Eye &amp; Recovery: Tap the Eye icon on any password or passphrase box to show/hide text. Inside My Profile, set your Password Recovery Question (lets you reset a forgotten @emaatrini.local login password self-service via \"Forgot password or passphrase?\" on Sign-In), change your login password, or tap View (PIN-protected) to view &amp; copy your Sync Passphrase.\n• Security &amp; Backups: Enable optional App PIN + Biometric lock (60s auto re-lock), enable Automatic 72-hour rolling encrypted .rchbak backups on the ANM\'s phone, or export a de-identified CSV register for PHC reporting.\n• Appearance &amp; Performance: Pick from 6 accent palettes + 4 themes, and adjust Settings → Animations &amp; Blur (No animation / Minimal / Complete + Blur switch) anytime for smooth speed on any phone.</string>
+    <string name="ob_guide_s7_body">• Password Eye &amp; Recovery: Tap the Eye icon on any password or passphrase box to show/hide text. Inside My Profile, set your Password Recovery Question (lets you reset a forgotten @maatrini.local login password self-service via \"Forgot password or passphrase?\" on Sign-In), change your login password, or tap View (PIN-protected) to view &amp; copy your Sync Passphrase.\n• Security &amp; Backups: Enable optional App PIN + Biometric lock (60s auto re-lock), enable Automatic 72-hour rolling encrypted .rchbak backups on the ANM\'s phone, or export a de-identified CSV register for PHC reporting.\n• Appearance &amp; Performance: Pick from 6 accent palettes + 4 themes, and adjust Settings → Animations &amp; Blur (No animation / Minimal / Complete + Blur switch) anytime for smooth speed on any phone.</string>
 
     <!-- Settings: Help & About section -->
     <string name="settings_help_header">Guide &amp; About</string>
     <string name="ob_disc_view_subtitle">Independent sub-centre sync utility · Legal &amp; privacy terms</string>
     <string name="ob_cred_view_subtitle">Project dedication &amp; acknowledgements</string>
-    <string name="ob_guide_view_subtitle">Illustrated step-by-step instructions for e-Maatrini</string>
+    <string name="ob_guide_view_subtitle">Illustrated step-by-step instructions for Maatrini</string>
     <string name="settings_open_guide">User guide &amp; instructions</string>
     <string name="settings_open_guide_sub">Illustrated guide for sync, KPIs, child vaccines &amp; backups</string>
     <string name="settings_open_disclaimer">Disclaimer &amp; terms</string>
@@ -102,10 +105,10 @@
     <string name="settings_open_credits">Credits &amp; dedication</string>
     <string name="settings_open_credits_sub">Dedicated to ANMs &amp; ASHAs · Developer credits</string>
 
-    <!-- Settings: About e-Maatrini -->
-    <string name="settings_open_about">About e-Maatrini</string>
+    <!-- Settings: About Maatrini -->
+    <string name="settings_open_about">About Maatrini</string>
     <string name="settings_open_about_sub">v%1$s · Build %2$s · App, build &amp; device details</string>
-    <string name="about_title">About e-Maatrini</string>
+    <string name="about_title">About Maatrini</string>
     <string name="about_subtitle">Version, build timestamp, encryption &amp; runtime details</string>
     <string name="about_sec_build">Version &amp; Build</string>
     <string name="about_version">Version</string>

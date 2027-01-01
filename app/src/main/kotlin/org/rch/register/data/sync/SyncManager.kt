@@ -69,6 +69,7 @@ class SyncManager(
     private val syncMutex = Mutex()
     @Volatile private var lastProfileVerifiedAtMs = 0L
     @Volatile private var lastStaffCacheRefreshAtMs = 0L
+    @Volatile private var pendingPhotoRelayFollowUp = false
     private val photoDownloadLock = Any()
     private val inFlightPhotoDownloads = HashMap<String, CompletableDeferred<Boolean>>()
     private val missingPhotoBackoff = object : LinkedHashMap<String, Long>(32, 0.75f, true) {
@@ -152,7 +153,7 @@ class SyncManager(
         try {
             require(teamName.trim().length >= 2) { "Sub-Centre name must be at least 2 characters" }
             require(fullName.trim().length >= 2) { "Your name must be at least 2 characters" }
-            require(email.contains("@")) { "Enter a valid login ID / email (e.g. anm@emaatrini.local)" }
+            require(email.contains("@")) { "Enter a valid login ID / email (e.g. anm@maatrini.local)" }
             require(password.length >= 6) { "Password must be at least 6 characters" }
             require(teamPassphrase.size >= 8) { "Sub-Centre sync passphrase must be at least 8 characters" }
 
@@ -183,7 +184,7 @@ class SyncManager(
             val normalizedCode = InviteCodeHelper.normalize(inviteCode)
             require(InviteCodeHelper.isValid(normalizedCode)) { "Invite code must be 8 characters (e.g. A1B2-C3D4)" }
             require(fullName.trim().length >= 2) { "Your name must be at least 2 characters" }
-            require(email.contains("@")) { "Enter a valid login ID / email (e.g. asha1@emaatrini.local)" }
+            require(email.contains("@")) { "Enter a valid login ID / email (e.g. asha1@maatrini.local)" }
             require(password.length >= 6) { "Password must be at least 6 characters" }
             require(teamPassphrase.size >= 8) { "Sub-Centre sync passphrase must be at least 8 characters" }
 
@@ -473,10 +474,10 @@ class SyncManager(
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
-        // 15s debounce + REPLACE batches rapid form saves into a single cellular radio wakeup.
+        // 5s one-shot debounce flushes edits swiftly while the user is still active, leaving zero lingering work.
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
             .setConstraints(constraints)
-            .setInitialDelay(15, TimeUnit.SECONDS)
+            .setInitialDelay(5, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(app).enqueueUniqueWork(
@@ -514,6 +515,21 @@ class SyncManager(
         syncNow()
     }
 
+    /**
+     * Background-only entry point for [SyncWorker]: exits immediately with zero network activity
+     * if local pending changes have already been flushed, keeping the app inactive until next open.
+     */
+    suspend fun syncInBackgroundIfPending(): SyncResult? = withContext(Dispatchers.IO) {
+        val st = session.state.value
+        if (!config.isConfigured || !st.isSupabaseActive) return@withContext null
+        val pending = runCatching { dbProvider().syncDao().pendingTotalCount() }.getOrDefault(0)
+        if (pending == 0 && !pendingPhotoRelayFollowUp) {
+            cancelScheduledSync()
+            return@withContext null
+        }
+        syncNow()
+    }
+
     /** Runs a full mutex-guarded delta sync (Pull remote -> Push local pending). */
     suspend fun syncNow(): SyncResult = withContext(Dispatchers.IO) {
         if (!config.isConfigured || !session.state.value.isSupabaseActive) {
@@ -537,8 +553,13 @@ class SyncManager(
                 refreshAreaAshaCache(token, profile, force = false)
                 session.recordSyncSuccess()
                 _runState.value = SyncRunState.Idle
-                if (moreToFulfill || moreMissing) {
+                pendingPhotoRelayFollowUp = moreToFulfill || moreMissing
+                if (pendingPhotoRelayFollowUp) {
                     scheduleBackgroundSync()
+                } else {
+                    // Sync complete: cancel any queued worker & drop idle sockets so the app stays inactive.
+                    cancelScheduledSync()
+                    client.evictIdleConnections()
                 }
                 SyncResult(
                     ok = true,

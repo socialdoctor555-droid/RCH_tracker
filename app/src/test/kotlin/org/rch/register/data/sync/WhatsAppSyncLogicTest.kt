@@ -3,6 +3,11 @@ package org.rch.register.data.sync
 import org.junit.Assert.*
 import org.junit.Test
 import org.rch.register.domain.InputValidators
+import org.rch.register.domain.ObstetricHistory
+import org.rch.register.domain.PrevAbortionType
+import org.rch.register.domain.PrevPregnancyOutcome
+import org.rch.register.domain.PreviousDelivery
+import org.rch.register.domain.PreviousPregnancyRecord
 import org.rch.register.domain.SyncState
 import org.rch.register.ui.cupertino.AnimationLevel
 import org.rch.register.ui.cupertino.MotionStore
@@ -468,5 +473,67 @@ class WhatsAppSyncLogicTest {
             "ASHA One, Radha, Sita, Geeta, Lata",
             AreaAshaFormatter.buildAreaAshaMap(staff)["area-1"],
         )
+    }
+
+    @Test
+    fun motionStore_recommendLowEndMode_detectsRamAndAndroidVersion() {
+        // <= 4 GB RAM -> Low-End Mode recommended
+        assertTrue(MotionStore.recommendLowEndMode(totalRamBytes = 4_000_000_000L, isLowRamDevice = false, sdkInt = 34))
+        assertTrue(MotionStore.recommendLowEndMode(totalRamBytes = 3_000_000_000L, isLowRamDevice = true, sdkInt = 33))
+        // Android 11 (SDK 30) -> Low-End Mode recommended even on 6 GB (no native RenderEffect blur)
+        assertTrue(MotionStore.recommendLowEndMode(totalRamBytes = 6_000_000_000L, isLowRamDevice = false, sdkInt = 30))
+        // 6 GB+ / 12 GB on Android 12+ -> Full Animations & Blur recommended
+        assertFalse(MotionStore.recommendLowEndMode(totalRamBytes = 6_000_000_000L, isLowRamDevice = false, sdkInt = 31))
+        assertFalse(MotionStore.recommendLowEndMode(totalRamBytes = 12_000_000_000L, isLowRamDevice = false, sdkInt = 37))
+    }
+
+    @Test
+    fun obstetricHistory_conditionalFlow_calculatesGplaAndEncodesCleanly() {
+        // 1st pregnancy (Primigravida): empty previous records -> G1 P0 L0 A0
+        val primi = ObstetricHistory.summarize(emptyList())
+        assertEquals(1, primi.gravida)
+        assertEquals(0, primi.para)
+        assertEquals(0, primi.livingChildren)
+        assertEquals(0, primi.abortions)
+        assertEquals(PreviousDelivery.NONE, primi.previousDeliveryMode)
+        assertTrue(primi.riskAlerts.isEmpty())
+
+        // 3rd pregnancy (G3): Pregnancy 1 = Live Birth LSCS + Pre-eclampsia, Pregnancy 2 = Spontaneous Abortion
+        val prev2 = listOf(
+            PreviousPregnancyRecord(
+                index = 1,
+                outcome = PrevPregnancyOutcome.LIVE_BIRTH,
+                deliveryMode = PreviousDelivery.LSCS,
+                deliveryDateIso = "2026-01-10",
+                birthWeightKg = "2.9",
+                complications = setOf(ObstetricHistory.COMP_PREECLAMPSIA),
+            ),
+            PreviousPregnancyRecord(
+                index = 2,
+                outcome = PrevPregnancyOutcome.ABORTION,
+                abortionType = PrevAbortionType.SPONTANEOUS,
+                deliveryDateIso = "2026-08-01",
+            ),
+        )
+        val sum = ObstetricHistory.summarize(prev2, currentLmp = LocalDate.of(2026, 12, 1))
+        assertEquals(3, sum.gravida)
+        assertEquals(1, sum.para)
+        assertEquals(1, sum.livingChildren)
+        assertEquals(1, sum.abortions)
+        assertEquals(PreviousDelivery.LSCS, sum.previousDeliveryMode)
+        assertTrue(sum.previousPreEclampsia)
+        assertFalse(sum.previousStillbirth)
+        assertEquals(LocalDate.of(2026, 1, 10), sum.latestDeliveryDate)
+        assertTrue(sum.riskAlerts.any { it.contains("LSCS") })
+        assertTrue(sum.riskAlerts.any { it.contains("pre-eclampsia", ignoreCase = true) })
+        assertTrue(sum.riskAlerts.any { it.contains("spacing", ignoreCase = true) })
+
+        // Round-trip encode/decode preserves plain notes + structured records cleanly
+        val encoded = ObstetricHistory.encode("Managed at PHC", prev2)
+        assertEquals("Managed at PHC", ObstetricHistory.extractPlainNotes(encoded))
+        val decoded = ObstetricHistory.parseRecords(encoded)
+        assertEquals(2, decoded.size)
+        assertEquals(PreviousDelivery.LSCS, decoded[0].deliveryMode)
+        assertEquals(PrevPregnancyOutcome.ABORTION, decoded[1].outcome)
     }
 }

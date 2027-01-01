@@ -1,6 +1,9 @@
 package org.rch.register.ui.main
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -58,7 +61,7 @@ private val ObstetricKeys = setOf(
     "previousPreEclampsia", "previousComplicationsNotes",
 )
 private val LabsKeys = setOf(
-    "bloodGroup", "hbsAgStatus", "malariaStatus", "hivStatus", "syphilisVdrlStatus",
+    "hbsAgStatus", "malariaStatus", "hivStatus", "syphilisVdrlStatus",
     "tshNotes", "diabetes", "hypertension", "tuberculosis", "thyroid", "cardiac",
     "multiplePregnancy", "medicalHistoryNotes",
 )
@@ -144,6 +147,7 @@ private fun FormErrorBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modifier, onBack: () -> Unit, onDone: () -> Unit) {
     val model: PwFormViewModel = viewModel(factory = ViewModels.form(container))
@@ -161,7 +165,37 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         setOfNotNull(old?.profilePhotoPath, old?.aadhaarFrontPhotoPath, old?.aadhaarBackPhotoPath)
     }
     val replacedOriginalPhotos = remember(old?.id) { mutableStateListOf<String>() }
-    var obstetricExpanded by rememberSaveable(old?.id) { mutableStateOf(false) }
+    var isFirstPregnancy by rememberSaveable(old?.id) {
+        mutableStateOf(
+            old == null || (
+                old.gravida <= 1 &&
+                    old.para == 0 &&
+                    old.livingChildren == 0 &&
+                    old.abortions == 0 &&
+                    ObstetricHistory.parseRecords(old.previousComplicationsNotes).isEmpty()
+            ),
+        )
+    }
+    var prevPregnancies by remember(old?.id) {
+        mutableStateOf(
+            if (old == null) emptyList()
+            else ObstetricHistory.seedFromLegacy(
+                gravida = old.gravida,
+                para = old.para,
+                livingChildren = old.livingChildren,
+                abortions = old.abortions,
+                lastDeliveryDate = old.lastDeliveryDate,
+                previousDeliveryMode = old.previousDeliveryMode,
+                previousStillbirth = old.previousStillbirth,
+                previousPreEclampsia = old.previousPreEclampsia,
+                rawNotes = old.previousComplicationsNotes,
+            ),
+        )
+    }
+    var prevPlainNotes by rememberSaveable(old?.id) {
+        mutableStateOf(ObstetricHistory.extractPlainNotes(old?.previousComplicationsNotes.orEmpty()))
+    }
+    var livingOverride by rememberSaveable(old?.id) { mutableStateOf<Int?>(null) }
     var labsExpanded by rememberSaveable(old?.id) { mutableStateOf(false) }
     var riskPmsmaExpanded by rememberSaveable(old?.id) { mutableStateOf(false) }
     val areaOptions = remember(areas) { areas.map { it.id.toString() to displayName(it.name) } }
@@ -226,6 +260,15 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         }
     }?.let { (eddStr, w, d) -> stringResource(S.cal_lmp_preview, eddStr, w, d) }
 
+    val effectivePrevRecords = if (isFirstPregnancy) emptyList() else prevPregnancies
+    val obSummary = remember(effectivePrevRecords, previewLmp, f.peekDate("lastDeliveryDate"), livingOverride) {
+        ObstetricHistory.summarize(
+            records = effectivePrevRecords,
+            currentLmp = previewLmp,
+            fallbackLastDeliveryDate = f.peekDate("lastDeliveryDate"),
+            livingOverride = livingOverride,
+        )
+    }
     val errorFields by remember(f) { derivedStateOf { f.errorFieldNames() } }
     val profilePhotoPath by remember(f) { derivedStateOf { f.optional("profilePhotoPath") } }
     val aadhaarFrontPath by remember(f) { derivedStateOf { f.optional("aadhaarFrontPhotoPath") } }
@@ -263,14 +306,16 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             registrationDate = registered ?: now, lmpDate = lmp ?: now,
             eddOverrideDate = edd, eddOverrideReason = f.optional("eddOverrideReason"),
             heightCm = f.num("heightCm"), bookingWeightKg = f.num("bookingWeightKg"),
-            gravida = f.int("gravida") ?: 1, para = f.int("para") ?: 0,
-            livingChildren = f.int("livingChildren") ?: 0, abortions = f.int("abortions") ?: 0,
-            lastDeliveryDate = f.date("lastDeliveryDate"),
-            priorTwoTdWithinThreeYears = f.flag("priorTwoTdWithinThreeYears"),
-            previousDeliveryMode = f.pick("previousDeliveryMode", PreviousDelivery.NONE),
-            previousStillbirth = f.flag("previousStillbirth"),
-            previousPreEclampsia = f.flag("previousPreEclampsia"),
-            previousComplicationsNotes = f.text("previousComplicationsNotes"),
+            gravida = obSummary.gravida,
+            para = obSummary.para,
+            livingChildren = obSummary.livingChildren,
+            abortions = obSummary.abortions,
+            lastDeliveryDate = if (isFirstPregnancy || obSummary.para == 0) null else (obSummary.latestDeliveryDate ?: f.date("lastDeliveryDate")),
+            priorTwoTdWithinThreeYears = if (isFirstPregnancy || obSummary.para == 0) false else f.flag("priorTwoTdWithinThreeYears"),
+            previousDeliveryMode = obSummary.previousDeliveryMode,
+            previousStillbirth = obSummary.previousStillbirth,
+            previousPreEclampsia = obSummary.previousPreEclampsia,
+            previousComplicationsNotes = if (isFirstPregnancy) "" else ObstetricHistory.encode(prevPlainNotes, effectivePrevRecords),
             bloodGroup = f.optional("bloodGroup"),
             hbsAgStatus = f.pick("hbsAgStatus", TestResult.NOT_DONE),
             malariaStatus = f.pick("malariaStatus", TestResult.NOT_DONE),
@@ -322,7 +367,6 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         if (f.errors.isEmpty() && aadhaarError == null) {
             model.save(row, secret, replacedOriginalPhotos.toList(), onDone)
         } else {
-            if (f.errors.keys.any { it in ObstetricKeys }) obstetricExpanded = true
             if (f.errors.keys.any { it in LabsKeys }) labsExpanded = true
             if (f.errors.keys.any { it in RiskPmsmaKeys }) riskPmsmaExpanded = true
             scope.launch { scrollState.animateScrollTo(0) }
@@ -354,6 +398,9 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         val legacyDobHint = if (previewDob == null && old != null && old.dateOfBirth == null && old.ageYears > 0) {
             stringResource(R.string.v5_dob_legacy_hint, old.ageYears)
         } else null
+        val colors = Pink.colors
+
+        // 1. Identity & Contact (Exact sequence: Area, Name, Husband/Guardian, DOB, Auto-Age, Caste, Mobile, Aadhaar, ABHA)
         InsetGroupedSection(header = stringResource(S.sec_identity)) {
             row { f.Choice("areaId", S.f_areaId, areaOptions, optional = false) }
             row { f.Input("name", S.f_name) { InputValidators.filterPersonName(it, 60) } }
@@ -385,11 +432,6 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
                 }
             }
             row {
-                f.Input("rchMcpId", S.f_rchMcpId, KeyboardType.Number, placeholder = "14 digits") {
-                    InputValidators.filterDigits(it, InputValidators.ABHA_DIGITS)
-                }
-            }
-            row {
                 val aadhaarLabel = stringResource(S.f_aadhaar)
                 f.labels["aadhaarNumber"] = aadhaarLabel
                 CupertinoTextField(
@@ -406,11 +448,189 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
                     keyboardOptions = NumberKeyboard,
                 )
             }
+            row {
+                f.Input("rchMcpId", S.f_rchMcpId, KeyboardType.Number, placeholder = "14 digits") {
+                    InputValidators.filterDigits(it, InputValidators.ABHA_DIGITS)
+                }
+            }
+            row { f.Choice("bloodGroup", S.f_bloodGroup, BloodGroupOptions) }
             if (old?.aadhaarEncrypted != null) {
                 row { f.Check("removeAadhaar", S.f_remove_aadhaar) }
             }
         }
 
+        // 2. Smart Conditional Pregnancy Order & Obstetric History (MoHFW / NHM Guided)
+        InsetGroupedSection(header = stringResource(R.string.v5_ob_order_header)) {
+            row {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PinkText(stringResource(R.string.v5_ob_first_q), style = PinkType.headline)
+                    val optFirst = stringResource(R.string.v5_ob_opt_first)
+                    val optMulti = stringResource(R.string.v5_ob_opt_multi)
+                    val orderOpts = remember(optFirst, optMulti) { listOf(optFirst, optMulti) }
+                    CupertinoSegmentedControl(
+                        options = orderOpts,
+                        selected = if (isFirstPregnancy) 0 else 1,
+                        onSelect = { idx ->
+                            if (idx == 0) {
+                                isFirstPregnancy = true
+                                livingOverride = null
+                            } else {
+                                isFirstPregnancy = false
+                                if (prevPregnancies.isEmpty()) {
+                                    prevPregnancies = listOf(PreviousPregnancyRecord(index = 1))
+                                }
+                            }
+                        },
+                    )
+                    if (isFirstPregnancy) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Pill(stringResource(R.string.v5_ob_primi_badge), colors.noRisk)
+                            PinkText(
+                                stringResource(R.string.v5_ob_first_hint),
+                                Modifier.weight(1f),
+                                PinkType.caption,
+                                colors.textSecondary,
+                            )
+                        }
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Pill(
+                                "G${obSummary.gravida} P${obSummary.para} L${obSummary.livingChildren} A${obSummary.abortions}",
+                                Tone(colors.accentDeep, colors.accentSoft),
+                            )
+                            PinkText(
+                                stringResource(R.string.v5_ob_multi_hint, prevPregnancies.size),
+                                Modifier.weight(1f),
+                                PinkType.caption,
+                                colors.textSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+            if (!isFirstPregnancy) {
+                row {
+                    val currentGravida = (prevPregnancies.size + 1).coerceIn(2, InputValidators.MAX_OBSTETRIC_VALUE)
+                    var pickingOrder by remember { mutableStateOf(false) }
+                    GroupedRow(
+                        title = stringResource(R.string.v5_ob_which_pregnancy),
+                        value = stringResource(R.string.v5_ob_order_value, currentGravida),
+                        onClick = { pickingOrder = true },
+                    )
+                    if (pickingOrder) {
+                        CupertinoNumberWheelSheet(
+                            title = stringResource(R.string.v5_ob_which_pregnancy),
+                            range = 2..InputValidators.MAX_OBSTETRIC_VALUE,
+                            initialValue = currentGravida,
+                            onDismiss = { pickingOrder = false },
+                            onConfirm = { pickedGravida ->
+                                prevPregnancies = ObstetricHistory.resize(prevPregnancies, pickedGravida - 1)
+                                livingOverride = null
+                                pickingOrder = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (!isFirstPregnancy && prevPregnancies.isNotEmpty()) {
+            prevPregnancies.forEachIndexed { idx, rec ->
+                PreviousPregnancyCard(
+                    number = idx + 1,
+                    record = rec,
+                    today = today,
+                    onChange = { updated ->
+                        prevPregnancies = prevPregnancies.toMutableList().apply { this[idx] = updated }
+                    },
+                )
+            }
+
+            if (obSummary.riskAlerts.isNotEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .clip(ErrorBannerShape)
+                        .background(colors.highRisk.fill)
+                        .border(0.75.dp, colors.highRisk.ink.copy(alpha = 0.45f), ErrorBannerShape)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PinkText(
+                        stringResource(R.string.v5_ob_risk_banner_title),
+                        style = FormSemiBoldFootnote,
+                        color = colors.highRisk.ink,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        obSummary.riskAlerts.forEach { alert ->
+                            Pill(alert, Tone(colors.highRisk.ink, colors.surface.copy(alpha = 0.85f)))
+                        }
+                    }
+                }
+            }
+
+            InsetGroupedSection(header = stringResource(R.string.v5_ob_summary_header)) {
+                if (obSummary.para > 0) {
+                    if (obSummary.latestDeliveryDate == null) {
+                        row {
+                            f.Date(
+                                "lastDeliveryDate",
+                                S.f_lastDeliveryDate,
+                                optional = true,
+                                minDate = today.minusYears(40),
+                                maxDate = today,
+                            )
+                        }
+                    }
+                    row { f.Check("priorTwoTdWithinThreeYears", S.f_priorTwoTdWithinThreeYears) }
+                    if (prevPregnancies.any { ObstetricHistory.COMP_TWINS in it.complications } || livingOverride != null) {
+                        row {
+                            var pickLiving by remember { mutableStateOf(false) }
+                            GroupedRow(
+                                title = stringResource(S.f_livingChildren),
+                                value = "${obSummary.livingChildren}",
+                                onClick = { pickLiving = true },
+                            )
+                            if (pickLiving) {
+                                CupertinoNumberWheelSheet(
+                                    title = stringResource(S.f_livingChildren),
+                                    range = 0..InputValidators.MAX_OBSTETRIC_VALUE,
+                                    initialValue = obSummary.livingChildren,
+                                    onDismiss = { pickLiving = false },
+                                    onConfirm = { picked ->
+                                        livingOverride = picked
+                                        pickLiving = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                row {
+                    CupertinoTextField(
+                        value = prevPlainNotes,
+                        onValueChange = { prevPlainNotes = it },
+                        label = stringResource(S.f_previousComplicationsNotes),
+                        inline = true,
+                    )
+                }
+            }
+        }
+
+        // 3. Current Pregnancy Dates & Baseline
         InsetGroupedSection(header = stringResource(S.sec_pregnancy)) {
             row { f.Date("registrationDate", S.f_registrationDate, optional = false, maxDate = today) }
             row {
@@ -428,57 +648,9 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             row { f.Number("bookingWeightKg", S.f_bookingWeightKg, placeholder = "e.g. 54.5") { InputValidators.filterDecimal(it, 3, 1) } }
         }
 
-        val colors = Pink.colors
-        val obstetricFilled by remember(f) {
-            derivedStateOf {
-                var n = 0
-                if (f.text("gravida").let { it.isNotEmpty() && it != "1" }) n++
-                if (f.text("para").let { it.isNotEmpty() && it != "0" }) n++
-                if (f.text("livingChildren").let { it.isNotEmpty() && it != "0" }) n++
-                if (f.text("abortions").let { it.isNotEmpty() && it != "0" }) n++
-                if (f.optional("lastDeliveryDate") != null) n++
-                if (f.flag("priorTwoTdWithinThreeYears")) n++
-                if (f.text("previousDeliveryMode").let { it.isNotEmpty() && it != PreviousDelivery.NONE.name }) n++
-                if (f.flag("previousStillbirth")) n++
-                if (f.flag("previousPreEclampsia")) n++
-                if (f.optional("previousComplicationsNotes") != null) n++
-                n
-            }
-        }
-        val obstetricHasError by remember(f) { derivedStateOf { f.errors.keys.any { it in ObstetricKeys } } }
-
-        CollapsibleGroupedSection(
-            title = stringResource(S.sec_obstetric),
-            expanded = obstetricExpanded,
-            onToggle = { obstetricExpanded = !obstetricExpanded },
-            badgeText = when {
-                obstetricHasError -> stringResource(S.sec_check_fields)
-                obstetricFilled > 0 -> stringResource(S.sec_filled_count, obstetricFilled)
-                else -> stringResource(S.sec_optional)
-            },
-            badgeTone = when {
-                obstetricHasError -> colors.fieldError
-                obstetricFilled > 0 -> Tone(colors.accentDeep, colors.accentSoft)
-                else -> Tone(colors.textSecondary, colors.muted)
-            },
-            hasError = obstetricHasError,
-        ) {
-            row { f.WheelNumber("gravida", S.f_gravida, 1..InputValidators.MAX_OBSTETRIC_VALUE, defaultValue = 1) }
-            row { f.WheelNumber("para", S.f_para, 0..InputValidators.MAX_OBSTETRIC_VALUE, defaultValue = 0) }
-            row { f.WheelNumber("livingChildren", S.f_livingChildren, 0..InputValidators.MAX_OBSTETRIC_VALUE, defaultValue = 0) }
-            row { f.WheelNumber("abortions", S.f_abortions, 0..InputValidators.MAX_OBSTETRIC_VALUE, defaultValue = 0) }
-            row { f.Date("lastDeliveryDate", S.f_lastDeliveryDate, optional = true, minDate = today.minusYears(40), maxDate = today) }
-            row { f.Check("priorTwoTdWithinThreeYears", S.f_priorTwoTdWithinThreeYears) }
-            row { f.Choice("previousDeliveryMode", S.f_previousDeliveryMode, PreviousDeliveryOptions) }
-            row { f.Check("previousStillbirth", S.f_previousStillbirth) }
-            row { f.Check("previousPreEclampsia", S.f_previousPreEclampsia) }
-            row { f.Input("previousComplicationsNotes", S.f_previousComplicationsNotes) }
-        }
-
         val labsFilled by remember(f) {
             derivedStateOf {
                 var n = 0
-                if (f.optional("bloodGroup") != null) n++
                 if (f.text("hbsAgStatus").let { it.isNotEmpty() && it != TestResult.NOT_DONE.name }) n++
                 if (f.text("malariaStatus").let { it.isNotEmpty() && it != TestResult.NOT_DONE.name }) n++
                 if (f.text("hivStatus").let { it.isNotEmpty() && it != TestResult.NOT_DONE.name }) n++
@@ -512,7 +684,6 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             },
             hasError = labsHasError,
         ) {
-            row { f.Choice("bloodGroup", S.f_bloodGroup, BloodGroupOptions) }
             row { f.Choice("hbsAgStatus", S.f_hbsAgStatus, TestResultOptions) }
             row { f.Choice("malariaStatus", S.f_malariaStatus, TestResultOptions) }
             row { f.Choice("hivStatus", S.f_hivStatus, TestResultOptions) }
@@ -1189,6 +1360,174 @@ fun HbncForm(
             row { f.Check("skinPustulesOrSepsis", S.f_skinPustulesOrSepsis) }
         }
         CupertinoButton(stringResource(S.f_mark_skip), { save(FollowUpStatus.SKIPPED) }, Modifier.fillMaxWidth(), ButtonKind.SOFT)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PreviousPregnancyCard(
+    number: Int,
+    record: PreviousPregnancyRecord,
+    today: LocalDate,
+    onChange: (PreviousPregnancyRecord) -> Unit,
+) {
+    val c = Pink.colors
+    val parsedDate = remember(record.deliveryDateIso) {
+        record.deliveryDateIso.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    }
+    InsetGroupedSection(header = stringResource(R.string.v5_ob_prev_card_header, number)) {
+        row {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PinkText(stringResource(R.string.v5_ob_outcome_label), style = PinkType.footnote, color = c.textSecondary)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PrevPregnancyOutcome.entries.forEach { outcome ->
+                        val active = record.outcome == outcome
+                        val tone = when (outcome) {
+                            PrevPregnancyOutcome.LIVE_BIRTH -> c.noRisk
+                            PrevPregnancyOutcome.ABORTION -> c.ancMissed
+                            PrevPregnancyOutcome.STILLBIRTH, PrevPregnancyOutcome.NEONATAL_DEATH -> c.highRisk
+                        }
+                        Box(
+                            Modifier.pressScaleClickable(shape = CircleShape) {
+                                onChange(
+                                    record.copy(
+                                        outcome = outcome,
+                                        deliveryMode = if (outcome == PrevPregnancyOutcome.ABORTION) PreviousDelivery.NONE
+                                        else if (record.deliveryMode == PreviousDelivery.NONE) PreviousDelivery.NORMAL
+                                        else record.deliveryMode,
+                                    ),
+                                )
+                            }
+                                .background(if (active) tone.fill else c.field)
+                                .border(
+                                    width = if (active) 1.dp else 0.5.dp,
+                                    color = if (active) tone.ink else c.hairline,
+                                    shape = CircleShape,
+                                )
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                        ) {
+                            PinkText(
+                                ObstetricHistory.outcomeLabel(outcome),
+                                style = PinkType.caption.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal),
+                                color = if (active) tone.ink else c.textSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (record.isDelivery) {
+            row {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PinkText(stringResource(R.string.v5_ob_mode_label), style = PinkType.footnote, color = c.textSecondary)
+                    val modes = remember { listOf(PreviousDelivery.NORMAL, PreviousDelivery.LSCS, PreviousDelivery.ASSISTED) }
+                    val modeLabels = remember { modes.map { ObstetricHistory.modeLabel(it) } }
+                    CupertinoSegmentedControl(
+                        options = modeLabels,
+                        selected = modes.indexOf(record.deliveryMode).coerceAtLeast(0),
+                        onSelect = { idx -> onChange(record.copy(deliveryMode = modes[idx])) },
+                    )
+                }
+            }
+            row {
+                CupertinoDateFieldRow(
+                    label = stringResource(R.string.v5_ob_delivery_date),
+                    value = parsedDate,
+                    onValueChange = { picked -> onChange(record.copy(deliveryDateIso = picked?.toString().orEmpty())) },
+                    optional = true,
+                    minDate = today.minusYears(35),
+                    maxDate = today,
+                    startInMonthYearPicker = true,
+                )
+            }
+            row {
+                CupertinoTextField(
+                    value = record.birthWeightKg,
+                    onValueChange = { onChange(record.copy(birthWeightKg = InputValidators.filterDecimal(it, 1, 2))) },
+                    label = stringResource(R.string.v5_ob_birth_weight),
+                    inline = true,
+                    placeholder = "e.g. 2.8",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+            }
+            row {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PinkText(stringResource(R.string.v5_ob_complications_label), style = PinkType.footnote, color = c.textSecondary)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ObstetricHistory.ALL_COMPLICATIONS.forEach { comp ->
+                            val active = comp in record.complications
+                            Box(
+                                Modifier.pressScaleClickable(shape = CircleShape) {
+                                    val next = LinkedHashSet(record.complications)
+                                    if (!next.add(comp)) next.remove(comp)
+                                    onChange(record.copy(complications = next))
+                                }
+                                    .background(if (active) c.highRisk.fill else c.field)
+                                    .border(
+                                        width = if (active) 1.dp else 0.5.dp,
+                                        color = if (active) c.highRisk.ink else c.hairline,
+                                        shape = CircleShape,
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            ) {
+                                PinkText(
+                                    comp,
+                                    style = PinkType.caption.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal),
+                                    color = if (active) c.highRisk.ink else c.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            row {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PinkText(stringResource(R.string.v5_ob_abortion_type_label), style = PinkType.footnote, color = c.textSecondary)
+                    val abOpts = remember { listOf("Spontaneous", "Induced / MTP") }
+                    CupertinoSegmentedControl(
+                        options = abOpts,
+                        selected = if (record.abortionType == PrevAbortionType.SPONTANEOUS) 0 else 1,
+                        onSelect = { idx ->
+                            onChange(
+                                record.copy(
+                                    abortionType = if (idx == 0) PrevAbortionType.SPONTANEOUS else PrevAbortionType.INDUCED,
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+            row {
+                CupertinoDateFieldRow(
+                    label = stringResource(R.string.v5_ob_abortion_date),
+                    value = parsedDate,
+                    onValueChange = { picked -> onChange(record.copy(deliveryDateIso = picked?.toString().orEmpty())) },
+                    optional = true,
+                    minDate = today.minusYears(35),
+                    maxDate = today,
+                    startInMonthYearPicker = true,
+                )
+            }
         }
     }
 }

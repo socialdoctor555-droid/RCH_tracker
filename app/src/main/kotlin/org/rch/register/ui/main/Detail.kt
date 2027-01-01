@@ -41,6 +41,7 @@ import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.SyncManager
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.DueState
+import org.rch.register.domain.ObstetricHistory
 import org.rch.register.domain.PwStatus
 import org.rch.register.domain.TdDose
 import org.rch.register.ui.cupertino.*
@@ -319,6 +320,13 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initia
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when (activeTab) {
                 0 -> {
+                    val prevCards = remember(w.previousComplicationsNotes) {
+                        ObstetricHistory.parseRecords(w.previousComplicationsNotes)
+                    }
+                    val plainObNotes = remember(w.previousComplicationsNotes) {
+                        ObstetricHistory.extractPlainNotes(w.previousComplicationsNotes)
+                    }
+                    val isPrimi = w.gravida <= 1 && w.para == 0 && w.livingChildren == 0 && w.abortions == 0 && prevCards.isEmpty()
                     InsetGroupedSection(header = stringResource(S.sec_identity)) {
                         detailLine(S.f_husbandOrGuardianName, w.husbandOrGuardianName)
                         detailLine(S.f_dateOfBirth, w.dateOfBirth)
@@ -329,9 +337,10 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initia
                                 showChevron = false,
                             )
                         }
+                        detailLine(S.f_caste, w.caste)
                         detailLine(S.f_mobileNumber, w.mobileNumber)
                         detailLine(S.f_rchMcpId, w.rchMcpId)
-                        detailLine(S.f_caste, w.caste)
+                        detailLine(S.f_bloodGroup, w.bloodGroup)
                         detailLine(S.f_registrationDate, w.registrationDate)
                         detailLine(S.f_lmpDate, w.lmpDate)
                         detailLine(S.f_eddOverrideDate, w.eddOverrideDate)
@@ -342,14 +351,24 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initia
                         row {
                             GroupedRow(
                                 title = stringResource(S.sec_obstetric),
-                                value = "G${w.gravida} P${w.para} L${w.livingChildren} A${w.abortions}",
+                                value = if (isPrimi) stringResource(R.string.v5_ob_primi_badge)
+                                else "G${w.gravida} P${w.para} L${w.livingChildren} A${w.abortions}",
+                                subtitle = plainObNotes.takeIf { it.isNotBlank() },
                                 showChevron = false,
                             )
+                        }
+                        prevCards.forEach { rec ->
+                            row {
+                                GroupedRow(
+                                    title = stringResource(R.string.v5_ob_prev_card_header, rec.index),
+                                    subtitle = ObstetricHistory.formatRecordLine(rec),
+                                    showChevron = false,
+                                )
+                            }
                         }
                     }
 
                     InsetGroupedSection(header = stringResource(S.sec_labs)) {
-                        detailLine(S.f_bloodGroup, w.bloodGroup)
                         detailLine(S.f_hivStatus, w.hivStatus)
                         detailLine(S.f_hbsAgStatus, w.hbsAgStatus)
                         detailLine(S.f_malariaStatus, w.malariaStatus)

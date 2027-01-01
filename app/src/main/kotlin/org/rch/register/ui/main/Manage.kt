@@ -566,7 +566,7 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         CupertinoButton(
                             stringResource(R.string.csv_export),
-                            { reset(); csv.launch("e-maatrini-register-${LocalDate.now()}.csv") },
+                            { reset(); csv.launch("maatrini-register-${LocalDate.now()}.csv") },
                             Modifier.fillMaxWidth(), ButtonKind.SOFT, enabled = !busy,
                         )
                         PinkText(stringResource(R.string.csv_warning), style = PinkType.footnote, color = colors.textSecondary)

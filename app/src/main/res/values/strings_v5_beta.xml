@@ -38,4 +38,25 @@
     <string name="v5_wheel_scroll_hint">Scroll or tap a number (up to %1$d)</string>
     <string name="v5_area_group_count">%1$d</string>
     <string name="v5_area_unassigned">Unassigned Area</string>
+
+    <!-- Smart Conditional Pregnancy Order & Obstetric History (MoHFW / NHM Guided) -->
+    <string name="v5_ob_order_header">Pregnancy Order &amp; Obstetric History</string>
+    <string name="v5_ob_first_q">Is this her 1st pregnancy?</string>
+    <string name="v5_ob_opt_first">1st Pregnancy</string>
+    <string name="v5_ob_opt_multi">2nd or More</string>
+    <string name="v5_ob_primi_badge">1st Pregnancy (Primigravida)</string>
+    <string name="v5_ob_first_hint">Tap \"2nd or More\" if she had any previous birth, stillbirth, or abortion.</string>
+    <string name="v5_ob_multi_hint">Fill details for %1$d previous pregnancy below — G-P-L-A calculates automatically.</string>
+    <string name="v5_ob_which_pregnancy">Current pregnancy number</string>
+    <string name="v5_ob_order_value">Pregnancy #%1$d (G%1$d)</string>
+    <string name="v5_ob_prev_card_header">Previous Pregnancy %1$d</string>
+    <string name="v5_ob_outcome_label">Outcome</string>
+    <string name="v5_ob_mode_label">Mode of delivery</string>
+    <string name="v5_ob_delivery_date">Delivery date (optional)</string>
+    <string name="v5_ob_birth_weight">Birth weight (kg, optional)</string>
+    <string name="v5_ob_complications_label">Any complications (optional)</string>
+    <string name="v5_ob_abortion_type_label">Abortion type</string>
+    <string name="v5_ob_abortion_date">Abortion date (optional)</string>
+    <string name="v5_ob_risk_banner_title">Obstetric High-Risk Factors Identified (MoHFW / PMSMA)</string>
+    <string name="v5_ob_summary_header">Prior Delivery &amp; Td History</string>
 </resources>
