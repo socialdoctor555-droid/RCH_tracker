@@ -391,4 +391,40 @@ class WhatsAppSyncLogicTest {
             ),
         )
     }
+
+    @Test
+    fun syncManager_shouldDeleteCloudAfterLocalBackup_protectsSenderAndRequiresLocalCopy() {
+        // Receiver (ANM or ASHA) backed up locally -> delete temporary cloud copy
+        assertTrue(
+            SyncManager.shouldDeleteCloudAfterLocalBackup(
+                autoCleanEnabled = true,
+                uploadedByThisDevice = false,
+                savedLocally = true,
+            ),
+        )
+        // Original uploader must NOT delete its own upload before peer downloads it
+        assertFalse(
+            SyncManager.shouldDeleteCloudAfterLocalBackup(
+                autoCleanEnabled = true,
+                uploadedByThisDevice = true,
+                savedLocally = true,
+            ),
+        )
+        // Never delete from cloud if local backup write failed
+        assertFalse(
+            SyncManager.shouldDeleteCloudAfterLocalBackup(
+                autoCleanEnabled = true,
+                uploadedByThisDevice = false,
+                savedLocally = false,
+            ),
+        )
+        // Respects autoCleanEnabled = false
+        assertFalse(
+            SyncManager.shouldDeleteCloudAfterLocalBackup(
+                autoCleanEnabled = false,
+                uploadedByThisDevice = false,
+                savedLocally = true,
+            ),
+        )
+    }
 }

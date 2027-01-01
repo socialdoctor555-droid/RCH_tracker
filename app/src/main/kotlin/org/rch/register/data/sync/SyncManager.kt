@@ -42,6 +42,8 @@ data class SyncResult(
     val pulled: Int = 0,
     val pushed: Int = 0,
     val photosUploaded: Int = 0,
+    val photosBackedUp: Int = 0,
+    val photosRequested: Int = 0,
     val error: String? = null,
     val isAuthError: Boolean = false,
 )
@@ -448,11 +450,27 @@ class SyncManager(
                 val (token, profile) = ensureValidSession(forceProfileCheck = true)
                 val db = dbProvider()
                 val pulled = pullAll(db, token, profile, teamKey)
-                val (pushed, photosUploaded) = pushAll(db, token, profile, teamKey)
+                val (pushed, pushedPhotos) = pushAll(db, token, profile, teamKey)
+                val (relayedUp, moreToFulfill) = if (teamKey != null) {
+                    fulfillPeerPhotoRequests(token, profile, teamKey)
+                } else 0 to false
+                val (backedUp, requested, moreMissing) = if (teamKey != null) {
+                    syncAndBackupMissingPhotos(db, token, profile, teamKey)
+                } else Triple(0, 0, false)
                 refreshAreaAshaCache(token, profile, force = false)
                 session.recordSyncSuccess()
                 _runState.value = SyncRunState.Idle
-                SyncResult(ok = true, pulled = pulled, pushed = pushed, photosUploaded = photosUploaded)
+                if (moreToFulfill || moreMissing) {
+                    scheduleBackgroundSync()
+                }
+                SyncResult(
+                    ok = true,
+                    pulled = pulled,
+                    pushed = pushed,
+                    photosUploaded = pushedPhotos + relayedUp,
+                    photosBackedUp = backedUp,
+                    photosRequested = requested,
+                )
             } catch (authErr: SyncAuthException) {
                 val msg = authErr.message ?: "Session expired. Please sign in again."
                 session.recordSyncError(msg)
@@ -525,6 +543,13 @@ class SyncManager(
                 synchronized(photoDownloadLock) {
                     missingPhotoBackoff[photoName] = System.currentTimeMillis()
                 }
+                // Best-effort peer restore request (Scenario 2: formatted / new phone).
+                runCatching {
+                    val reqRow = JSONArray().put(
+                        buildPhotoRequestJson(profile.teamId, areaUuid, owner.recordUuid, photoName, profile.userId),
+                    )
+                    client.upsertPhotoRestoreRequests(token, reqRow)
+                }
                 return@withContext false
             }
             val plain = TeamE2eeCrypto.decryptBytes(
@@ -537,18 +562,22 @@ class SyncManager(
             } finally {
                 plain.fill(0)
             }
-            // Free-tier storage guard: once the ANM has verified & saved an ASHA-uploaded photo
-            // locally, automatically remove the temporary cloud copy if auto-clean is enabled.
-            if (profile.role == StaffRole.ANM &&
-                session.state.value.autoCleanCloudPhotos &&
-                !session.isPhotoUploaded(photoName) &&
-                photos.exists(photoName)
+            // Ephemeral cloud storage: once the receiving peer (ANM or allotted ASHA) verifies
+            // the encrypted photo is saved locally, delete the temporary server copy immediately.
+            if (shouldDeleteCloudAfterLocalBackup(
+                    autoCleanEnabled = session.state.value.autoCleanCloudPhotos,
+                    uploadedByThisDevice = session.isPhotoUploaded(photoName),
+                    savedLocally = photos.exists(photoName),
+                )
             ) {
                 runCatching {
                     if (client.deleteCloudPhoto(token, objectPath)) {
                         session.markPhotoCloudCleared(photoName)
                     }
                 }
+            }
+            runCatching {
+                client.deletePhotoRestoreRequestByKey(token, profile.teamId, photoName, profile.userId)
             }
             synchronized(photoDownloadLock) { missingPhotoBackoff.remove(photoName) }
             succeeded = true
@@ -1316,8 +1345,9 @@ class SyncManager(
         pwUuid: String,
         photoName: String,
         teamKey: ByteArray,
+        forceUpload: Boolean = false,
     ): Boolean {
-        if (session.isPhotoUploaded(photoName) || session.isPhotoCloudCleared(photoName)) return false
+        if (!forceUpload && (session.isPhotoUploaded(photoName) || session.isPhotoCloudCleared(photoName))) return false
         if (!photos.exists(photoName)) return false
         val plain = photos.read(photoName)
         val encrypted = try {
@@ -1330,8 +1360,252 @@ class SyncManager(
         return true
     }
 
+    private data class PhotoRef(
+        val areaUuid: String,
+        val pwUuid: String,
+        val photoName: String,
+    )
+
+    private fun buildPhotoRequestJson(
+        teamId: String,
+        areaUuid: String,
+        pwUuid: String,
+        photoName: String,
+        requesterUserId: String,
+    ): JSONObject = JSONObject()
+        .put("team_id", teamId)
+        .put("area_uuid", areaUuid)
+        .put("pw_uuid", pwUuid)
+        .put("photo_name", photoName)
+        .put("requester_user_id", requesterUserId)
+        .put("status", "PENDING")
+
+    /**
+     * Scenario 2 peer fulfillment: checks if a teammate (e.g., an ASHA or ANM on a newly
+     * formatted/replaced mobile) requested photos that this device holds locally, re-uploads
+     * them temporarily E2EE-encrypted to Supabase Storage, and marks each request UPLOADED.
+     */
+    private fun fulfillPeerPhotoRequests(
+        token: String,
+        profile: StaffProfile,
+        teamKey: ByteArray,
+    ): Pair<Int, Boolean> {
+        val pending = runCatching {
+            client.fetchPendingPeerPhotoRequests(token, profile.teamId, profile.userId, MAX_RELAY_BATCH + 1)
+        }.getOrElse { return 0 to false }
+        if (pending.isEmpty()) return 0 to false
+
+        var uploaded = 0
+        val batch = pending.take(MAX_RELAY_BATCH)
+        for (req in batch) {
+            if (!photos.isValidName(req.photoName) || !photos.exists(req.photoName)) continue
+            val ok = runCatching {
+                uploadPhotoIfNeeded(
+                    token = token,
+                    teamId = profile.teamId,
+                    areaUuid = req.areaUuid,
+                    pwUuid = req.pwUuid,
+                    photoName = req.photoName,
+                    teamKey = teamKey,
+                    forceUpload = true,
+                )
+            }.getOrDefault(false)
+            if (ok) {
+                runCatching { client.markPhotoRequestUploaded(token, req.id, profile.userId) }
+                uploaded++
+            }
+        }
+        return uploaded to (pending.size > MAX_RELAY_BATCH)
+    }
+
+    /**
+     * Scenario 1 + Scenario 2 receiver backup:
+     * 1. Downloads any peer-uploaded photos (newly synced PWs/visits OR peer-fulfilled restore
+     *    requests) directly into this device's encrypted internal PhotoStore.
+     * 2. Immediately deletes each temporary cloud copy from Supabase Storage once verified local
+     *    (keeping server storage near 0 MB while both ANM & allotted ASHA retain local copies).
+     * 3. For any photo missing locally AND absent on server (404), inserts a single PENDING
+     *    request into photo_restore_requests so the peer phone relays it on its next sync.
+     */
+    private suspend fun syncAndBackupMissingPhotos(
+        db: AppDatabase,
+        token: String,
+        profile: StaffProfile,
+        teamKey: ByteArray,
+    ): Triple<Int, Int, Boolean> {
+        val dao = db.syncDao()
+        val missingRefs = collectMissingLocalPhotoRefs(dao, profile)
+        val myRequests = runCatching {
+            client.fetchMyPhotoRequests(token, profile.teamId, profile.userId)
+        }.getOrDefault(emptyList())
+
+        // Clean up any request whose photo is already present locally.
+        val activeRequestsByPhoto = HashMap<String, PhotoRestoreRequest>()
+        for (req in myRequests) {
+            if (photos.exists(req.photoName)) {
+                if (req.status.equals("UPLOADED", ignoreCase = true) && session.state.value.autoCleanCloudPhotos) {
+                    runCatching {
+                        client.deleteCloudPhoto(token, "${profile.teamId}/${req.areaUuid}/${req.pwUuid}/${req.photoName}")
+                    }
+                }
+                runCatching { client.deletePhotoRestoreRequest(token, req.id) }
+            } else {
+                activeRequestsByPhoto[req.photoName] = req
+            }
+        }
+
+        if (missingRefs.isEmpty() && activeRequestsByPhoto.values.none { it.status.equals("UPLOADED", ignoreCase = true) }) {
+            return Triple(0, 0, false)
+        }
+
+        val autoClean = session.state.value.autoCleanCloudPhotos
+        var backedUp = 0
+        var processed = 0
+        val toRequest = JSONArray()
+        val handledNames = HashSet<String>()
+
+        fun downloadSaveAndClean(areaUuid: String, pwUuid: String, photoName: String, requestId: String?): Boolean {
+            val objectPath = "${profile.teamId}/$areaUuid/$pwUuid/$photoName"
+            val blob = runCatching { client.downloadEncryptedPhoto(token, objectPath) }.getOrNull() ?: return false
+            val saved = runCatching {
+                val plain = TeamE2eeCrypto.decryptBytes(blob, teamKey, aad = photoAad(profile.teamId, pwUuid, photoName))
+                try {
+                    photos.write(photoName, plain)
+                } finally {
+                    plain.fill(0)
+                }
+                photos.exists(photoName)
+            }.getOrDefault(false)
+            if (!saved) return false
+
+            if (autoClean) {
+                runCatching {
+                    if (client.deleteCloudPhoto(token, objectPath)) {
+                        session.markPhotoCloudCleared(photoName)
+                    }
+                }
+            }
+            if (requestId != null) {
+                runCatching { client.deletePhotoRestoreRequest(token, requestId) }
+            }
+            return true
+        }
+
+        // Priority 1: Pull photos already fulfilled (status = UPLOADED) by our peer for this phone.
+        for (req in activeRequestsByPhoto.values) {
+            if (!req.status.equals("UPLOADED", ignoreCase = true)) continue
+            if (processed >= MAX_RELAY_BATCH) break
+            processed++
+            handledNames.add(req.photoName)
+            if (downloadSaveAndClean(req.areaUuid, req.pwUuid, req.photoName, req.id)) {
+                backedUp++
+            }
+        }
+
+        // Priority 2: Auto-backup newly synced photos (Scenario 1) or request missing ones from peer (Scenario 2).
+        var remainingUnprocessed = 0
+        for (ref in missingRefs) {
+            if (ref.photoName in handledNames) continue
+            val existingReq = activeRequestsByPhoto[ref.photoName]
+            // Already waiting on peer to upload — skip redundant 404 network call to save battery!
+            if (existingReq != null && existingReq.status.equals("PENDING", ignoreCase = true)) continue
+            if (processed >= MAX_RELAY_BATCH) {
+                remainingUnprocessed++
+                continue
+            }
+            processed++
+            handledNames.add(ref.photoName)
+            if (downloadSaveAndClean(ref.areaUuid, ref.pwUuid, ref.photoName, existingReq?.id)) {
+                backedUp++
+            } else if (existingReq == null) {
+                toRequest.put(
+                    buildPhotoRequestJson(profile.teamId, ref.areaUuid, ref.pwUuid, ref.photoName, profile.userId),
+                )
+            }
+        }
+
+        val requested = toRequest.length()
+        if (requested > 0) {
+            runCatching { client.upsertPhotoRestoreRequests(token, toRequest) }
+        }
+        return Triple(backedUp, requested, remainingUnprocessed > 0)
+    }
+
+    private suspend fun collectMissingLocalPhotoRefs(
+        dao: SyncDao,
+        profile: StaffProfile,
+    ): List<PhotoRef> {
+        val areas = dao.allAreas().filter { !it.isDeleted }
+        val allowedAreaById = HashMap<Long, String>()
+        for (a in areas) {
+            if (profile.role == StaffRole.ANM || a.recordUuid == profile.assignedAreaUuid) {
+                allowedAreaById[a.id] = a.recordUuid
+            }
+        }
+        if (allowedAreaById.isEmpty()) return emptyList()
+
+        val women = dao.allWomen().filter { !it.isDeleted && it.areaId in allowedAreaById }
+        if (women.isEmpty()) return emptyList()
+
+        val womanById = women.associateBy { it.id }
+        val pwIds = women.map { it.id }
+        val ancList = pwIds.chunked(400).flatMap { dao.ancByPwIds(it) }.filter { !it.isDeleted }
+        val pncList = pwIds.chunked(400).flatMap { dao.pncByPwIds(it) }.filter { !it.isDeleted }
+        val deliveries = pwIds.chunked(400).flatMap { dao.deliveriesByPwIds(it) }.filter { !it.isDeleted }
+        val deliveryById = deliveries.associateBy { it.id }
+        val newborns = if (deliveries.isEmpty()) emptyList()
+        else deliveries.map { it.id }.chunked(400).flatMap { dao.newbornsByDeliveryIds(it) }.filter { !it.isDeleted }
+        val newbornById = newborns.associateBy { it.id }
+        val hbncList = if (newborns.isEmpty()) emptyList()
+        else newborns.map { it.id }.chunked(400).flatMap { dao.hbncByNewbornIds(it) }.filter { !it.isDeleted }
+
+        val out = ArrayList<PhotoRef>()
+        val seen = HashSet<String>()
+        fun addIfMissing(woman: PregnantWomanEntity, photoName: String?) {
+            if (photoName.isNullOrBlank() || !photos.isValidName(photoName)) return
+            if (photoName in seen || photos.exists(photoName)) return
+            val areaUuid = allowedAreaById[woman.areaId] ?: return
+            seen.add(photoName)
+            out.add(PhotoRef(areaUuid = areaUuid, pwUuid = woman.recordUuid, photoName = photoName))
+        }
+
+        for (w in women) {
+            addIfMissing(w, w.profilePhotoPath)
+            addIfMissing(w, w.aadhaarFrontPhotoPath)
+            addIfMissing(w, w.aadhaarBackPhotoPath)
+        }
+        for (v in ancList) {
+            val w = womanById[v.pwId] ?: continue
+            addIfMissing(w, v.usgEncryptedPhotoPath)
+            v.reportPhotoList().forEach { addIfMissing(w, it) }
+        }
+        for (v in pncList) {
+            val w = womanById[v.pwId] ?: continue
+            v.reportPhotoList().forEach { addIfMissing(w, it) }
+        }
+        for (v in hbncList) {
+            val nb = newbornById[v.newbornId] ?: continue
+            val del = deliveryById[nb.deliveryId] ?: continue
+            val w = womanById[del.pwId] ?: continue
+            v.reportPhotoList().forEach { addIfMissing(w, it) }
+        }
+        return out
+    }
+
     companion object {
         private const val PAGE_SIZE = 200
+        private const val MAX_RELAY_BATCH = 25
+
+        /**
+         * Deletes the temporary cloud photo copy ONLY when auto-clean is on, this phone was
+         * NOT the original uploader (so the receiver gets it first), and the encrypted local
+         * backup is verified present on internal storage.
+         */
+        fun shouldDeleteCloudAfterLocalBackup(
+            autoCleanEnabled: Boolean,
+            uploadedByThisDevice: Boolean,
+            savedLocally: Boolean,
+        ): Boolean = autoCleanEnabled && !uploadedByThisDevice && savedLocally
         private const val PROFILE_VERIFY_TTL_MS = 120_000L
         private const val MISSING_PHOTO_BACKOFF_MS = 30_000L
         private const val UNLOCK_SYNC_COOLDOWN_MS = 4 * 60_000L

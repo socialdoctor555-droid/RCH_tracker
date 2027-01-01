@@ -313,7 +313,7 @@ private fun MainScreenBody(
                 },
                 onGo = { go(it) },
             )
-            val drawerBlurRadius = if (!wide && drawerVisible) 12.dp * progress.value else 0.dp
+            val drawerBlurRadius = if (!wide && drawerVisible) 16.dp * progress.value else 0.dp
             val contentParallaxMod = Modifier.weight(1f).fillMaxHeight()
                 .iosBackgroundBlur(drawerBlurRadius)
                 .then(
@@ -528,7 +528,7 @@ private fun MainScreenBody(
         if (!wide && drawerVisible) {
             Box(
                 Modifier.fillMaxSize()
-                    .graphicsLayer { alpha = progress.value * (if (blurEnabled) 0.68f else 1f) }
+                    .graphicsLayer { alpha = progress.value * (if (blurEnabled) 0.42f else 1f) }
                     .background(Pink.colors.scrim)
                     .pointerInput(Unit) { detectTapGestures { setDrawer(false) } }
                     .draggable(
@@ -786,10 +786,15 @@ private fun Sidebar(
     }
 
     val blurEnabled = LocalBlurEnabled.current
-    val sbBg = if (blurEnabled) colors.surface.copy(alpha = if (colors.isDark) 0.89f else 0.92f) else colors.surface
+    val sbBg = if (blurEnabled) colors.surface.copy(alpha = if (colors.isDark) 0.78f else 0.82f) else colors.surface
+    val cardGlassBg = if (blurEnabled) colors.canvas.copy(alpha = if (colors.isDark) 0.68f else 0.76f) else colors.canvas
     Column(
-        modifier.fillMaxHeight().shadow(if (colors.isDark) 0.dp else 8.dp, SidebarShape).clip(SidebarShape).background(sbBg)
-            .then(if (colors.isDark || blurEnabled) Modifier.border(0.75.dp, colors.hairline, SidebarShape) else Modifier)
+        modifier.fillMaxHeight().shadow(if (colors.isDark) 0.dp else 10.dp, SidebarShape).clip(SidebarShape).background(sbBg)
+            .then(
+                if (colors.isDark || blurEnabled) {
+                    Modifier.border(0.85.dp, colors.hairline.copy(alpha = if (blurEnabled) 0.9f else 1f), SidebarShape)
+                } else Modifier,
+            )
             // Taps on empty space must not reach the scrim behind.
             .pointerInput(Unit) { detectTapGestures { } }
             .statusBarsPadding().navigationBarsPadding()
@@ -827,7 +832,7 @@ private fun Sidebar(
         Column(
             Modifier.fillMaxWidth()
                 .clip(SidebarAreaShape)
-                .background(colors.canvas)
+                .background(cardGlassBg)
                 .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, SidebarAreaShape) else Modifier),
         ) {
             val profileSelected = route == "profile"
@@ -900,7 +905,7 @@ private fun Sidebar(
             val isSignedInAnm = syncSession.isSupabaseActive && syncSession.profile?.role == StaffRole.ANM
             val noAshaLabel = stringResource(R.string.sync_area_no_asha)
             Column(
-                Modifier.fillMaxWidth().clip(SidebarAreaShape).background(colors.canvas)
+                Modifier.fillMaxWidth().clip(SidebarAreaShape).background(cardGlassBg)
                     .then(if (colors.isDark) Modifier.border(0.5.dp, colors.hairline, SidebarAreaShape) else Modifier),
             ) {
                 areas.forEachIndexed { index, area ->

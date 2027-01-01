@@ -31,6 +31,16 @@ data class RecoveryLookupResult(
     val lockedSeconds: Int = 0,
 )
 
+data class PhotoRestoreRequest(
+    val id: String,
+    val teamId: String,
+    val areaUuid: String,
+    val pwUuid: String,
+    val photoName: String,
+    val requesterUserId: String,
+    val status: String,
+)
+
 data class RecoveryResetResult(
     val ok: Boolean,
     val error: String = "",
@@ -466,6 +476,117 @@ class SupabaseClient(
             return true
         }
     }
+
+    // ---------- Ephemeral Peer Photo Restore Queue ----------
+    fun fetchPendingPeerPhotoRequests(
+        accessToken: String,
+        teamId: String,
+        excludeUserId: String,
+        limit: Int = 30,
+    ): List<PhotoRestoreRequest> {
+        ensureConfigured()
+        val url = "${config.restBaseUrl}/photo_restore_requests".toHttpUrl().newBuilder()
+            .addQueryParameter("team_id", "eq.$teamId")
+            .addQueryParameter("status", "eq.PENDING")
+            .addQueryParameter("requester_user_id", "neq.$excludeUserId")
+            .addQueryParameter("select", "id,team_id,area_uuid,pw_uuid,photo_name,requester_user_id,status")
+            .addQueryParameter("order", "created_at.asc")
+            .addQueryParameter("limit", limit.toString())
+            .build()
+        val req = authedBuilder(url, accessToken).get().build()
+        val arr = executeJsonArray(req)
+        return List(arr.length()) { idx -> parsePhotoRestoreRequest(arr.getJSONObject(idx)) }
+    }
+
+    fun fetchMyPhotoRequests(
+        accessToken: String,
+        teamId: String,
+        myUserId: String,
+        limit: Int = 200,
+    ): List<PhotoRestoreRequest> {
+        ensureConfigured()
+        val url = "${config.restBaseUrl}/photo_restore_requests".toHttpUrl().newBuilder()
+            .addQueryParameter("team_id", "eq.$teamId")
+            .addQueryParameter("requester_user_id", "eq.$myUserId")
+            .addQueryParameter("select", "id,team_id,area_uuid,pw_uuid,photo_name,requester_user_id,status")
+            .addQueryParameter("order", "created_at.asc")
+            .addQueryParameter("limit", limit.toString())
+            .build()
+        val req = authedBuilder(url, accessToken).get().build()
+        val arr = executeJsonArray(req)
+        return List(arr.length()) { idx -> parsePhotoRestoreRequest(arr.getJSONObject(idx)) }
+    }
+
+    fun upsertPhotoRestoreRequests(accessToken: String, rows: JSONArray) {
+        ensureConfigured()
+        if (rows.length() == 0) return
+        val url = "${config.restBaseUrl}/photo_restore_requests".toHttpUrl().newBuilder()
+            .addQueryParameter("on_conflict", "team_id,photo_name,requester_user_id")
+            .build()
+        val req = authedBuilder(url, accessToken)
+            .header("Prefer", "resolution=ignore-duplicates,return=minimal")
+            .post(rows.toString().toRequestBody(JSON_MEDIA))
+            .build()
+        executeEmpty(req)
+    }
+
+    fun markPhotoRequestUploaded(accessToken: String, requestId: String, fulfilledByUserId: String) {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("status", "UPLOADED")
+            .put("fulfilled_by", fulfilledByUserId)
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/photo_restore_requests".toHttpUrl().newBuilder()
+            .addQueryParameter("id", "eq.$requestId")
+            .build()
+        val req = authedBuilder(url, accessToken)
+            .header("Prefer", "return=minimal")
+            .patch(body)
+            .build()
+        executeEmpty(req)
+    }
+
+    fun deletePhotoRestoreRequest(accessToken: String, requestId: String) {
+        ensureConfigured()
+        val url = "${config.restBaseUrl}/photo_restore_requests".toHttpUrl().newBuilder()
+            .addQueryParameter("id", "eq.$requestId")
+            .build()
+        val req = authedBuilder(url, accessToken)
+            .header("Prefer", "return=minimal")
+            .delete()
+            .build()
+        executeEmpty(req)
+    }
+
+    fun deletePhotoRestoreRequestByKey(
+        accessToken: String,
+        teamId: String,
+        photoName: String,
+        requesterUserId: String,
+    ) {
+        ensureConfigured()
+        val url = "${config.restBaseUrl}/photo_restore_requests".toHttpUrl().newBuilder()
+            .addQueryParameter("team_id", "eq.$teamId")
+            .addQueryParameter("photo_name", "eq.$photoName")
+            .addQueryParameter("requester_user_id", "eq.$requesterUserId")
+            .build()
+        val req = authedBuilder(url, accessToken)
+            .header("Prefer", "return=minimal")
+            .delete()
+            .build()
+        executeEmpty(req)
+    }
+
+    private fun parsePhotoRestoreRequest(obj: JSONObject): PhotoRestoreRequest = PhotoRestoreRequest(
+        id = obj.getString("id"),
+        teamId = obj.getString("team_id"),
+        areaUuid = obj.getString("area_uuid"),
+        pwUuid = obj.getString("pw_uuid"),
+        photoName = obj.getString("photo_name"),
+        requesterUserId = obj.getString("requester_user_id"),
+        status = obj.optString("status", "PENDING"),
+    )
 
     private fun storageObjectUrl(objectPath: String) =
         "${config.storageBaseUrl}/object/${SyncConfig.PHOTO_BUCKET}".toHttpUrl().newBuilder().apply {

@@ -18,8 +18,8 @@
     <string name="notif_open_settings">Settings</string>
 
     <!-- Area-wise ASHA & Team sync feed -->
-    <string name="notif_sec_asha_feed">ASHA &amp; Team Updates</string>
-    <string name="notif_sec_asha_feed_empty">No recent ASHA sync updates yet. When an ASHA registers a new mother or enters ANC, Delivery, PNC, or HBNC visits, her area-wise summary appears here.</string>
+    <string name="notif_sec_asha_feed">Team &amp; ASHA Updates</string>
+    <string name="notif_sec_asha_feed_empty">No recent team sync updates yet. When your ANM or ASHA registers a new mother or enters ANC, Delivery, PNC, or HBNC visits, the area-wise summary appears here.</string>
     <string name="notif_source_cloud">Cloud Sync</string>
     <string name="notif_source_whatsapp">WhatsApp</string>
     <string name="notif_new_pw_badge">+%1$d New PW</string>

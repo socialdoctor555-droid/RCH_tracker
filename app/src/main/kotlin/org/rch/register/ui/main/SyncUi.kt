@@ -263,10 +263,13 @@ fun TeamSyncSettingsSection(
                                 scope.launch {
                                     val res = container.syncManager.syncNow()
                                     if (res.ok) {
-                                        onMessage(
-                                            String.format(syncOkFmt, res.pulled, res.pushed, res.photosUploaded),
-                                            false,
-                                        )
+                                        val baseMsg = String.format(syncOkFmt, res.pulled, res.pushed, res.photosUploaded)
+                                        val extra = buildList {
+                                            if (res.photosBackedUp > 0) add("${res.photosBackedUp} backed up locally")
+                                            if (res.photosRequested > 0) add("${res.photosRequested} requested from team")
+                                        }
+                                        val finalMsg = if (extra.isEmpty()) baseMsg else "$baseMsg · ${extra.joinToString(" · ")}"
+                                        onMessage(finalMsg, false)
                                     } else {
                                         onMessage(
                                             String.format(syncFailFmt, res.error ?: "Unknown error"),
@@ -600,8 +603,13 @@ private fun TeamSyncSignInSheet(
                                 val syncRes = container.syncManager.syncNow()
                                 busy = false
                                 if (syncRes.ok) {
+                                    val baseMsg = String.format(syncOkFmt, syncRes.pulled, syncRes.pushed, syncRes.photosUploaded)
+                                    val extra = buildList {
+                                        if (syncRes.photosBackedUp > 0) add("${syncRes.photosBackedUp} backed up locally")
+                                        if (syncRes.photosRequested > 0) add("${syncRes.photosRequested} requested from team")
+                                    }
                                     onSignedIn(
-                                        String.format(syncOkFmt, syncRes.pulled, syncRes.pushed, syncRes.photosUploaded),
+                                        if (extra.isEmpty()) baseMsg else "$baseMsg · ${extra.joinToString(" · ")}",
                                         false,
                                     )
                                 } else {
