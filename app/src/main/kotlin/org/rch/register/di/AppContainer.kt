@@ -151,7 +151,7 @@ class AppContainer(context: Context) {
      * Called when the user backgrounds the app: cancels any redundant background sync job if
      * nothing is pending locally and trims memory/sockets immediately.
      */
-    fun onAppBackgrounded() {
+    suspend fun onAppBackgrounded() {
         if (databaseLazy.isInitialized() && dbOpened) {
             val pending = runCatching { databaseLazy.value.syncDao().pendingTotalCount() }.getOrDefault(0)
             if (pending == 0) {
