@@ -1,7 +1,5 @@
 package org.rch.register.domain
 
-import org.json.JSONArray
-import org.json.JSONObject
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -48,6 +46,7 @@ data class ObstetricSummary(
 
 /**
  * Encodes/decodes structured previous-pregnancy cards inside `previousComplicationsNotes`
+ * using pure Kotlin (zero Android runtime dependencies so JVM unit tests run cleanly)
  * with zero Room schema changes, while auto-deriving G-P-L-A and MoHFW high-risk flags.
  */
 object ObstetricHistory {
@@ -68,16 +67,53 @@ object ObstetricHistory {
         COMP_OTHER,
     )
 
+    private fun esc(raw: String): String {
+        val sb = StringBuilder(raw.length)
+        for (ch in raw) {
+            when (ch) {
+                '%' -> sb.append("%25")
+                '|' -> sb.append("%7C")
+                ';' -> sb.append("%3B")
+                ',' -> sb.append("%2C")
+                '[' -> sb.append("%5B")
+                ']' -> sb.append("%5D")
+                '\n' -> sb.append("%0A")
+                '\r' -> Unit
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun unesc(raw: String): String {
+        if ('%' !in raw) return raw
+        val sb = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            if (raw[i] == '%' && i + 2 < raw.length) {
+                val hex = raw.substring(i + 1, i + 3)
+                val code = hex.toIntOrNull(16)
+                if (code != null) {
+                    sb.append(code.toChar())
+                    i += 3
+                    continue
+                }
+            }
+            sb.append(raw[i])
+            i++
+        }
+        return sb.toString()
+    }
+
     fun extractPlainNotes(raw: String): String {
         val start = raw.indexOf(MARKER_PREFIX)
         if (start < 0) return raw.trim()
         val end = raw.indexOf(MARKER_SUFFIX, start + MARKER_PREFIX.length)
-        val cleaned = if (end > start) {
+        return if (end > start) {
             (raw.substring(0, start) + raw.substring(end + 1)).trim()
         } else {
             raw.substring(0, start).trim()
         }
-        return cleaned
     }
 
     fun parseRecords(raw: String): List<PreviousPregnancyRecord> {
@@ -85,64 +121,66 @@ object ObstetricHistory {
         if (start < 0) return emptyList()
         val end = raw.indexOf(MARKER_SUFFIX, start + MARKER_PREFIX.length)
         if (end <= start) return emptyList()
-        val jsonText = raw.substring(start + MARKER_PREFIX.length, end)
-        return runCatching {
-            val arr = JSONArray(jsonText)
-            List(arr.length()) { i ->
-                val obj = arr.getJSONObject(i)
-                val outcome = runCatching {
-                    PrevPregnancyOutcome.valueOf(obj.optString("o", PrevPregnancyOutcome.LIVE_BIRTH.name))
-                }.getOrDefault(PrevPregnancyOutcome.LIVE_BIRTH)
-                val mode = runCatching {
-                    PreviousDelivery.valueOf(obj.optString("m", PreviousDelivery.NORMAL.name))
-                }.getOrDefault(PreviousDelivery.NORMAL)
-                val abType = runCatching {
-                    PrevAbortionType.valueOf(obj.optString("at", PrevAbortionType.SPONTANEOUS.name))
-                }.getOrDefault(PrevAbortionType.SPONTANEOUS)
-                val compsArr = obj.optJSONArray("c")
-                val comps = LinkedHashSet<String>()
-                if (compsArr != null) {
-                    for (j in 0 until compsArr.length()) {
-                        val c = compsArr.optString(j, "").trim()
-                        if (c.isNotEmpty()) comps.add(c)
-                    }
-                }
-                PreviousPregnancyRecord(
-                    index = obj.optInt("i", i + 1),
-                    outcome = outcome,
-                    deliveryMode = mode,
-                    deliveryDateIso = obj.optString("d", ""),
-                    birthWeightKg = obj.optString("w", ""),
-                    abortionType = abType,
-                    complications = comps,
-                )
+        val payload = raw.substring(start + MARKER_PREFIX.length, end).trim()
+        if (payload.isEmpty()) return emptyList()
+
+        return payload.split(';').mapIndexedNotNull { idx, entry ->
+            if (entry.isBlank()) return@mapIndexedNotNull null
+            val parts = entry.split('|')
+            if (parts.size < 2) return@mapIndexedNotNull null
+            val recIndex = parts.getOrNull(0)?.toIntOrNull() ?: (idx + 1)
+            val outcome = runCatching {
+                PrevPregnancyOutcome.valueOf(parts.getOrNull(1).orEmpty())
+            }.getOrDefault(PrevPregnancyOutcome.LIVE_BIRTH)
+            val mode = runCatching {
+                PreviousDelivery.valueOf(parts.getOrNull(2).orEmpty())
+            }.getOrDefault(if (outcome == PrevPregnancyOutcome.ABORTION) PreviousDelivery.NONE else PreviousDelivery.NORMAL)
+            val dateIso = unesc(parts.getOrNull(3).orEmpty()).trim()
+            val birthWt = unesc(parts.getOrNull(4).orEmpty()).trim()
+            val abType = runCatching {
+                PrevAbortionType.valueOf(parts.getOrNull(5).orEmpty())
+            }.getOrDefault(PrevAbortionType.SPONTANEOUS)
+            val compsRaw = parts.getOrNull(6).orEmpty()
+            val comps = if (compsRaw.isBlank()) {
+                emptySet()
+            } else {
+                compsRaw.split(',').mapNotNull { token ->
+                    unesc(token).trim().takeIf { it.isNotEmpty() }
+                }.toCollection(LinkedHashSet())
             }
-        }.getOrDefault(emptyList())
+            PreviousPregnancyRecord(
+                index = recIndex,
+                outcome = outcome,
+                deliveryMode = mode,
+                deliveryDateIso = dateIso,
+                birthWeightKg = birthWt,
+                abortionType = abType,
+                complications = comps,
+            )
+        }
     }
 
     fun encode(plainNotes: String, records: List<PreviousPregnancyRecord>): String {
         val cleanNotes = extractPlainNotes(plainNotes)
         if (records.isEmpty()) return cleanNotes
-        val arr = JSONArray()
-        records.forEachIndexed { idx, rec ->
-            val obj = JSONObject()
-                .put("i", idx + 1)
-                .put("o", rec.outcome.name)
-            if (rec.isDelivery) {
-                obj.put("m", rec.deliveryMode.name)
-                if (rec.birthWeightKg.isNotBlank()) obj.put("w", rec.birthWeightKg.trim())
-                if (rec.complications.isNotEmpty()) {
-                    val cArr = JSONArray()
-                    rec.complications.forEach { cArr.put(it) }
-                    obj.put("c", cArr)
-                }
-            } else {
-                obj.put("at", rec.abortionType.name)
-            }
-            if (rec.deliveryDateIso.isNotBlank()) obj.put("d", rec.deliveryDateIso.trim())
-            arr.put(obj)
-        }
-        val block = "$MARKER_PREFIX$arr$MARKER_SUFFIX"
+        val encodedBody = records.mapIndexed { idx, rec ->
+            val mode = if (rec.isDelivery) rec.deliveryMode.name else PreviousDelivery.NONE.name
+            val wt = if (rec.isDelivery) esc(rec.birthWeightKg.trim()) else ""
+            val abType = if (rec.isDelivery) "" else rec.abortionType.name
+            val comps = if (rec.isDelivery && rec.complications.isNotEmpty()) {
+                rec.complications.joinToString(",") { esc(it.trim()) }
+            } else ""
+            listOf(
+                (idx + 1).toString(),
+                rec.outcome.name,
+                mode,
+                esc(rec.deliveryDateIso.trim()),
+                wt,
+                abType,
+                comps,
+            ).joinToString("|")
+        }.joinToString(";")
+        val block = "$MARKER_PREFIX$encodedBody$MARKER_SUFFIX"
         return if (cleanNotes.isEmpty()) block else "$cleanNotes\n$block"
     }
 
