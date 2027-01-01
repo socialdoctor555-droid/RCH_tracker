@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/e-maatrini-banner.png" alt="Maatrini — Maternal, Antenatal & Newborn Register" width="100%" />
+<img src="docs/maatrini-banner.png" alt="Maatrini — Maternal, Antenatal & Newborn Register" width="100%" />
 
 # 🌸 Maatrini
 
