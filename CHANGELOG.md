@@ -2,6 +2,14 @@
 
 All notable changes to **e-Maatrini** are documented in this file.
 
+## [5.0.1-beta] — 2027-01-01
+
+### 120 Hz Performance & Smoothness Optimizations
+- **Zero-Recomposition Control Animations:** Deferred `animate*AsState` reads out of Compose Composition into layout, draw, and `graphicsLayer` phases across `CupertinoSegmentedControl`, `CupertinoSwitch`, `CollapsibleGroupedSection`, `CupertinoTopBar`, and `CupertinoTextField` (eliminating per-frame recompositions during tab switches, focus rings, and scroll header transitions).
+- **Single-Pass Draw-Phase Sidebar Blur:** Replaced composition-phase drawer blur with `Modifier.iosDrawerBackdropLayer` using native Android 12+ `BlurEffect` inside a single `graphicsLayer` pass, detaching automatically when the side menu is closed.
+- **Settle-Once Scroll Motion:** Added a bounded `SettledScrollCache` (256 entries) to `iosScrollMotion()` so list cards animate once on first reveal and drop their hardware layer after settling.
+- **Verified Runtime Gains (OnePlus Pad 2, 120 Hz, `speed-profile`):** Cut janky frames by 66% (`3.83% → 1.30%`), brought 90th-percentile frame time to `7 ms` (under the `8.3 ms` 120 Hz deadline), reduced GPU 95th percentile to `3 ms`, and confirmed `0.0%` idle CPU across all threads (`~54 MB` PSS, `6.9 MB` ARM-only release APK).
+
 ## [5.0.0-beta.1] — 2027-01-01
 
 ### Team Governance & Device Security
