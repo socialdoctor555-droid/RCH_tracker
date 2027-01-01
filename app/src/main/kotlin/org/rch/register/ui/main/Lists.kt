@@ -738,21 +738,58 @@ fun FilteredList(
                 item(key = "filters") {
                     CupertinoSegmentedControl(filters, filter, { filter = it }, Modifier.padding(vertical = 12.dp))
                 }
-                if (shown.isEmpty()) item(key = "empty") { EmptyNote(stringResource(R.string.empty_list)) }
-                // Lazy: an area can hold hundreds of records.
-                val lastIndex = shown.lastIndex
-                itemsIndexed(
-                    items = shown,
-                    key = { _, item -> item.woman.id },
-                    contentType = { _, _ -> "woman_row" },
-                ) { index, item ->
-                    val rowShape = groupedRowShape(index, lastIndex)
-                    Column(
-                        Modifier.fillMaxWidth().iosScrollMotion("fl_${item.woman.id}").clip(rowShape)
-                            .background(Pink.colors.surface),
-                    ) {
-                        if (index > 0) Hairline(startInset = 68.dp)
-                        WomanRow(container, item, areaNames[item.woman.areaId].orEmpty()) { onWoman(item.woman.id) }
+                if (shown.isEmpty()) {
+                    item(key = "empty") { EmptyNote(stringResource(R.string.empty_list)) }
+                } else if (areaId == null) {
+                    val unassignedArea = "Unassigned Area"
+                    val byArea = shown
+                        .groupBy { areaNames[it.woman.areaId]?.takeIf { n -> n.isNotBlank() } ?: unassignedArea }
+                        .entries
+                        .sortedBy { it.key.lowercase() }
+                    byArea.forEach { (areaTitle, areaWomen) ->
+                        item(key = "area_hdr_$areaTitle", contentType = "area_header") {
+                            val c = Pink.colors
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PinkIcon(R.drawable.ic_location, null, tint = c.accentDeep, size = 15.dp)
+                                PinkText(areaTitle, Modifier.weight(1f), style = PinkType.headline, color = c.textPrimary, maxLines = 1)
+                                Pill("${areaWomen.size}", Tone(c.accentDeep, c.accentSoft))
+                            }
+                        }
+                        val lastIndex = areaWomen.lastIndex
+                        itemsIndexed(
+                            items = areaWomen,
+                            key = { _, item -> "fl_${areaTitle}_${item.woman.id}" },
+                            contentType = { _, _ -> "woman_row" },
+                        ) { index, item ->
+                            val rowShape = groupedRowShape(index, lastIndex)
+                            Column(
+                                Modifier.fillMaxWidth().iosScrollMotion("fl_${item.woman.id}").clip(rowShape)
+                                    .background(Pink.colors.surface),
+                            ) {
+                                if (index > 0) Hairline(startInset = 68.dp)
+                                WomanRow(container, item, areaName = "") { onWoman(item.woman.id) }
+                            }
+                        }
+                    }
+                } else {
+                    val lastIndex = shown.lastIndex
+                    itemsIndexed(
+                        items = shown,
+                        key = { _, item -> item.woman.id },
+                        contentType = { _, _ -> "woman_row" },
+                    ) { index, item ->
+                        val rowShape = groupedRowShape(index, lastIndex)
+                        Column(
+                            Modifier.fillMaxWidth().iosScrollMotion("fl_${item.woman.id}").clip(rowShape)
+                                .background(Pink.colors.surface),
+                        ) {
+                            if (index > 0) Hairline(startInset = 68.dp)
+                            WomanRow(container, item, areaName = "") { onWoman(item.woman.id) }
+                        }
                     }
                 }
             }

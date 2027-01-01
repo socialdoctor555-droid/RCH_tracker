@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Max 2 Devices Per Account Confirmation -->
+    <string name="v5_device_limit_title">2-Device Limit Reached</string>
+    <string name="v5_device_limit_body">This account is already signed in on %1$d devices (maximum %2$d allowed per ANM/ASHA account). To sign in on this phone, your previous devices must be logged out.</string>
+    <string name="v5_device_limit_active_header">Currently signed-in devices</string>
+    <string name="v5_device_limit_confirm">Log out previous &amp; sign in</string>
+
+    <!-- Multi-ANM (Max 3) & Multi-ASHA per Area (Max 5) Team Limits -->
+    <string name="v5_team_capacity_pill_anm">ANMs: %1$d / 3</string>
+    <string name="v5_team_capacity_pill_asha">Max 5 ASHAs / Area</string>
+    <string name="v5_team_equal_rights_hint">Up to 3 active ANMs can manage one Sub-Centre with equal rights to add, edit, and delete mothers, areas, and staff. Up to 5 ASHAs can be allotted to a single Area.</string>
+    <string name="v5_area_asha_count">%1$d / 5 ASHAs</string>
+    <string name="v5_area_asha_full">5 / 5 ASHAs · Full</string>
+    <string name="v5_err_max_anm">Maximum 3 active ANMs are allowed per Sub-Centre.</string>
+    <string name="v5_err_max_asha_area">Maximum 5 active ASHAs can be allotted to a single Area.</string>
+    <string name="v5_invite_anm_limit_tip">Up to 3 active ANMs can share this Sub-Centre with equal add, edit, and delete rights.</string>
+    <string name="v5_invite_asha_limit_tip">Up to 5 active ASHAs can be allotted to the same Area. All allotted ASHA names appear in the Sidebar.</string>
+
+    <!-- Strict Form Validation & Pickers -->
+    <string name="v5_age_auto_placeholder">Calculated from DOB</string>
+    <string name="v5_dob_legacy_hint">Stored age: %1$d yrs — select Date of birth to update</string>
+    <string name="v5_err_no_digits_name">Numbers are not allowed in names</string>
+    <string name="v5_err_mobile_10">Mobile number must be exactly 10 digits</string>
+    <string name="v5_err_abha_14">ABHA ID must be exactly 14 digits</string>
+    <string name="v5_err_aadhaar_12">Aadhaar number must be exactly 12 digits</string>
+    <string name="v5_err_height_range">Enter height between 50 and 250 cm (max 3 digits)</string>
+    <string name="v5_err_weight_range">Enter weight between 20 and 250 kg (max 3 digits)</string>
+    <string name="v5_err_baby_weight_range">Enter baby weight between 0.3 and 8.0 kg</string>
+    <string name="v5_err_bp_range">Enter a valid blood pressure value (max 3 digits)</string>
+    <string name="v5_err_pulse_range">Enter pulse between 30 and 250 bpm</string>
+    <string name="v5_err_hb_range">Enter Hb between 1.0 and 25.0 g/dL</string>
+    <string name="v5_err_sugar_range">Enter blood sugar between 20 and 999 mg/dL</string>
+    <string name="v5_err_fh_range">Enter fundal height between 5 and 60 cm</string>
+    <string name="v5_err_ag_range">Enter abdominal girth between 30 and 200 cm</string>
+    <string name="v5_err_fhs_range">Enter FHS rate between 60 and 240 bpm</string>
+    <string name="v5_err_temp_range">Enter temperature between 30.0 and 45.0 °C</string>
+    <string name="v5_wheel_scroll_hint">Scroll or tap a number (up to %1$d)</string>
+    <string name="v5_area_group_count">%1$d</string>
+    <string name="v5_area_unassigned">Unassigned Area</string>
+</resources>

@@ -1,6 +1,7 @@
 package org.rch.register.data.sync
 
 import android.content.Context
+import android.os.Build
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.room.withTransaction
@@ -27,6 +28,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.rch.register.data.db.*
 import org.rch.register.data.photo.PhotoStore
+import org.rch.register.domain.InputValidators
 import org.rch.register.domain.SyncState
 import org.rch.register.security.KeystoreCrypto
 import java.util.concurrent.TimeUnit
@@ -77,10 +79,19 @@ class SyncManager(
 
     val sessionState: StateFlow<SyncSessionState> = session.state
 
+    private fun currentDeviceName(): String {
+        val mfg = Build.MANUFACTURER.orEmpty().trim()
+        val model = Build.MODEL.orEmpty().trim()
+        return if (model.startsWith(mfg, ignoreCase = true)) model
+        else listOf(mfg.replaceFirstChar { it.uppercase() }, model).filter { it.isNotBlank() }.joinToString(" ")
+            .ifBlank { "Android device" }
+    }
+
     suspend fun signIn(
         email: String,
         password: String,
         teamPassphrase: CharArray,
+        forceLogoutOtherDevices: Boolean = false,
     ): Result<StaffProfile> = withContext(Dispatchers.IO) {
         try {
             require(email.isNotBlank() && password.isNotEmpty()) { "Email and password are required" }
@@ -89,6 +100,19 @@ class SyncManager(
             val profile = client.fetchStaffProfile(auth.accessToken, auth.userId, auth.email)
             if (!profile.isActive) {
                 throw SyncAuthException("This staff account has been deactivated by the ANM.")
+            }
+            val deviceReg = client.registerStaffDevice(
+                accessToken = auth.accessToken,
+                deviceId = session.getOrCreateDeviceId(),
+                deviceName = currentDeviceName(),
+                forceLogoutOthers = forceLogoutOtherDevices,
+            )
+            if (deviceReg.deviceLimitReached) {
+                throw DeviceLimitException(
+                    activeDevices = deviceReg.activeDevices,
+                    maxDevices = deviceReg.maxDevices,
+                    message = "Already signed in on ${deviceReg.maxDevices} devices.",
+                )
             }
             val prevTeamId = session.state.value.profile?.teamId
             val prevUserId = session.state.value.profile?.userId
@@ -195,6 +219,14 @@ class SyncManager(
         if (prevTeamId != null && (prevTeamId != profile.teamId || prevUserId != profile.userId)) {
             dbProvider().syncDao().clearCursors()
         }
+        runCatching {
+            client.registerStaffDevice(
+                accessToken = auth.accessToken,
+                deviceId = session.getOrCreateDeviceId(),
+                deviceName = currentDeviceName(),
+                forceLogoutOthers = false,
+            )
+        }
         session.saveAuthTokens(auth.accessToken, auth.refreshToken, auth.expiresAtEpochSec, auth.email, auth.userId)
         session.saveProfile(profile)
         session.saveTeamPassphrase(teamPassphrase, profile.teamId)
@@ -297,6 +329,12 @@ class SyncManager(
 
     suspend fun signOut() = withContext(Dispatchers.IO) {
         cancelScheduledSync()
+        runCatching {
+            val token = session.getAccessToken()
+            if (!token.isNullOrBlank()) {
+                client.unregisterStaffDevice(token, session.getOrCreateDeviceId())
+            }
+        }
         clearTransientCaches()
         runCatching { dbProvider().syncDao().clearCursors() }
         profileActivity?.clearTeamPassphrase(session.state.value.profile?.userId)
@@ -319,6 +357,22 @@ class SyncManager(
         runCatching {
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can change staff access." }
+            if (active) {
+                val staff = client.fetchTeamStaff(token, profile.teamId)
+                val target = staff.firstOrNull { it.userId == targetUserId }
+                if (target?.role == StaffRole.ANM &&
+                    AreaAshaFormatter.countActiveAnms(staff, excludeUserId = targetUserId) >= InputValidators.MAX_CO_ANMS
+                ) {
+                    throw SyncException("Maximum 3 active ANMs are allowed per Sub-Centre.")
+                }
+                val areaUuid = target?.assignedAreaUuid
+                if (target?.role == StaffRole.ASHA && !areaUuid.isNullOrBlank()) {
+                    val count = AreaAshaFormatter.countActiveAshasPerArea(staff, excludeUserId = targetUserId)[areaUuid] ?: 0
+                    if (count >= InputValidators.MAX_ASHAS_PER_AREA) {
+                        throw SyncException("Maximum 5 active ASHAs can be allotted to a single Area.")
+                    }
+                }
+            }
             client.updateStaffMember(token, targetUserId, isActive = active)
             refreshAreaAshaCache(token, profile, force = true)
         }
@@ -328,6 +382,13 @@ class SyncManager(
         runCatching {
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can assign areas." }
+            if (!areaUuid.isNullOrBlank()) {
+                val staff = client.fetchTeamStaff(token, profile.teamId)
+                val count = AreaAshaFormatter.countActiveAshasPerArea(staff, excludeUserId = targetUserId)[areaUuid] ?: 0
+                if (count >= InputValidators.MAX_ASHAS_PER_AREA) {
+                    throw SyncException("Maximum 5 active ASHAs can be allotted to a single Area.")
+                }
+            }
             client.updateStaffMember(token, targetUserId, assignedAreaUuid = areaUuid, updateArea = true)
             refreshAreaAshaCache(token, profile, force = true)
         }
@@ -337,6 +398,12 @@ class SyncManager(
         runCatching {
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can change staff roles." }
+            if (newRole == StaffRole.ANM) {
+                val staff = client.fetchTeamStaff(token, profile.teamId)
+                if (AreaAshaFormatter.countActiveAnms(staff, excludeUserId = targetUserId) >= InputValidators.MAX_CO_ANMS) {
+                    throw SyncException("Maximum 3 active ANMs are allowed per Sub-Centre.")
+                }
+            }
             client.promoteStaffRole(token, targetUserId, newRole)
             refreshAreaAshaCache(token, profile, force = true)
         }
@@ -351,6 +418,16 @@ class SyncManager(
         runCatching {
             val (token, profile) = ensureValidSession()
             require(profile.role == StaffRole.ANM) { "Only ANM can generate invite codes." }
+            val staff = client.fetchTeamStaff(token, profile.teamId)
+            if (role == StaffRole.ANM && AreaAshaFormatter.countActiveAnms(staff) >= InputValidators.MAX_CO_ANMS) {
+                throw SyncException("Maximum 3 active ANMs are allowed per Sub-Centre.")
+            }
+            if (role == StaffRole.ASHA && !areaUuid.isNullOrBlank()) {
+                val count = AreaAshaFormatter.countActiveAshasPerArea(staff)[areaUuid] ?: 0
+                if (count >= InputValidators.MAX_ASHAS_PER_AREA) {
+                    throw SyncException("Maximum 5 active ASHAs can be allotted to a single Area.")
+                }
+            }
             client.createTeamInvite(token, role, areaUuid, expiresDays, maxUses)
         }
     }
@@ -634,13 +711,11 @@ class SyncManager(
         if (!force && lastStaffCacheRefreshAtMs > 0L && nowMs - lastStaffCacheRefreshAtMs < STAFF_CACHE_TTL_MS) {
             return
         }
-        if (profile.role == StaffRole.ANM) {
-            runCatching { client.fetchTeamStaff(token, profile.teamId) }
-                .onSuccess { staff ->
-                    session.saveAreaAshaMap(AreaAshaFormatter.buildAreaAshaMap(staff))
-                    lastStaffCacheRefreshAtMs = nowMs
-                }
-        } else {
+        val fetched = runCatching { client.fetchTeamStaff(token, profile.teamId) }.getOrNull()
+        if (!fetched.isNullOrEmpty()) {
+            session.saveAreaAshaMap(AreaAshaFormatter.buildAreaAshaMap(fetched))
+            lastStaffCacheRefreshAtMs = nowMs
+        } else if (profile.role == StaffRole.ASHA) {
             session.saveAreaAshaMap(AreaAshaFormatter.buildAreaAshaMap(listOf(profile)))
             lastStaffCacheRefreshAtMs = nowMs
         }
@@ -680,6 +755,18 @@ class SyncManager(
             session.signOut()
             cancelScheduledSync()
             throw SyncAuthException("Access revoked by ANM.")
+        }
+        val devCheck = client.verifyStaffDevice(token, session.getOrCreateDeviceId(), currentDeviceName())
+        if (!devCheck.allowed) {
+            clearTransientCaches()
+            profileActivity?.clearTeamPassphrase(currentProfile.userId)
+            session.signOut()
+            cancelScheduledSync()
+            throw SyncAuthException(
+                devCheck.reason.ifBlank {
+                    "Signed out because this account logged in on another device (max 2 devices)."
+                },
+            )
         }
         lastProfileVerifiedAtMs = nowMs
         if (latestProfile != currentProfile) {

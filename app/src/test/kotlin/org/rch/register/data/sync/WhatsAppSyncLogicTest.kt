@@ -2,6 +2,7 @@ package org.rch.register.data.sync
 
 import org.junit.Assert.*
 import org.junit.Test
+import org.rch.register.domain.InputValidators
 import org.rch.register.domain.SyncState
 import org.rch.register.ui.cupertino.AnimationLevel
 import org.rch.register.ui.cupertino.MotionStore
@@ -425,6 +426,47 @@ class WhatsAppSyncLogicTest {
                 uploadedByThisDevice = false,
                 savedLocally = true,
             ),
+        )
+    }
+
+    @Test
+    fun v5InputValidators_enforceNameNoDigits_idDigitCaps_vitals_andMultiAshaFormatting() {
+        assertEquals("Priya Devi", InputValidators.filterPersonName("Priya123 Devi45"))
+        assertEquals("மீனா", InputValidators.filterPersonName("மீனா987"))
+        assertTrue(InputValidators.containsDigits("Meena2"))
+        assertFalse(InputValidators.containsDigits("Meena Devi"))
+
+        assertEquals("9876543210", InputValidators.filterDigits("98765432109999", InputValidators.MOBILE_DIGITS))
+        assertEquals("12345678901234", InputValidators.filterDigits("ab1234567890123499", InputValidators.ABHA_DIGITS))
+        assertEquals("123456789012", InputValidators.filterDigits("123456789012345", InputValidators.AADHAAR_DIGITS))
+        assertTrue(InputValidators.isValidMobileOptional(""))
+        assertTrue(InputValidators.isValidMobileOptional("9876543210"))
+        assertFalse(InputValidators.isValidMobileOptional("98765"))
+        assertTrue(InputValidators.isValidAbhaOptional("12345678901234"))
+        assertFalse(InputValidators.isValidAbhaOptional("123456"))
+
+        assertEquals("158.5", InputValidators.filterDecimal("158.567", 3, 1))
+        assertEquals("558", InputValidators.filterDecimal("55888855228", 3, 1))
+        assertEquals("2.85", InputValidators.filterDecimal("2.859", 1, 2))
+        assertTrue(InputValidators.isValidHeightCm(155.5))
+        assertFalse(InputValidators.isValidHeightCm(558.0))
+        assertTrue(InputValidators.isValidAdultWeightKg(62.5))
+        assertFalse(InputValidators.isValidAdultWeightKg(558.0))
+
+        val staff = listOf(
+            StaffProfile("anm1", "a1@x", "t", "SC", "Kavita", StaffRole.ANM, null, true),
+            StaffProfile("anm2", "a2@x", "t", "SC", "Meera", StaffRole.ANM, null, true),
+            StaffProfile("u1", "s1@x", "t", "SC", "Asha One", StaffRole.ASHA, "area-1", true),
+            StaffProfile("u2", "s2@x", "t", "SC", "Radha", StaffRole.ASHA, "area-1", true),
+            StaffProfile("u3", "s3@x", "t", "SC", "Sita", StaffRole.ASHA, "area-1", true),
+            StaffProfile("u4", "s4@x", "t", "SC", "Geeta", StaffRole.ASHA, "area-1", true),
+            StaffProfile("u5", "s5@x", "t", "SC", "Lata", StaffRole.ASHA, "area-1", true),
+        )
+        assertEquals(2, AreaAshaFormatter.countActiveAnms(staff))
+        assertEquals(5, AreaAshaFormatter.countActiveAshasPerArea(staff)["area-1"])
+        assertEquals(
+            "ASHA One, Radha, Sita, Geeta, Lata",
+            AreaAshaFormatter.buildAreaAshaMap(staff)["area-1"],
         )
     }
 }

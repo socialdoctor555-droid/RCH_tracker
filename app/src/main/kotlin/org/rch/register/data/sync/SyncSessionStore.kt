@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import org.rch.register.security.KeystoreCrypto
+import java.util.UUID
 
 enum class StaffRole { ANM, ASHA }
 
@@ -122,6 +123,15 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
 
     private fun refreshState() {
         _state.value = loadState()
+    }
+
+    /** Stable random device identifier for enforcing max 2 logged-in devices per account. */
+    fun getOrCreateDeviceId(): String = synchronized(cacheLock) {
+        val existing = prefs.getString(K_DEVICE_ID, null)?.trim()
+        if (!existing.isNullOrEmpty() && existing.length >= 8) return existing
+        val created = UUID.randomUUID().toString()
+        prefs.edit().putString(K_DEVICE_ID, created).commit()
+        created
     }
 
     fun setSyncMode(mode: SyncMode) {
@@ -411,6 +421,7 @@ class SyncSessionStore(context: Context, private val crypto: KeystoreCrypto) {
     companion object {
         const val PREFS_NAME = "sync_session"
         private const val K_SYNC_MODE = "sync_mode"
+        private const val K_DEVICE_ID = "device_id"
         private const val K_ACCESS_TOKEN = "access_token"
         private const val K_REFRESH_TOKEN = "refresh_token"
         private const val K_EXPIRES_AT = "expires_at"

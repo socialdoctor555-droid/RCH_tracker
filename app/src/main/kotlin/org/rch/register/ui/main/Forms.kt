@@ -171,6 +171,13 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
     val errBadDate = stringResource(S.f_err_invalid_date)
     val errFuture = stringResource(S.f_err_future_date)
     val errAgeRange = stringResource(S.f_err_age_range)
+    val errNoDigitsName = stringResource(R.string.v5_err_no_digits_name)
+    val errMobile10 = stringResource(R.string.v5_err_mobile_10)
+    val errAbha14 = stringResource(R.string.v5_err_abha_14)
+    val errAadhaar12 = stringResource(R.string.v5_err_aadhaar_12)
+    val errHeightRange = stringResource(R.string.v5_err_height_range)
+    val errWeightRange = stringResource(R.string.v5_err_weight_range)
+    var aadhaarError by remember { mutableStateOf<String?>(null) }
 
     fun slotKey(slot: PhotoSlot) = when (slot) {
         PhotoSlot.PROFILE -> "profilePhotoPath"
@@ -231,9 +238,10 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         val edd = f.date("eddOverrideDate")
         val lmpDirect = f.date("lmpDate")
         val lmp = lmpDirect ?: edd?.let(container.rules::lmpFromEdd)
+        aadhaarError = null
         val registered = f.date("registrationDate")
         val dob = f.date("dateOfBirth")
-        val age = dob?.let { Period.between(it, now).years.coerceAtLeast(0) } ?: f.int("ageYears")
+        val age = dob?.let { Period.between(it, now).years.coerceAtLeast(0) }
         val area = f.text("areaId").toLongOrNull()
         val base = old ?: PregnantWomanEntity(
             recordUuid = UUID.randomUUID().toString(), areaId = 0, name = "", husbandOrGuardianName = "",
@@ -280,12 +288,26 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
 
         if (area == null) f.markError("areaId", errRequired)
         if (row.name.isEmpty()) f.markError("name", errRequired)
-        if (dob != null) {
-            if (age == null || age !in 10..60) f.markError("dateOfBirth", errAgeRange)
-        } else {
-            if (age == null) f.markError("ageYears", if ("ageYears" in f.badKeys) errBadNum else errRequired)
-            else if (age !in 10..60) f.markError("ageYears", errAgeRange)
+        else if (InputValidators.containsDigits(row.name)) f.markError("name", errNoDigitsName)
+        if (InputValidators.containsDigits(row.husbandOrGuardianName)) f.markError("husbandOrGuardianName", errNoDigitsName)
+        if (InputValidators.containsDigits(row.caste)) f.markError("caste", errNoDigitsName)
+        if (dob == null) {
+            f.markError("dateOfBirth", errRequired)
+        } else if (age == null || age !in 10..60) {
+            f.markError("dateOfBirth", errAgeRange)
         }
+        if (!InputValidators.isValidMobileOptional(row.mobileNumber)) {
+            f.markError("mobileNumber", errMobile10)
+        }
+        if (!InputValidators.isValidAbhaOptional(row.rchMcpId.orEmpty())) {
+            f.markError("rchMcpId", errAbha14)
+        }
+        if (!InputValidators.isValidAadhaarOptional(aadhaar)) {
+            aadhaarError = errAadhaar12
+            f.markError("aadhaarNumber", errAadhaar12)
+        }
+        if (!InputValidators.isValidHeightCm(row.heightCm)) f.markError("heightCm", errHeightRange)
+        if (!InputValidators.isValidAdultWeightKg(row.bookingWeightKg)) f.markError("bookingWeightKg", errWeightRange)
         if (registered == null) f.markError("registrationDate", errRequired)
         else if (registered.isAfter(now)) f.markError("registrationDate", errFuture)
         if (lmp == null) f.markError("lmpDate", errRequired)
@@ -297,7 +319,7 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
         }
 
         val secret = if (f.flag("removeAadhaar")) "" else aadhaar.ifEmpty { null }
-        if (f.errors.isEmpty()) {
+        if (f.errors.isEmpty() && aadhaarError == null) {
             model.save(row, secret, replacedOriginalPhotos.toList(), onDone)
         } else {
             if (f.errors.keys.any { it in ObstetricKeys }) obstetricExpanded = true
@@ -329,46 +351,60 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             onDelete = { slot -> updateDraftPhoto(slot, null) },
         )
 
+        val legacyDobHint = if (previewDob == null && old != null && old.dateOfBirth == null && old.ageYears > 0) {
+            stringResource(R.string.v5_dob_legacy_hint, old.ageYears)
+        } else null
         InsetGroupedSection(header = stringResource(S.sec_identity)) {
             row { f.Choice("areaId", S.f_areaId, areaOptions, optional = false) }
-            row { f.Input("name", S.f_name) }
-            row { f.Input("husbandOrGuardianName", S.f_husbandOrGuardianName) }
+            row { f.Input("name", S.f_name) { InputValidators.filterPersonName(it, 60) } }
+            row { f.Input("husbandOrGuardianName", S.f_husbandOrGuardianName) { InputValidators.filterPersonName(it, 60) } }
             row {
                 f.Date(
                     k = "dateOfBirth",
                     label = S.f_dateOfBirth,
-                    optional = true,
+                    optional = false,
                     minDate = today.minusYears(65),
                     maxDate = today.minusYears(10),
-                    defaultMonth = YearMonth.from(today.minusYears(22)),
+                    defaultMonth = YearMonth.from(today.minusYears(old?.ageYears?.toLong()?.coerceIn(14L, 55L) ?: 22L)),
                     startInMonthYearPicker = true,
-                    helperText = dobAgeHelper,
+                    helperText = dobAgeHelper ?: legacyDobHint,
                 )
             }
-            if (previewDob == null) {
-                row { f.Number("ageYears", S.f_ageYears) }
-            }
-            row { f.Input("caste", S.f_caste) }
-            row { f.Input("mobileNumber", S.f_mobileNumber, KeyboardType.Phone) }
-            row { f.Input("rchMcpId", S.f_rchMcpId) }
             row {
-                Column {
-                    CupertinoTextField(
-                        value = aadhaar,
-                        onValueChange = { v -> aadhaar = v.filter(Char::isDigit) },
-                        label = stringResource(S.f_aadhaar),
-                        inline = true,
-                        keyboardOptions = NumberKeyboard,
-                    )
-                    if (aadhaar.isNotEmpty() && aadhaar.length != 12) {
-                        PinkText(
-                            stringResource(S.aadhaar_length_warning),
-                            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                            PinkType.footnote,
-                            Pink.colors.ancMissed.ink,
-                        )
-                    }
+                GroupedRow(
+                    title = stringResource(S.f_ageYears),
+                    value = calculatedAge?.let { stringResource(S.age_years_value, it) }
+                        ?: stringResource(R.string.v5_age_auto_placeholder),
+                    showChevron = false,
+                )
+            }
+            row { f.Input("caste", S.f_caste) { InputValidators.filterPersonName(it, 40) } }
+            row {
+                f.Input("mobileNumber", S.f_mobileNumber, KeyboardType.Phone, placeholder = "10 digits") {
+                    InputValidators.filterDigits(it, InputValidators.MOBILE_DIGITS)
                 }
+            }
+            row {
+                f.Input("rchMcpId", S.f_rchMcpId, KeyboardType.Number, placeholder = "14 digits") {
+                    InputValidators.filterDigits(it, InputValidators.ABHA_DIGITS)
+                }
+            }
+            row {
+                val aadhaarLabel = stringResource(S.f_aadhaar)
+                f.labels["aadhaarNumber"] = aadhaarLabel
+                CupertinoTextField(
+                    value = aadhaar,
+                    onValueChange = { v ->
+                        aadhaar = InputValidators.filterDigits(v, InputValidators.AADHAAR_DIGITS)
+                        aadhaarError = null
+                        f.clearError("aadhaarNumber")
+                    },
+                    label = aadhaarLabel,
+                    inline = true,
+                    placeholder = "12 digits",
+                    error = aadhaarError,
+                    keyboardOptions = NumberKeyboard,
+                )
             }
             if (old?.aadhaarEncrypted != null) {
                 row { f.Check("removeAadhaar", S.f_remove_aadhaar) }
@@ -388,8 +424,8 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             }
             row { f.Date("eddOverrideDate", S.f_eddOverrideDate, optional = true, maxDate = today.plusDays(320)) }
             row { f.Input("eddOverrideReason", S.f_eddOverrideReason) }
-            row { f.Number("heightCm", S.f_heightCm) }
-            row { f.Number("bookingWeightKg", S.f_bookingWeightKg) }
+            row { f.Number("heightCm", S.f_heightCm, placeholder = "e.g. 155") { InputValidators.filterDecimal(it, 3, 1) } }
+            row { f.Number("bookingWeightKg", S.f_bookingWeightKg, placeholder = "e.g. 54.5") { InputValidators.filterDecimal(it, 3, 1) } }
         }
 
         val colors = Pink.colors
@@ -427,10 +463,10 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             },
             hasError = obstetricHasError,
         ) {
-            row { f.Number("gravida", S.f_gravida) }
-            row { f.Number("para", S.f_para) }
-            row { f.Number("livingChildren", S.f_livingChildren) }
-            row { f.Number("abortions", S.f_abortions) }
+            row { f.WheelNumber("gravida", S.f_gravida, 1..InputValidators.MAX_OBSTETRIC_VALUE, defaultValue = 1) }
+            row { f.WheelNumber("para", S.f_para, 0..InputValidators.MAX_OBSTETRIC_VALUE, defaultValue = 0) }
+            row { f.WheelNumber("livingChildren", S.f_livingChildren, 0..InputValidators.MAX_OBSTETRIC_VALUE, defaultValue = 0) }
+            row { f.WheelNumber("abortions", S.f_abortions, 0..InputValidators.MAX_OBSTETRIC_VALUE, defaultValue = 0) }
             row { f.Date("lastDeliveryDate", S.f_lastDeliveryDate, optional = true, minDate = today.minusYears(40), maxDate = today) }
             row { f.Check("priorTwoTdWithinThreeYears", S.f_priorTwoTdWithinThreeYears) }
             row { f.Choice("previousDeliveryMode", S.f_previousDeliveryMode, PreviousDeliveryOptions) }
@@ -634,6 +670,14 @@ fun AncForm(
     val errBadNum = stringResource(S.f_err_invalid_number)
     val errBadDate = stringResource(S.f_err_invalid_date)
     val errFuture = stringResource(S.f_err_future_date)
+    val errWeightRange = stringResource(R.string.v5_err_weight_range)
+    val errBpRange = stringResource(R.string.v5_err_bp_range)
+    val errPulseRange = stringResource(R.string.v5_err_pulse_range)
+    val errHbRange = stringResource(R.string.v5_err_hb_range)
+    val errSugarRange = stringResource(R.string.v5_err_sugar_range)
+    val errFhRange = stringResource(R.string.v5_err_fh_range)
+    val errAgRange = stringResource(R.string.v5_err_ag_range)
+    val errFhsRange = stringResource(R.string.v5_err_fhs_range)
 
     fun submit() {
         f.beginValidation()
@@ -680,6 +724,15 @@ fun AncForm(
                 f.markError("tdDoseGiven", errRequired)
             }
         }
+        if (!InputValidators.isValidAdultWeightKg(row.weightKg)) f.markError("weightKg", errWeightRange)
+        if (!InputValidators.isValidBpSystolic(row.bpSystolic)) f.markError("bpSystolic", errBpRange)
+        if (!InputValidators.isValidBpDiastolic(row.bpDiastolic)) f.markError("bpDiastolic", errBpRange)
+        if (!InputValidators.isValidPulse(row.pulseBpm)) f.markError("pulseBpm", errPulseRange)
+        if (!InputValidators.isValidHb(row.hbGramsPerDl)) f.markError("hbGramsPerDl", errHbRange)
+        if (!InputValidators.isValidBloodSugar(row.bloodSugarMgDl)) f.markError("bloodSugarMgDl", errSugarRange)
+        if (!InputValidators.isValidFundalHeight(row.fundalHeightCm)) f.markError("fundalHeightCm", errFhRange)
+        if (!InputValidators.isValidAbdominalGirth(row.abdominalGirthCm)) f.markError("abdominalGirthCm", errAgRange)
+        if (!InputValidators.isValidFhs(row.fhsRateBpm)) f.markError("fhsRateBpm", errFhsRange)
         f.badKeys.forEach { key ->
             f.markError(key, if (key in AncDateKeys) errBadDate else errBadNum)
         }
@@ -700,13 +753,13 @@ fun AncForm(
 
         InsetGroupedSection(header = stringResource(S.sec_vitals)) {
             row { f.Date("visitDate", S.f_visitDate, optional = false, maxDate = today) }
-            row { f.Number("weightKg", S.f_weightKg) }
-            row { f.Number("bpSystolic", S.f_bpSystolic) }
-            row { f.Number("bpDiastolic", S.f_bpDiastolic) }
-            row { f.Number("pulseBpm", S.f_pulseBpm) }
-            row { f.Number("hbGramsPerDl", S.f_hbGramsPerDl) }
+            row { f.Number("weightKg", S.f_weightKg) { InputValidators.filterDecimal(it, 3, 1) } }
+            row { f.Number("bpSystolic", S.f_bpSystolic, KeyboardType.Number) { InputValidators.filterDigits(it, 3) } }
+            row { f.Number("bpDiastolic", S.f_bpDiastolic, KeyboardType.Number) { InputValidators.filterDigits(it, 3) } }
+            row { f.Number("pulseBpm", S.f_pulseBpm, KeyboardType.Number) { InputValidators.filterDigits(it, 3) } }
+            row { f.Number("hbGramsPerDl", S.f_hbGramsPerDl) { InputValidators.filterDecimal(it, 2, 1) } }
             row { f.Choice("bloodSugarTestType", S.f_bloodSugarTestType, SugarTestOptions) }
-            row { f.Number("bloodSugarMgDl", S.f_bloodSugarMgDl) }
+            row { f.Number("bloodSugarMgDl", S.f_bloodSugarMgDl, KeyboardType.Number) { InputValidators.filterDigits(it, 3) } }
             row { f.Choice("urineAlbumin", S.f_urineAlbumin, UrineLevelOptions) }
             row { f.Choice("urineSugar", S.f_urineSugar, UrineLevelOptions) }
         }
@@ -726,11 +779,11 @@ fun AncForm(
             row { f.Check("pallorPresent", S.f_pallorPresent) }
             row { f.Check("jaundicePresent", S.f_jaundicePresent) }
             row { f.Check("pedalEdemaPresent", S.f_pedalEdemaPresent) }
-            row { f.Number("fundalHeightCm", S.f_fundalHeightCm) }
-            row { f.Number("abdominalGirthCm", S.f_abdominalGirthCm) }
+            row { f.Number("fundalHeightCm", S.f_fundalHeightCm) { InputValidators.filterDecimal(it, 2, 1) } }
+            row { f.Number("abdominalGirthCm", S.f_abdominalGirthCm) { InputValidators.filterDecimal(it, 3, 1) } }
             row { f.Choice("fhsPresent", S.f_fhsPresent, yesNo) }
-            row { f.Number("fhsRateBpm", S.f_fhsRateBpm) }
-            row { f.Input("fetalPresentation", S.f_fetalPresentation) }
+            row { f.Number("fhsRateBpm", S.f_fhsRateBpm, KeyboardType.Number) { InputValidators.filterDigits(it, 3) } }
+            row { f.Input("fetalPresentation", S.f_fetalPresentation) { InputValidators.filterPersonName(it, 40) } }
             row { f.Choice("fetalMovementsNormal", S.f_fetalMovementsNormal, yesNo) }
         }
 
@@ -739,8 +792,8 @@ fun AncForm(
                 row { f.Choice("tdDoseGiven", S.f_tdDoseGiven, tdOptions) }
                 row { f.Date("tdDate", S.f_tdDate, optional = true, maxDate = today) }
             }
-            row { f.Number("ifaTabletsDispensed", S.f_ifaTabletsDispensed) }
-            row { f.Number("calciumTabletsDispensed", S.f_calciumTabletsDispensed) }
+            row { f.Number("ifaTabletsDispensed", S.f_ifaTabletsDispensed, KeyboardType.Number) { InputValidators.filterDigits(it, 3) } }
+            row { f.Number("calciumTabletsDispensed", S.f_calciumTabletsDispensed, KeyboardType.Number) { InputValidators.filterDigits(it, 3) } }
             row { f.Check("albendazole400mgGiven", S.f_albendazole400mgGiven) }
             row { f.Check("counselledBirthPreparedness", S.f_counselledBirthPreparedness) }
         }
@@ -779,6 +832,8 @@ fun DeliveryForm(
     val errBadDate = stringResource(S.f_err_invalid_date)
     val errFuture = stringResource(S.f_err_future_date)
     val errBeforeLmp = stringResource(S.f_err_before_lmp)
+    val errHbRange = stringResource(R.string.v5_err_hb_range)
+    val errBabyWtRange = stringResource(R.string.v5_err_baby_weight_range)
 
     fun submit() {
         f.beginValidation()
@@ -798,8 +853,12 @@ fun DeliveryForm(
         else if (date.isBefore(woman.lmpDate)) f.markError("deliveryDate", errBeforeLmp)
         if (f.text("deliveryPlace").isEmpty()) f.markError("deliveryPlace", errRequired)
         if (f.text("deliveryMode").isEmpty()) f.markError("deliveryMode", errRequired)
+        if (!InputValidators.isValidHb(hb)) f.markError("pncHbGramsPerDl", errHbRange)
         for (i in 1..count) {
             if (f.text("outcomeType$i").isEmpty()) f.markError("outcomeType$i", errRequired)
+            if (!InputValidators.isValidBabyWeightKg(babies[i - 1].birthWeightKg)) {
+                f.markError("birthWeightKg$i", errBabyWtRange)
+            }
         }
         f.badKeys.forEach { key ->
             f.markError(key, if (key == "deliveryDate") errBadDate else errBadNum)
@@ -831,15 +890,15 @@ fun DeliveryForm(
             row { f.Choice("deliveryPlace", S.f_deliveryPlace, DeliveryPlaceOptions, optional = false) }
             row { f.Choice("deliveryMode", S.f_deliveryMode, DeliveryModeOptions, optional = false) }
             row { f.Choice("babyCount", S.f_babyCount, BabyCountOptions, optional = false) }
-            row { f.Number("pncHbGramsPerDl", S.f_pncHbGramsPerDl) }
+            row { f.Number("pncHbGramsPerDl", S.f_pncHbGramsPerDl) { InputValidators.filterDecimal(it, 2, 1) } }
             row { f.Input("motherComplicationsNotes", S.f_motherComplicationsNotes) }
         }
 
         for (i in 1..count) {
             InsetGroupedSection(header = stringResource(S.sec_baby_n, i)) {
-                row { f.Input("label$i", S.f_label) }
+                row { f.Input("label$i", S.f_label) { InputValidators.filterPersonName(it, 50) } }
                 row { f.Choice("sex$i", S.f_sex, SexOptions) }
-                row { f.Number("birthWeightKg$i", S.f_birthWeightKg) }
+                row { f.Number("birthWeightKg$i", S.f_birthWeightKg) { InputValidators.filterDecimal(it, 1, 2) } }
                 row {
                     f.Choice(
                         "outcomeType$i", S.f_outcomeType,
@@ -921,6 +980,9 @@ fun PncForm(
     val errBadNum = stringResource(S.f_err_invalid_number)
     val errBadDate = stringResource(S.f_err_invalid_date)
     val errFuture = stringResource(S.f_err_future_date)
+    val errBpRange = stringResource(R.string.v5_err_bp_range)
+    val errPulseRange = stringResource(R.string.v5_err_pulse_range)
+    val errTempRange = stringResource(R.string.v5_err_temp_range)
 
     fun save(status: FollowUpStatus) {
         f.beginValidation()
@@ -943,6 +1005,10 @@ fun PncForm(
         f.badKeys.forEach { key ->
             f.markError(key, if (key == "actualVisitDate") errBadDate else errBadNum)
         }
+        if (!InputValidators.isValidBpSystolic(row.bpSystolic)) f.markError("bpSystolic", errBpRange)
+        if (!InputValidators.isValidBpDiastolic(row.bpDiastolic)) f.markError("bpDiastolic", errBpRange)
+        if (!InputValidators.isValidPulse(row.pulseBpm)) f.markError("pulseBpm", errPulseRange)
+        if (!InputValidators.isValidTempC(row.temperatureC)) f.markError("temperatureC", errTempRange)
         if (f.errors.isEmpty()) model.updatePnc(row, removedOriginalPhotos, onDone)
         else scope.launch { scrollState.animateScrollTo(0) }
     }
@@ -959,10 +1025,10 @@ fun PncForm(
 
         InsetGroupedSection(header = stringResource(S.sec_pnc_check)) {
             row { f.Date("actualVisitDate", S.f_actualVisitDate, optional = false, maxDate = today) }
-            row { f.Number("bpSystolic", S.f_bpSystolic) }
-            row { f.Number("bpDiastolic", S.f_bpDiastolic) }
-            row { f.Number("pulseBpm", S.f_pulseBpm) }
-            row { f.Number("temperatureC", S.f_temperatureC) }
+            row { f.Number("bpSystolic", S.f_bpSystolic, KeyboardType.Number) { InputValidators.filterDigits(it, 3) } }
+            row { f.Number("bpDiastolic", S.f_bpDiastolic, KeyboardType.Number) { InputValidators.filterDigits(it, 3) } }
+            row { f.Number("pulseBpm", S.f_pulseBpm, KeyboardType.Number) { InputValidators.filterDigits(it, 3) } }
+            row { f.Number("temperatureC", S.f_temperatureC) { InputValidators.filterDecimal(it, 2, 1) } }
             row { f.Choice("lochiaNormal", S.f_lochiaNormal, yesNo) }
             row { f.Choice("breastfeedingOk", S.f_breastfeedingOk, yesNo) }
             row { f.Choice("csectionWoundOk", S.f_csectionWoundOk, yesNo) }
@@ -1054,6 +1120,8 @@ fun HbncForm(
     val errBadNum = stringResource(S.f_err_invalid_number)
     val errBadDate = stringResource(S.f_err_invalid_date)
     val errFuture = stringResource(S.f_err_future_date)
+    val errBabyWtRange = stringResource(R.string.v5_err_baby_weight_range)
+    val errTempRange = stringResource(R.string.v5_err_temp_range)
 
     fun save(status: FollowUpStatus) {
         f.beginValidation()
@@ -1076,6 +1144,8 @@ fun HbncForm(
         f.badKeys.forEach { key ->
             f.markError(key, if (key == "actualVisitDate") errBadDate else errBadNum)
         }
+        if (!InputValidators.isValidBabyWeightKg(row.babyWeightKg)) f.markError("babyWeightKg", errBabyWtRange)
+        if (!InputValidators.isValidTempC(row.temperatureC)) f.markError("temperatureC", errTempRange)
         if (f.errors.isEmpty()) model.updateHbnc(row, removedOriginalPhotos, onDone)
         else scope.launch { scrollState.animateScrollTo(0) }
     }
@@ -1092,8 +1162,8 @@ fun HbncForm(
 
         InsetGroupedSection(header = stringResource(S.sec_hbnc_check)) {
             row { f.Date("actualVisitDate", S.f_actualVisitDate, optional = false, maxDate = today) }
-            row { f.Number("babyWeightKg", S.f_babyWeightKg) }
-            row { f.Number("temperatureC", S.f_temperatureC) }
+            row { f.Number("babyWeightKg", S.f_babyWeightKg) { InputValidators.filterDecimal(it, 1, 2) } }
+            row { f.Number("temperatureC", S.f_temperatureC) { InputValidators.filterDecimal(it, 2, 1) } }
             row { f.Input("cordStatus", S.f_cordStatus) }
             row { f.Input("feedingStatus", S.f_feedingStatus) }
             row { f.Input("referralNotes", S.f_referralNotes) }

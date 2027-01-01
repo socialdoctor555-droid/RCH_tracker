@@ -51,6 +51,24 @@ open class SyncAuthException(message: String) : SyncException(message)
 class SyncUserExistsException(message: String) : SyncAuthException(message)
 class SyncServerException(val code: Int, message: String) : SyncException(message)
 
+class DeviceLimitException(
+    val activeDevices: List<String>,
+    val maxDevices: Int,
+    message: String,
+) : SyncException(message)
+
+data class DeviceRegisterResult(
+    val ok: Boolean,
+    val deviceLimitReached: Boolean = false,
+    val activeDevices: List<String> = emptyList(),
+    val maxDevices: Int = 2,
+)
+
+data class DeviceVerifyResult(
+    val allowed: Boolean,
+    val reason: String = "",
+)
+
 /**
  * Lightweight HTTPS-only Supabase client (Auth, PostgREST, Storage) built directly
  * on OkHttp + org.json to keep APK size, RAM usage, and R8 rules minimal.
@@ -475,6 +493,90 @@ class SupabaseClient(
             }
             return true
         }
+    }
+
+    // ---------- Per-Account Max-2-Device Enforcement RPCs ----------
+    fun registerStaffDevice(
+        accessToken: String,
+        deviceId: String,
+        deviceName: String,
+        forceLogoutOthers: Boolean = false,
+    ): DeviceRegisterResult {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("p_device_id", deviceId)
+            .put("p_device_name", deviceName.take(80))
+            .put("p_force_logout_others", forceLogoutOthers)
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/register_staff_device".toHttpUrl()
+        val req = authedBuilder(url, accessToken).post(body).build()
+        return try {
+            val obj = executeJsonObject(req)
+            val ok = obj.optBoolean("ok", true)
+            val code = obj.optString("code", "")
+            val maxDev = obj.optInt("max_devices", 2)
+            val devsArr = obj.optJSONArray("active_devices")
+            val devices = if (devsArr != null) {
+                List(devsArr.length()) { idx ->
+                    val d = devsArr.optJSONObject(idx)
+                    d?.optString("device_name", "")?.takeIf { it.isNotBlank() } ?: "Registered device"
+                }
+            } else emptyList()
+            DeviceRegisterResult(
+                ok = ok,
+                deviceLimitReached = !ok && code.equals("DEVICE_LIMIT", ignoreCase = true),
+                activeDevices = devices,
+                maxDevices = maxDev,
+            )
+        } catch (err: SyncException) {
+            val msg = err.message.orEmpty()
+            if (msg.contains("register_staff_device", ignoreCase = true) || msg.contains("PGRST202", ignoreCase = true)) {
+                DeviceRegisterResult(ok = true)
+            } else {
+                throw err
+            }
+        }
+    }
+
+    fun verifyStaffDevice(
+        accessToken: String,
+        deviceId: String,
+        deviceName: String,
+    ): DeviceVerifyResult {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("p_device_id", deviceId)
+            .put("p_device_name", deviceName.take(80))
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/verify_staff_device".toHttpUrl()
+        val req = authedBuilder(url, accessToken).post(body).build()
+        return try {
+            val obj = executeJsonObject(req)
+            DeviceVerifyResult(
+                allowed = obj.optBoolean("allowed", true),
+                reason = obj.optString("reason", ""),
+            )
+        } catch (err: SyncException) {
+            val msg = err.message.orEmpty()
+            if (msg.contains("verify_staff_device", ignoreCase = true) || msg.contains("PGRST202", ignoreCase = true)) {
+                DeviceVerifyResult(allowed = true)
+            } else {
+                throw err
+            }
+        }
+    }
+
+    fun unregisterStaffDevice(accessToken: String, deviceId: String) {
+        ensureConfigured()
+        val body = JSONObject()
+            .put("p_device_id", deviceId)
+            .toString()
+            .toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/unregister_staff_device".toHttpUrl()
+        val req = authedBuilder(url, accessToken).post(body).build()
+        runCatching { executeEmpty(req) }
     }
 
     // ---------- Ephemeral Peer Photo Restore Queue ----------

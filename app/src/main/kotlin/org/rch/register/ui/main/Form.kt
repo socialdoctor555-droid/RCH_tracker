@@ -1,13 +1,21 @@
 package org.rch.register.ui.main
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -80,25 +88,105 @@ class Form(val values: SnapshotStateMap<String, String>) {
         enumValues<T>().firstOrNull { it.name == text(k) } ?: default
 
     @Composable
-    fun Input(k: String, label: Int, type: KeyboardType = KeyboardType.Text) {
+    fun Input(
+        k: String,
+        label: Int,
+        type: KeyboardType = KeyboardType.Text,
+        placeholder: String = "",
+        transform: (String) -> String = { it },
+    ) {
         val labelText = stringResource(label)
         labels[k] = labelText
         val kb = remember(type) { KeyboardOptions(keyboardType = type) }
         CupertinoTextField(
             value = values[k].orEmpty(),
             onValueChange = {
-                values[k] = it
+                values[k] = transform(it)
                 errors.remove(k)
             },
             label = labelText,
             inline = true,
+            placeholder = placeholder,
             error = errors[k],
             keyboardOptions = kb,
         )
     }
 
     @Composable
-    fun Number(k: String, label: Int) = Input(k, label, KeyboardType.Decimal)
+    fun Number(
+        k: String,
+        label: Int,
+        type: KeyboardType = KeyboardType.Decimal,
+        placeholder: String = "",
+        transform: (String) -> String = { it },
+    ) = Input(k, label, type, placeholder, transform)
+
+    /**
+     * iOS-style scrolling number wheel picker (e.g., Gravida 1..9, Para/Living/Abortions 0..9).
+     */
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    fun WheelNumber(
+        k: String,
+        label: Int,
+        range: IntRange,
+        defaultValue: Int = range.first,
+    ) {
+        var open by remember { mutableStateOf(false) }
+        val title = stringResource(label)
+        labels[k] = title
+        val currentVal = values[k]?.toIntOrNull()?.coerceIn(range.first, range.last) ?: defaultValue
+        val err = errors[k]
+        val colors = Pink.colors
+
+        if (err != null) {
+            val errTone = colors.fieldError
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .clip(ErrorRowShape)
+                        .background(errTone.fill)
+                        .border(1.5.dp, errTone.ink, ErrorRowShape)
+                        .pressScaleClickable(pressedScale = 0.985f, shape = ErrorRowShape, onClick = { open = true })
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    PinkText(title, Modifier.weight(1f), color = errTone.ink)
+                    PinkText("$currentVal", style = ErrorStatStyle, color = errTone.ink)
+                    PinkIcon(R.drawable.ic_chevron_right, null, tint = errTone.ink, size = 16.dp)
+                }
+                PinkText(
+                    err,
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+                    PinkType.footnote,
+                    errTone.ink,
+                )
+            }
+        } else {
+            GroupedRow(
+                title = title,
+                value = "$currentVal",
+                onClick = { open = true },
+            )
+        }
+
+        if (open) {
+            CupertinoNumberWheelSheet(
+                title = title,
+                range = range,
+                initialValue = currentVal,
+                onDismiss = { open = false },
+                onConfirm = { picked ->
+                    values[k] = picked.toString()
+                    errors.remove(k)
+                    open = false
+                },
+            )
+        }
+    }
 
     @Composable
     fun Date(
@@ -266,5 +354,115 @@ fun FormColumn(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             content = content,
         )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CupertinoNumberWheelSheet(
+    title: String,
+    range: IntRange,
+    initialValue: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    val c = Pink.colors
+    val scope = rememberCoroutineScope()
+    val itemsList = remember(range) { range.toList() }
+    val initialIndex = (initialValue - range.first).coerceIn(0, itemsList.lastIndex)
+    val itemHeightDp = 48.dp
+    val visibleSlots = 5
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    val fling = rememberSnapFlingBehavior(lazyListState = listState)
+
+    val selectedIndex by remember {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            val viewportCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+            val closest = layout.visibleItemsInfo.minByOrNull { info ->
+                val itemCenter = info.offset + info.size / 2
+                abs(itemCenter - viewportCenter)
+            }
+            (closest?.index ?: initialIndex).coerceIn(0, itemsList.lastIndex)
+        }
+    }
+
+    CupertinoSheet(visible = true, onDismiss = onDismiss, title = title) {
+        PinkText(
+            stringResource(R.string.v5_wheel_scroll_hint, range.last),
+            Modifier.fillMaxWidth(),
+            PinkType.caption,
+            c.textSecondary,
+            textAlign = TextAlign.Center,
+        )
+        Box(
+            Modifier.fillMaxWidth()
+                .height(itemHeightDp * visibleSlots),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.fillMaxWidth()
+                    .height(itemHeightDp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(c.accentSoft)
+                    .border(1.dp, c.accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+            )
+            LazyColumn(
+                state = listState,
+                flingBehavior = fling,
+                contentPadding = PaddingValues(vertical = itemHeightDp * 2),
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                items(itemsList.size, key = { itemsList[it] }) { idx ->
+                    val number = itemsList[idx]
+                    val dist = abs(idx - selectedIndex)
+                    val isCenter = dist == 0
+                    val itemAlpha = when (dist) {
+                        0 -> 1f
+                        1 -> 0.58f
+                        else -> 0.28f
+                    }
+                    val itemScale = if (isCenter) 1.15f else 0.92f
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .height(itemHeightDp)
+                            .pressScaleClickable(shape = RoundedCornerShape(12.dp)) {
+                                scope.launch { listState.animateScrollToItem(idx) }
+                            }
+                            .graphicsLayer {
+                                alpha = itemAlpha
+                                scaleX = itemScale
+                                scaleY = itemScale
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PinkText(
+                            text = "$number",
+                            style = PinkType.title.copy(
+                                fontSize = if (isCenter) 24.sp else 20.sp,
+                                fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = if (isCenter) c.accentDeep else c.textPrimary,
+                        )
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CupertinoButton(
+                stringResource(R.string.action_cancel),
+                onDismiss,
+                Modifier.weight(1f),
+                ButtonKind.SOFT,
+            )
+            CupertinoButton(
+                stringResource(R.string.done),
+                { onConfirm(itemsList[selectedIndex]) },
+                Modifier.weight(1f),
+                ButtonKind.PRIMARY,
+            )
+        }
     }
 }

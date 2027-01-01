@@ -38,6 +38,7 @@ import org.rch.register.data.sync.HbycVisitRecord
 import org.rch.register.data.sync.VaccineDoseRecord
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.DueState
+import org.rch.register.domain.InputValidators
 import org.rch.register.domain.Sex
 import org.rch.register.domain.SyncState
 import org.rch.register.ui.cupertino.*
@@ -521,7 +522,7 @@ private fun EditChildProfileSheet(
         ) {
             CupertinoTextField(
                 value = childName,
-                onValueChange = { childName = it },
+                onValueChange = { childName = InputValidators.filterPersonName(it, 50) },
                 label = stringResource(R.string.child_name_label),
                 placeholder = stringResource(R.string.child_name_placeholder),
             )
@@ -534,25 +535,25 @@ private fun EditChildProfileSheet(
             InsetGroupedSection(header = "Birth Measurements") {
                 row {
                     CupertinoTextField(
-                        weight, { weight = it }, stringResource(R.string.child_birth_weight),
+                        weight, { weight = InputValidators.filterDecimal(it, 1, 2) }, stringResource(R.string.child_birth_weight),
                         inline = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                 }
                 row {
                     CupertinoTextField(
-                        length, { length = it }, stringResource(R.string.child_birth_length),
+                        length, { length = InputValidators.filterDecimal(it, 3, 1) }, stringResource(R.string.child_birth_length),
                         inline = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                 }
                 row {
                     CupertinoTextField(
-                        headCirc, { headCirc = it }, stringResource(R.string.child_head_circ),
+                        headCirc, { headCirc = InputValidators.filterDecimal(it, 3, 1) }, stringResource(R.string.child_head_circ),
                         inline = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                 }
                 row {
                     CupertinoTextField(
-                        chestCirc, { chestCirc = it }, stringResource(R.string.child_chest_circ),
+                        chestCirc, { chestCirc = InputValidators.filterDecimal(it, 3, 1) }, stringResource(R.string.child_chest_circ),
                         inline = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                 }
@@ -605,9 +606,18 @@ private fun EditChildProfileSheet(
                 }
             }
             InsetGroupedSection(header = "IDs & Blood Group") {
-                row { CupertinoTextField(bloodGroup, { bloodGroup = it.uppercase() }, stringResource(R.string.child_blood_group), inline = true) }
-                row { CupertinoTextField(uwinId, { uwinId = it }, stringResource(R.string.child_uwin_id), inline = true) }
-                row { CupertinoTextField(birthReg, { birthReg = it }, stringResource(R.string.child_birth_reg), inline = true) }
+                row { CupertinoTextField(bloodGroup, { bloodGroup = InputValidators.filterBloodGroup(it) }, stringResource(R.string.child_blood_group), inline = true) }
+                row {
+                    CupertinoTextField(
+                        uwinId,
+                        { uwinId = InputValidators.filterDigits(it, InputValidators.UWIN_RCH_DIGITS) },
+                        stringResource(R.string.child_uwin_id),
+                        inline = true,
+                        placeholder = "14 digits",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                }
+                row { CupertinoTextField(birthReg, { birthReg = it.take(24) }, stringResource(R.string.child_birth_reg), inline = true) }
             }
             InsetGroupedSection(header = stringResource(R.string.child_rbsk_header)) {
                 row { OptionChipRow(stringResource(R.string.child_birth_defect), SCREEN_OPTIONS, birthDefect) { birthDefect = it } }
@@ -797,13 +807,13 @@ private fun EditHbycVisitSheet(
             }
             row {
                 CupertinoTextField(
-                    weight, { weight = it }, stringResource(R.string.child_hbyc_weight),
+                    weight, { weight = InputValidators.filterDecimal(it, 2, 2) }, stringResource(R.string.child_hbyc_weight),
                     inline = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
             }
             row {
                 CupertinoTextField(
-                    length, { length = it }, stringResource(R.string.child_hbyc_length),
+                    length, { length = InputValidators.filterDecimal(it, 3, 1) }, stringResource(R.string.child_hbyc_length),
                     inline = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
             }
@@ -921,60 +931,73 @@ fun ImmunizationListScreen(
                         }
                     }
                 } else {
-                    val lastIndex = shown.lastIndex
-                    itemsIndexed(
-                        items = shown,
-                        key = { idx, item -> "${item.pwId}_${item.childName}_$idx" },
-                        contentType = { _, _ -> "imm_row" },
-                    ) { index, item ->
-                        val rowShape = when {
-                            index == 0 && index == lastIndex -> ChildCardShape
-                            index == 0 -> ImmRowTopShape
-                            index == lastIndex -> ImmRowBottomShape
-                            else -> RectangleShape
-                        }
-                        val areaName = areaNames[item.areaId].orEmpty()
-                        val ageStr = formatBabyAge(item.deliveryDate, today)
-                        val firstDose = item.doses.first()
-                        val dateStr = firstDose.dueDate.format(ImmDateShortFmt)
-                        val timingStr = when {
-                            firstDose.daysFromToday < 0L -> String.format(overdueFmt, dateStr)
-                            firstDose.daysFromToday == 0L -> String.format(todayFmt, dateStr)
-                            else -> String.format(upcomingFmt, firstDose.daysFromToday, dateStr)
-                        }
-                        val metaLine = listOfNotNull(
-                            "Mother: ${item.motherName}",
-                            ageStr,
-                            areaName.takeIf { it.isNotBlank() },
-                        ).joinToString(" · ")
-
-                        Column(Modifier.fillMaxWidth().iosScrollMotion("imm_${item.pwId}_${item.childName}").clip(rowShape).background(c.surface)) {
-                            if (index > 0) Hairline(startInset = 64.dp)
+                    val unassignedLabel = "Unassigned Area"
+                    val groupedByArea = shown
+                        .groupBy { areaNames[it.areaId]?.takeIf { n -> n.isNotBlank() } ?: unassignedLabel }
+                        .entries
+                        .sortedBy { it.key.lowercase() }
+                    groupedByArea.forEach { (areaTitle, areaChildren) ->
+                        item(key = "imm_hdr_$areaTitle", contentType = "area_header") {
                             Row(
-                                Modifier.fillMaxWidth()
-                                    .pressScaleClickable(pressedScale = 0.985f) { onOpenChild(item.pwId) }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                IconBadge(R.drawable.ic_vaccine, accentTone, size = 38.dp)
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    PinkText(item.childName, style = PinkType.headline, maxLines = 1)
-                                    PinkText(metaLine, style = PinkType.footnote, color = c.textSecondary, maxLines = 1)
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        item.doses.take(4).forEach { dose ->
-                                            Pill(dose.def.shortName, accentTone)
+                                PinkIcon(R.drawable.ic_location, null, tint = accentTone.ink, size = 15.dp)
+                                PinkText(areaTitle, Modifier.weight(1f), style = PinkType.headline, color = c.textPrimary, maxLines = 1)
+                                Pill("${areaChildren.size}", accentTone)
+                            }
+                        }
+                        val lastIndex = areaChildren.lastIndex
+                        itemsIndexed(
+                            items = areaChildren,
+                            key = { idx, item -> "imm_${areaTitle}_${item.pwId}_${item.childName}_$idx" },
+                            contentType = { _, _ -> "imm_row" },
+                        ) { index, item ->
+                            val rowShape = when {
+                                index == 0 && index == lastIndex -> ChildCardShape
+                                index == 0 -> ImmRowTopShape
+                                index == lastIndex -> ImmRowBottomShape
+                                else -> RectangleShape
+                            }
+                            val ageStr = formatBabyAge(item.deliveryDate, today)
+                            val firstDose = item.doses.first()
+                            val dateStr = firstDose.dueDate.format(ImmDateShortFmt)
+                            val timingStr = when {
+                                firstDose.daysFromToday < 0L -> String.format(overdueFmt, dateStr)
+                                firstDose.daysFromToday == 0L -> String.format(todayFmt, dateStr)
+                                else -> String.format(upcomingFmt, firstDose.daysFromToday, dateStr)
+                            }
+                            val metaLine = "Mother: ${item.motherName} · $ageStr"
+
+                            Column(Modifier.fillMaxWidth().iosScrollMotion("imm_${item.pwId}_${item.childName}").clip(rowShape).background(c.surface)) {
+                                if (index > 0) Hairline(startInset = 64.dp)
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .pressScaleClickable(pressedScale = 0.985f) { onOpenChild(item.pwId) }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    IconBadge(R.drawable.ic_vaccine, accentTone, size = 38.dp)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        PinkText(item.childName, style = PinkType.headline, maxLines = 1)
+                                        PinkText(metaLine, style = PinkType.footnote, color = c.textSecondary, maxLines = 1)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            item.doses.take(4).forEach { dose ->
+                                                Pill(dose.def.shortName, accentTone)
+                                            }
+                                            if (item.doses.size > 4) {
+                                                Pill("+${item.doses.size - 4} more", Tone(c.textSecondary, c.muted))
+                                            }
                                         }
-                                        if (item.doses.size > 4) {
-                                            Pill("+${item.doses.size - 4} more", Tone(c.textSecondary, c.muted))
-                                        }
+                                        PinkText(timingStr, style = ChildBoldCaption, color = accentTone.ink, maxLines = 1)
                                     }
-                                    PinkText(timingStr, style = ChildBoldCaption, color = accentTone.ink, maxLines = 1)
+                                    PinkIcon(R.drawable.ic_chevron_right, null, tint = c.textTertiary, size = 16.dp)
                                 }
-                                PinkIcon(R.drawable.ic_chevron_right, null, tint = c.textTertiary, size = 16.dp)
                             }
                         }
                     }

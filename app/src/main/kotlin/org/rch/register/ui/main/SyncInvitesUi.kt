@@ -128,7 +128,7 @@ internal fun InvitesManageContent(
             if (roleTab == 1) {
                 row {
                     PinkText(
-                        stringResource(R.string.sync_invite_role_anm_tip),
+                        stringResource(R.string.v5_invite_anm_limit_tip),
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                         PinkType.footnote,
                         c.textSecondary,
@@ -141,6 +141,14 @@ internal fun InvitesManageContent(
                         value = selectedAreaLabel,
                         icon = R.drawable.ic_location,
                         onClick = { pickingArea = true },
+                    )
+                }
+                row {
+                    PinkText(
+                        stringResource(R.string.v5_invite_asha_limit_tip),
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                        PinkType.caption,
+                        c.textSecondary,
                     )
                 }
             }

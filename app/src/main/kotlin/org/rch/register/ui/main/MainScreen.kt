@@ -969,7 +969,7 @@ private fun SidebarRow(
                         subtitleMuted -> colors.textTertiary
                         else -> colors.textSecondary
                     },
-                    maxLines = 1,
+                    maxLines = 4,
                 )
             }
         }

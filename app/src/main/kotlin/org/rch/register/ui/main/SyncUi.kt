@@ -24,7 +24,10 @@ import org.rch.register.R
 import org.rch.register.data.backup.AutoBackupManager
 import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.sync.InviteCodeHelper
+import org.rch.register.data.sync.AreaAshaFormatter
+import org.rch.register.data.sync.DeviceLimitException
 import org.rch.register.data.sync.StaffProfile
+import org.rch.register.domain.InputValidators
 import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
@@ -381,6 +384,8 @@ private fun TeamSyncSignInSheet(
     var error by remember { mutableStateOf<String?>(null) }
     var infoBanner by remember { mutableStateOf<String?>(null) }
     var showForgotSheet by rememberSaveable { mutableStateOf(false) }
+    var deviceLimitDevices by remember { mutableStateOf<List<String>?>(null) }
+    var deviceLimitMax by remember { mutableIntStateOf(InputValidators.MAX_DEVICES_PER_ACCOUNT) }
     var recoveryExpanded by rememberSaveable { mutableStateOf(false) }
     var recQIdx by rememberSaveable { mutableIntStateOf(0) }
     var pickingRecQ by remember { mutableStateOf(false) }
@@ -457,7 +462,7 @@ private fun TeamSyncSignInSheet(
             if (modeTab == 1 || modeTab == 2) {
                 CupertinoTextField(
                     value = fullName,
-                    onValueChange = { fullName = it; error = null },
+                    onValueChange = { fullName = InputValidators.filterPersonName(it, 60); error = null },
                     label = stringResource(R.string.sync_full_name_label),
                     placeholder = stringResource(R.string.sync_full_name_placeholder),
                     enabled = !busy,
@@ -620,13 +625,104 @@ private fun TeamSyncSignInSheet(
                                 }
                             } else {
                                 busy = false
-                                error = res.exceptionOrNull()?.message ?: "Request failed."
+                                val ex = res.exceptionOrNull()
+                                if (ex is DeviceLimitException && modeTab == 0) {
+                                    deviceLimitMax = ex.maxDevices
+                                    deviceLimitDevices = ex.activeDevices
+                                } else {
+                                    error = ex?.message ?: "Request failed."
+                                }
                             }
                         }
                     },
                     modifier = Modifier.weight(1f),
                     kind = ButtonKind.PRIMARY,
                     enabled = canSubmit,
+                )
+            }
+        }
+    }
+
+    deviceLimitDevices?.let { activeDevs ->
+        CupertinoSheet(
+            visible = true,
+            onDismiss = { if (!busy) deviceLimitDevices = null },
+            title = stringResource(R.string.v5_device_limit_title),
+        ) {
+            PinkText(
+                stringResource(R.string.v5_device_limit_body, activeDevs.size.coerceAtLeast(deviceLimitMax), deviceLimitMax),
+                style = PinkType.footnote,
+                color = c.textSecondary,
+            )
+            if (activeDevs.isNotEmpty()) {
+                InsetGroupedSection(header = stringResource(R.string.v5_device_limit_active_header)) {
+                    activeDevs.forEach { devName ->
+                        row {
+                            GroupedRow(
+                                title = devName,
+                                icon = R.drawable.ic_phone,
+                                showChevron = false,
+                            )
+                        }
+                    }
+                }
+            }
+            if (busy) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), Alignment.Center) {
+                    CupertinoSpinner(size = 24.dp)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CupertinoButton(
+                    stringResource(R.string.action_cancel),
+                    { deviceLimitDevices = null },
+                    Modifier.weight(1f),
+                    ButtonKind.SOFT,
+                    enabled = !busy,
+                )
+                CupertinoButton(
+                    stringResource(R.string.v5_device_limit_confirm),
+                    {
+                        busy = true
+                        error = null
+                        val passChars = passphrase.toCharArray()
+                        val em = email.trim()
+                        val pw = password
+                        scope.launch {
+                            val res = container.syncManager.signIn(em, pw, passChars, forceLogoutOtherDevices = true)
+                            if (res.isSuccess) {
+                                deviceLimitDevices = null
+                                password = ""
+                                passphrase = ""
+                                passphraseAgain = ""
+                                val syncRes = container.syncManager.syncNow()
+                                busy = false
+                                if (syncRes.ok) {
+                                    val baseMsg = String.format(syncOkFmt, syncRes.pulled, syncRes.pushed, syncRes.photosUploaded)
+                                    val extra = buildList {
+                                        if (syncRes.photosBackedUp > 0) add("${syncRes.photosBackedUp} backed up locally")
+                                        if (syncRes.photosRequested > 0) add("${syncRes.photosRequested} requested from team")
+                                    }
+                                    onSignedIn(
+                                        if (extra.isEmpty()) baseMsg else "$baseMsg · ${extra.joinToString(" · ")}",
+                                        false,
+                                    )
+                                } else {
+                                    onSignedIn(
+                                        String.format(syncFailFmt, syncRes.error ?: "Signed in, sync pending"),
+                                        true,
+                                    )
+                                }
+                            } else {
+                                busy = false
+                                deviceLimitDevices = null
+                                error = res.exceptionOrNull()?.message ?: "Sign in failed."
+                            }
+                        }
+                    },
+                    Modifier.weight(1f),
+                    ButtonKind.DESTRUCTIVE,
+                    enabled = !busy,
                 )
             }
         }
@@ -805,8 +901,16 @@ fun StaffManageSheet(
         if (tab == 1) {
             InvitesManageContent(container = container, teamName = teamName, areas = areas)
         } else {
+            val activeAnmsCount = remember(staff) { AreaAshaFormatter.countActiveAnms(staff) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(
+                    stringResource(R.string.v5_team_capacity_pill_anm, activeAnmsCount),
+                    if (activeAnmsCount >= InputValidators.MAX_CO_ANMS) c.ancMissed else Tone(c.accentDeep, c.accentSoft),
+                )
+                Pill(stringResource(R.string.v5_team_capacity_pill_asha), c.hbnc)
+            }
             PinkText(
-                stringResource(R.string.sync_staff_hint),
+                stringResource(R.string.v5_team_equal_rights_hint),
                 style = PinkType.footnote,
                 color = c.textSecondary,
             )
@@ -981,25 +1085,33 @@ fun StaffManageSheet(
                                 },
                             )
                         }
+                        val countsExclTarget = AreaAshaFormatter.countActiveAshasPerArea(staff, excludeUserId = target.userId)
                         areas.forEach { area ->
                             val selected = target.assignedAreaUuid == area.recordUuid
+                            val othersInArea = countsExclTarget[area.recordUuid] ?: 0
+                            val totalInArea = othersInArea + if (selected && target.isActive) 1 else 0
+                            val isFull = !selected && othersInArea >= InputValidators.MAX_ASHAS_PER_AREA
                             row {
                                 GroupedRow(
                                     title = displayName(area.name),
+                                    subtitle = if (isFull) stringResource(R.string.v5_area_asha_full)
+                                    else stringResource(R.string.v5_area_asha_count, totalInArea),
                                     icon = R.drawable.ic_location,
                                     showChevron = false,
                                     trailing = if (selected) {
                                         { PinkIcon(R.drawable.ic_check, null, tint = c.accentDeep, size = 18.dp) }
                                     } else null,
-                                    onClick = {
-                                        assigningStaff = null
-                                        scope.launch {
-                                            val res = container.syncManager.assignStaffArea(target.userId, area.recordUuid)
-                                            if (res.isSuccess) {
-                                                statusMsg = updatedText
-                                                reload()
-                                            } else {
-                                                errorMsg = res.exceptionOrNull()?.message
+                                    onClick = if (isFull) null else {
+                                        {
+                                            assigningStaff = null
+                                            scope.launch {
+                                                val res = container.syncManager.assignStaffArea(target.userId, area.recordUuid)
+                                                if (res.isSuccess) {
+                                                    statusMsg = updatedText
+                                                    reload()
+                                                } else {
+                                                    errorMsg = res.exceptionOrNull()?.message
+                                                }
                                             }
                                         }
                                     },

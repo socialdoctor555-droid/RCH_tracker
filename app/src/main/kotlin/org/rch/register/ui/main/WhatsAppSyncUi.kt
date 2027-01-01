@@ -39,6 +39,7 @@ import org.rch.register.data.sync.WhatsAppExportResult
 import org.rch.register.data.sync.WhatsAppInspectResult
 import org.rch.register.data.sync.WhatsAppSyncManager
 import org.rch.register.di.AppContainer
+import org.rch.register.domain.InputValidators
 import org.rch.register.ui.cupertino.*
 import java.time.Instant
 import java.time.ZoneId
@@ -446,7 +447,7 @@ fun WhatsAppProfileSheet(
             row {
                 CupertinoTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { name = InputValidators.filterPersonName(it, 60) },
                     label = stringResource(R.string.wa_name_label),
                     placeholder = stringResource(R.string.wa_name_placeholder),
                 )
