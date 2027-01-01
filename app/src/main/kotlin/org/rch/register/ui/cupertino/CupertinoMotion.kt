@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,7 +19,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -111,8 +115,8 @@ object IosMotion {
 }
 
 /**
- * Hardware-accelerated GPU blur for underlying content when an overlay (such as the left sidebar)
- * is open. Safely no-ops when Blur is disabled in Settings or on Android 8–11 (API < 31).
+ * Hardware-accelerated GPU blur for underlying content when an overlay is open.
+ * Safely no-ops when Blur is disabled in Settings or on Android 8–11 (API < 31).
  */
 @Composable
 fun Modifier.iosBackgroundBlur(radius: Dp): Modifier {
@@ -121,6 +125,47 @@ fun Modifier.iosBackgroundBlur(radius: Dp): Modifier {
         return this
     }
     return this.blur(radius = radius, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+}
+
+/**
+ * Single-pass draw-phase Sidebar backdrop blur + parallax.
+ * Reads [progressProvider] strictly inside `graphicsLayer` so dragging the drawer triggers
+ * ZERO composition recompositions of the main screen tree and allocates at most 1 RenderNode.
+ */
+fun Modifier.iosDrawerBackdropLayer(
+    blurEnabled: Boolean,
+    parallaxEnabled: Boolean,
+    maxBlur: Dp = 16.dp,
+    progressProvider: () -> Float,
+): Modifier {
+    if (!blurEnabled && !parallaxEnabled) return this
+    val canGpuBlur = blurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    return this.graphicsLayer {
+        val p = progressProvider().coerceIn(0f, 1f)
+        if (p <= 0.001f) {
+            translationX = 0f
+            scaleX = 1f
+            scaleY = 1f
+            clip = false
+            shape = RectangleShape
+            renderEffect = null
+        } else {
+            if (parallaxEnabled) {
+                translationX = p * 20.dp.toPx()
+                val s = 1f - p * 0.032f
+                scaleX = s
+                scaleY = s
+                shape = RoundedCornerShape(22.dp * p)
+                clip = true
+            }
+            renderEffect = if (canGpuBlur && p > 0.02f) {
+                val rPx = (maxBlur * p).toPx()
+                if (rPx >= 1f) BlurEffect(rPx, rPx, TileMode.Clamp) else null
+            } else {
+                null
+            }
+        }
+    }
 }
 
 /**
@@ -170,11 +215,29 @@ fun DialogBackdropBlurEffect(radiusDp: Dp = 22.dp) {
     }
 }
 
+private object SettledScrollCache {
+    private const val MAX_ENTRIES = 256
+    private val seen = LinkedHashSet<Any>(64)
+
+    fun isSettled(key: Any): Boolean = synchronized(seen) { key in seen }
+
+    fun markSettled(key: Any) = synchronized(seen) {
+        if (seen.size >= MAX_ENTRIES) {
+            val it = seen.iterator()
+            if (it.hasNext()) {
+                it.next()
+                it.remove()
+            }
+        }
+        seen.add(key)
+    }
+}
+
 /**
- * GPU-only (RenderThread graphicsLayer) scroll entrance motion for LazyColumn cards/rows:
+ * Settle-once GPU-only scroll entrance motion for LazyColumn cards/rows:
  * - NONE: Zero Animatable, zero LaunchedEffect, zero layer overhead.
- * - MINIMAL: Crisp 100ms opacity fade-in only.
- * - COMPLETE: Fluid iOS scroll glide (gentle upward settle + 0.975->1.0 scale + alpha).
+ * - MINIMAL / COMPLETE: Plays once on first appearance, then drops its `graphicsLayer`
+ *   so settled rows emit zero extra RenderNodes or draw-command overhead on 120 Hz flings.
  */
 @Composable
 fun Modifier.iosScrollMotion(
@@ -183,6 +246,9 @@ fun Modifier.iosScrollMotion(
 ): Modifier {
     val level = LocalMotionLevel.current
     if (level == AnimationLevel.NONE) return this
+    var settled by remember(key, level) { mutableStateOf(SettledScrollCache.isSettled(key)) }
+    if (settled) return this
+
     val progress = remember(key, level) { Animatable(0f) }
     LaunchedEffect(key, level) {
         if (progress.value < 1f) {
@@ -192,6 +258,8 @@ fun Modifier.iosScrollMotion(
                 progress.animateTo(1f, IosMotion.FluidFloat)
             }
         }
+        SettledScrollCache.markSettled(key)
+        settled = true
     }
     return this.graphicsLayer {
         val p = progress.value

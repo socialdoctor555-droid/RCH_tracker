@@ -28,8 +28,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
@@ -231,14 +233,11 @@ fun CollapsibleGroupedSection(
     val colors = Pink.colors
     val motion = LocalMotionLevel.current
     val errTone = colors.fieldError
-    val chevronAngle = when (motion) {
-        AnimationLevel.NONE -> if (expanded) 90f else 0f
-        AnimationLevel.MINIMAL -> animateFloatAsState(
-            if (expanded) 90f else 0f, IosMotion.MinimalFloat, label = "sectionChevron",
-        ).value
-        AnimationLevel.COMPLETE -> animateFloatAsState(
-            if (expanded) 90f else 0f, ChevronSpring, label = "sectionChevron",
-        ).value
+    val targetAngle = if (expanded) 90f else 0f
+    val chevronAngleState: State<Float>? = when (motion) {
+        AnimationLevel.NONE -> null
+        AnimationLevel.MINIMAL -> animateFloatAsState(targetAngle, IosMotion.MinimalFloat, label = "sectionChevron")
+        AnimationLevel.COMPLETE -> animateFloatAsState(targetAngle, ChevronSpring, label = "sectionChevron")
     }
     val borderMod = when {
         hasError -> Modifier.border(1.5.dp, errTone.ink, GroupShape)
@@ -274,7 +273,7 @@ fun CollapsibleGroupedSection(
             PinkIcon(
                 icon = R.drawable.ic_chevron_right,
                 contentDescription = null,
-                modifier = Modifier.graphicsLayer { rotationZ = chevronAngle },
+                modifier = Modifier.graphicsLayer { rotationZ = chevronAngleState?.value ?: targetAngle },
                 tint = if (hasError) errTone.ink else colors.textTertiary,
                 size = 16.dp,
             )
@@ -403,13 +402,13 @@ fun CupertinoSegmentedControl(
         val width = maxWidth / options.size
         val motion = LocalMotionLevel.current
         val targetOffset = width * selected.coerceIn(0, options.lastIndex)
-        val thumbOffset = when (motion) {
-            AnimationLevel.NONE -> targetOffset
-            AnimationLevel.MINIMAL -> animateDpAsState(targetOffset, IosMotion.MinimalDp, label = "segment").value
-            AnimationLevel.COMPLETE -> animateDpAsState(targetOffset, IosMotion.FluidDp, label = "segment").value
+        val thumbOffsetState: State<Dp>? = when (motion) {
+            AnimationLevel.NONE -> null
+            AnimationLevel.MINIMAL -> animateDpAsState(targetOffset, IosMotion.MinimalDp, label = "segment")
+            AnimationLevel.COMPLETE -> animateDpAsState(targetOffset, IosMotion.FluidDp, label = "segment")
         }
         Box(
-            Modifier.offset { IntOffset(thumbOffset.roundToPx(), 0) }
+            Modifier.offset { IntOffset((thumbOffsetState?.value ?: targetOffset).roundToPx(), 0) }
                 .width(width).fillMaxHeight()
                 .shadow(2.dp, SegThumbShape).clip(SegThumbShape)
                 .background(if (colors.isDark) colors.pressed else colors.surface),
@@ -448,15 +447,15 @@ fun CupertinoSwitch(
     val motion = LocalMotionLevel.current
     val targetTrack = if (checked) colors.accent else colors.switchOff
     val targetThumb = if (checked) 23.dp else 3.dp
-    val trackColor = when (motion) {
-        AnimationLevel.NONE -> targetTrack
-        AnimationLevel.MINIMAL -> animateColorAsState(targetTrack, IosMotion.MinimalColor, label = "switchTrack").value
-        AnimationLevel.COMPLETE -> animateColorAsState(targetTrack, label = "switchTrack").value
+    val trackColorState: State<Color>? = when (motion) {
+        AnimationLevel.NONE -> null
+        AnimationLevel.MINIMAL -> animateColorAsState(targetTrack, IosMotion.MinimalColor, label = "switchTrack")
+        AnimationLevel.COMPLETE -> animateColorAsState(targetTrack, label = "switchTrack")
     }
-    val thumbOffset = when (motion) {
-        AnimationLevel.NONE -> targetThumb
-        AnimationLevel.MINIMAL -> animateDpAsState(targetThumb, IosMotion.MinimalDp, label = "switchThumb").value
-        AnimationLevel.COMPLETE -> animateDpAsState(targetThumb, IosMotion.SwitchSpring, label = "switchThumb").value
+    val thumbOffsetState: State<Dp>? = when (motion) {
+        AnimationLevel.NONE -> null
+        AnimationLevel.MINIMAL -> animateDpAsState(targetThumb, IosMotion.MinimalDp, label = "switchThumb")
+        AnimationLevel.COMPLETE -> animateDpAsState(targetThumb, IosMotion.SwitchSpring, label = "switchThumb")
     }
     Box(
         modifier.graphicsLayer { alpha = if (enabled) 1f else 0.5f }
@@ -469,10 +468,10 @@ fun CupertinoSwitch(
                 onValueChange = onCheckedChange,
             )
             .size(width = 50.dp, height = 30.dp).clip(CircleShape)
-            .drawBehind { drawRect(trackColor) },
+            .drawBehind { drawRect(trackColorState?.value ?: targetTrack) },
     ) {
         Box(
-            Modifier.offset { IntOffset(thumbOffset.roundToPx(), 3.dp.roundToPx()) }.size(24.dp)
+            Modifier.offset { IntOffset((thumbOffsetState?.value ?: targetThumb).roundToPx(), 3.dp.roundToPx()) }.size(24.dp)
                 .shadow(3.dp, CircleShape).background(Color.White, CircleShape),
         )
     }
@@ -558,16 +557,16 @@ fun CupertinoTextField(
         else -> Color.Transparent
     }
     val targetRowFill = if (hasError) errTone.fill else Color.Transparent
-    val ring = if (motion == AnimationLevel.NONE) targetRing else animateColorAsState(
+    val ringState: State<Color>? = if (motion == AnimationLevel.NONE) null else animateColorAsState(
         targetRing,
         animationSpec = IosMotion.MinimalColor,
         label = "focusRing",
-    ).value
-    val rowFill = if (motion == AnimationLevel.NONE) targetRowFill else animateColorAsState(
+    )
+    val rowFillState: State<Color>? = if (motion == AnimationLevel.NONE) null else animateColorAsState(
         targetRowFill,
         animationSpec = IosMotion.MinimalColor,
         label = "errorFill",
-    ).value
+    )
     val align = if (inline) TextAlign.End else TextAlign.Start
     BasicTextField(
         value = value,
@@ -624,8 +623,28 @@ fun CupertinoTextField(
                 if (inline) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
-                            .clip(InlineFieldShape).background(rowFill)
-                            .border(1.5.dp, ring, InlineFieldShape)
+                            .clip(InlineFieldShape)
+                            .drawWithContent {
+                                val bg = rowFillState?.value ?: targetRowFill
+                                if (bg.alpha > 0.001f) drawRect(bg)
+                                drawContent()
+                                val borderCol = ringState?.value ?: targetRing
+                                if (borderCol.alpha > 0.001f) {
+                                    val strokePx = 1.5.dp.toPx()
+                                    val inset = strokePx / 2f
+                                    val radius = 12.dp.toPx()
+                                    drawRoundRect(
+                                        color = borderCol,
+                                        topLeft = Offset(inset, inset),
+                                        size = androidx.compose.ui.geometry.Size(
+                                            (size.width - strokePx).coerceAtLeast(0f),
+                                            (size.height - strokePx).coerceAtLeast(0f),
+                                        ),
+                                        cornerRadius = CornerRadius(radius, radius),
+                                        style = Stroke(width = strokePx),
+                                    )
+                                }
+                            }
                             .heightIn(min = 44.dp).padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -645,10 +664,29 @@ fun CupertinoTextField(
                         PinkType.footnote,
                         if (hasError) errTone.ink else colors.textSecondary,
                     )
+                    val boxFill = if (hasError) errTone.fill else colors.field
                     Row(
                         Modifier.fillMaxWidth().clip(BoxFieldShape)
-                            .background(if (hasError) errTone.fill else colors.field)
-                            .border(1.5.dp, ring, BoxFieldShape)
+                            .background(boxFill)
+                            .drawWithContent {
+                                drawContent()
+                                val borderCol = ringState?.value ?: targetRing
+                                if (borderCol.alpha > 0.001f) {
+                                    val strokePx = 1.5.dp.toPx()
+                                    val inset = strokePx / 2f
+                                    val radius = 14.dp.toPx()
+                                    drawRoundRect(
+                                        color = borderCol,
+                                        topLeft = Offset(inset, inset),
+                                        size = androidx.compose.ui.geometry.Size(
+                                            (size.width - strokePx).coerceAtLeast(0f),
+                                            (size.height - strokePx).coerceAtLeast(0f),
+                                        ),
+                                        cornerRadius = CornerRadius(radius, radius),
+                                        style = Stroke(width = strokePx),
+                                    )
+                                }
+                            }
                             .heightIn(min = 48.dp)
                             .padding(
                                 start = 14.dp,
@@ -770,19 +808,19 @@ fun CupertinoTopBar(
     }
     val targetFill = if (collapsed) colors.surface.copy(alpha = barAlpha) else colors.canvas.copy(alpha = 0f)
     val targetTitleAlpha = if (collapsed) 1f else 0f
-    val barFill = if (motion == AnimationLevel.NONE) targetFill else animateColorAsState(
+    val barFillState: State<Color>? = if (motion == AnimationLevel.NONE) null else animateColorAsState(
         targetFill, IosMotion.MinimalColor, label = "barFill",
-    ).value
-    val titleAlpha = if (motion == AnimationLevel.NONE) targetTitleAlpha else animateFloatAsState(
+    )
+    val titleAlphaState: State<Float>? = if (motion == AnimationLevel.NONE) null else animateFloatAsState(
         targetTitleAlpha, IosMotion.MinimalFloat, label = "barTitle",
-    ).value
-    Column(modifier.fillMaxWidth().drawBehind { drawRect(barFill) }.statusBarsPadding()) {
+    )
+    Column(modifier.fillMaxWidth().drawBehind { drawRect(barFillState?.value ?: targetFill) }.statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp)) {
             Box(Modifier.align(Alignment.CenterStart)) { leading() }
             PinkText(
                 title,
                 Modifier.align(Alignment.Center).padding(horizontal = 96.dp)
-                    .graphicsLayer { alpha = titleAlpha },
+                    .graphicsLayer { alpha = titleAlphaState?.value ?: targetTitleAlpha },
                 PinkType.headline,
                 maxLines = 1,
             )

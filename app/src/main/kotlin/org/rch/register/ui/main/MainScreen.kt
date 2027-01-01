@@ -313,24 +313,17 @@ private fun MainScreenBody(
                 },
                 onGo = { go(it) },
             )
-            val drawerBlurRadius = if (!wide && drawerVisible) 16.dp * progress.value else 0.dp
-            val contentParallaxMod = Modifier.weight(1f).fillMaxHeight()
-                .iosBackgroundBlur(drawerBlurRadius)
-                .then(
-                    if (!wide && motionLevel == AnimationLevel.COMPLETE) {
-                        Modifier.graphicsLayer {
-                            val p = progress.value
-                            if (p > 0.001f) {
-                                translationX = p * 20.dp.toPx()
-                                val s = 1f - p * 0.032f
-                                scaleX = s
-                                scaleY = s
-                                shape = RoundedCornerShape(22.dp * p)
-                                clip = true
-                            }
-                        }
-                    } else Modifier,
-                )
+            val contentParallaxMod = Modifier.weight(1f).fillMaxHeight().then(
+                if (!wide && drawerVisible) {
+                    Modifier.iosDrawerBackdropLayer(
+                        blurEnabled = blurEnabled,
+                        parallaxEnabled = motionLevel == AnimationLevel.COMPLETE,
+                        maxBlur = 16.dp,
+                    ) { progress.value }
+                } else {
+                    Modifier
+                },
+            )
 
             AnimatedContent(
                 targetState = route,
