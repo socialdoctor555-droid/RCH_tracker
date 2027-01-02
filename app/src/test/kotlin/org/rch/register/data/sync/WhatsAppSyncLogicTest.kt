@@ -49,7 +49,7 @@ class WhatsAppSyncLogicTest {
     fun syncSessionState_modesAreStrictlyMutuallyExclusive() {
         val dummyProfile = StaffProfile(
             userId = "u1",
-            email = "anm@emaatrini.local",
+            email = "anm@maatrini.local",
             teamId = "t1",
             teamName = "Koduvai",
             fullName = "Anita",
@@ -191,6 +191,7 @@ class WhatsAppSyncLogicTest {
                 zone = ZoneOffset.UTC,
             ),
         )
+        assertTrue(ProfileActivityStore.isLocalOnlyLoginId("anm1@maatrini.local"))
         assertTrue(ProfileActivityStore.isLocalOnlyLoginId("anm1@emaatrini.local"))
         assertTrue(ProfileActivityStore.isLocalOnlyLoginId("asha@janani.local"))
         assertFalse(ProfileActivityStore.isLocalOnlyLoginId("nurse@gmail.com"))
@@ -352,11 +353,11 @@ class WhatsAppSyncLogicTest {
     @Test
     fun syncManager_canDeleteMother_allowsOnlyAnm_andStrictlyBlocksAsha() {
         val anmProfile = StaffProfile(
-            userId = "u1", email = "anm@emaatrini.local", teamId = "t1",
+            userId = "u1", email = "anm@maatrini.local", teamId = "t1",
             teamName = "SC", fullName = "Meena", role = StaffRole.ANM,
             assignedAreaUuid = null, isActive = true,
         )
-        val ashaProfile = anmProfile.copy(userId = "u2", email = "asha@emaatrini.local", role = StaffRole.ASHA)
+        val ashaProfile = anmProfile.copy(userId = "u2", email = "asha@maatrini.local", role = StaffRole.ASHA)
 
         // Supabase Cloud Sync mode: ANM allowed, ASHA and signed-out strictly blocked
         assertTrue(

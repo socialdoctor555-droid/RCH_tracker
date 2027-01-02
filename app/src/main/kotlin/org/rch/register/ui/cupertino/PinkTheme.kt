@@ -338,13 +338,6 @@ object Pink {
 }
 
 @Composable
-fun isPinkDark(mode: ThemeMode): Boolean = when (mode) {
-    ThemeMode.LIGHT -> false
-    ThemeMode.GREY_BLACK, ThemeMode.DARK -> true
-    ThemeMode.SYSTEM -> isSystemInDarkTheme()
-}
-
-@Composable
 fun PinkTheme(store: ThemeStore, content: @Composable () -> Unit) {
     val surfaceTone = when (store.mode) {
         ThemeMode.LIGHT -> SurfaceTone.LIGHT

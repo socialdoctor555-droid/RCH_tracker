@@ -43,7 +43,6 @@ private val ErrorBannerShape = RoundedCornerShape(14.dp)
 private val FormSemiBoldFootnote = PinkType.footnote.copy(fontWeight = FontWeight.SemiBold)
 private val NumberKeyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
 
-private val PreviousDeliveryOptions = options<PreviousDelivery>()
 private val TestResultOptions = options<TestResult>()
 private val BloodGroupOptions = listOf("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-").map { it to it }
 private val SugarTestOptions = options<SugarTest>()
@@ -55,11 +54,6 @@ private val BabyCountOptions = (1..4).map { "$it" to "$it" }
 private val SexOptions = options<Sex>()
 private val BabyOutcomeOptions = options<OutcomeType>().filter { it.first != "MIXED" }
 
-private val ObstetricKeys = setOf(
-    "gravida", "para", "livingChildren", "abortions", "lastDeliveryDate",
-    "priorTwoTdWithinThreeYears", "previousDeliveryMode", "previousStillbirth",
-    "previousPreEclampsia", "previousComplicationsNotes",
-)
 private val LabsKeys = setOf(
     "hbsAgStatus", "malariaStatus", "hivStatus", "syphilisVdrlStatus",
     "tshNotes", "diabetes", "hypertension", "tuberculosis", "thyroid", "cardiac",

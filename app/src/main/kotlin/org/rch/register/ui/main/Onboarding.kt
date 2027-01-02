@@ -71,7 +71,7 @@ private enum class OnboardingStep { DISCLAIMER, CREDITS, VISUALS, GUIDE }
 
 private data class GuideZoomItem(
     val title: String,
-    @DrawableRes val imageRes: Int,
+    @param:DrawableRes val imageRes: Int,
 )
 
 /**
@@ -1112,7 +1112,7 @@ private fun AboutStepCard(
                                 context.startActivity(
                                     Intent(
                                         Intent.ACTION_VIEW,
-                                        Uri.parse("https://github.com/socialdoctor555-droid/e-Maatrini/releases/latest"),
+                                        Uri.parse("https://github.com/socialdoctor555-droid/Maatrini/releases/latest"),
                                     ),
                                 )
                             } catch (_: ActivityNotFoundException) { }

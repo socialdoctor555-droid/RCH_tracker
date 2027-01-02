@@ -44,12 +44,12 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        // Side-by-side package ID so ANM's Janani Sync installs alongside the offline v2.0.0 app.
+        // Stable Maatrini package ID (preserved for seamless in-place upgrades across v3–v5.1).
         applicationId = "org.rch.register.sync"
         minSdk = 26
         targetSdk = 37
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = releaseTagName ?: "5.0.4-beta"
+        versionName = releaseTagName ?: "5.1.0"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
         buildConfigField("boolean", "SYNC_ENABLED", "true")

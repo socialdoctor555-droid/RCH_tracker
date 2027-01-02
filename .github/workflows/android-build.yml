@@ -160,7 +160,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v5
         with:
-          name: e-maatrini-apk
+          name: maatrini-apk
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
       - name: Attach signed APK to GitHub Release
@@ -169,16 +169,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          CLEAN_VER="${TAG#sync-}"
           APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
           test -n "$APK"
-          RELEASE_APK="$RUNNER_TEMP/e-Maatrini-${TAG}.apk"
+          RELEASE_APK="$RUNNER_TEMP/Maatrini-${CLEAN_VER}.apk"
           cp "$APK" "$RELEASE_APK"
+
+          IS_PRERELEASE=false
+          if [[ "$TAG" == *-beta* ]] || [[ "$TAG" == *-rc* ]] || [[ "$TAG" == *-alpha* ]]; then
+            IS_PRERELEASE=true
+          fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$RELEASE_APK" --clobber
+            if [ -s RELEASE_NOTES.md ]; then
+              gh release edit "$TAG" --title "Maatrini ${CLEAN_VER}" --notes-file RELEASE_NOTES.md
+            else
+              gh release edit "$TAG" --title "Maatrini ${CLEAN_VER}"
+            fi
           else
-            ARGS=(--title "e-Maatrini ${TAG}" --generate-notes)
-            if [[ "$TAG" == *-beta* ]] || [[ "$TAG" == *-rc* ]] || [[ "$TAG" == *-alpha* ]]; then
+            ARGS=(--title "Maatrini ${CLEAN_VER}")
+            if [ -s RELEASE_NOTES.md ]; then
+              ARGS+=(--notes-file RELEASE_NOTES.md)
+            else
+              ARGS+=(--generate-notes)
+            fi
+            if [ "$IS_PRERELEASE" = true ]; then
               ARGS+=(--prerelease)
             fi
             gh release create "$TAG" "$RELEASE_APK" "${ARGS[@]}"

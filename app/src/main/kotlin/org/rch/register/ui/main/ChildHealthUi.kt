@@ -333,14 +333,13 @@ fun ChildAndVaccineTab(
                         DoseStatus.UPCOMING -> colors.deliveryDue
                         DoseStatus.SKIPPED, DoseStatus.NOT_APPLICABLE -> Tone(colors.textSecondary, colors.muted)
                     }
-                    val dateInfo = when {
-                        item.status == DoseStatus.GIVEN && !item.record?.date.isNullOrBlank() -> {
-                            val rawDate = item.record?.date.orEmpty()
-                            val dStr = runCatching { LocalDate.parse(rawDate).format(ChildMiniDateFmt) }
-                                .getOrDefault(rawDate)
-                            String.format(givenDateFmt, dStr)
-                        }
-                        else -> String.format(dueDateFmt, item.dueDate.format(ChildMiniDateFmt))
+                    val givenDateRaw = item.record?.date?.takeIf { it.isNotBlank() }
+                    val dateInfo = if (item.status == DoseStatus.GIVEN && givenDateRaw != null) {
+                        val dStr = runCatching { LocalDate.parse(givenDateRaw).format(ChildMiniDateFmt) }
+                            .getOrDefault(givenDateRaw)
+                        String.format(givenDateFmt, dStr)
+                    } else {
+                        String.format(dueDateFmt, item.dueDate.format(ChildMiniDateFmt))
                     }
                     val subParts = listOfNotNull(
                         dateInfo,
@@ -376,9 +375,9 @@ fun ChildAndVaccineTab(
                 val rec = meta.hbycVisits[month]
                 val dueDate = deliveryDate.plusMonths(month.toLong())
                 val done = rec?.completed == true
+                val rawVd = rec?.visitDate?.takeIf { it.isNotBlank() }
                 val sub = listOfNotNull(
-                    if (done && !rec?.visitDate.isNullOrBlank()) {
-                        val rawVd = rec?.visitDate.orEmpty()
+                    if (done && rawVd != null) {
                         runCatching { LocalDate.parse(rawVd).format(ChildMiniDateFmt) }.getOrDefault(rawVd)
                     } else String.format(dueDateFmt, dueDate.format(ChildMiniDateFmt)),
                     rec?.weightKg?.let { "$it kg" },

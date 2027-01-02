@@ -180,13 +180,13 @@ fun ProfileScreen(
     val summaries by container.repository.summaries.collectAsStateWithLifecycle()
     val activityState by container.profileActivity.state.collectAsStateWithLifecycle()
 
-    val profile = syncSession.profile
-    val isSupabase = syncSession.isSupabaseActive && profile != null
+    val signedProfile = if (syncSession.isSupabaseActive) syncSession.profile else null
+    val isSupabase = signedProfile != null
     val isWhatsApp = syncSession.isWhatsAppMode
-    val profileKey = remember(syncSession.syncMode, profile?.userId) {
+    val profileKey = remember(syncSession.syncMode, signedProfile?.userId) {
         container.profileActivity.profileKeyFor(syncSession)
     }
-    val actorName = remember(syncSession.syncMode, profile?.fullName, profile?.role, syncSession.waDisplayName, syncSession.waRole) {
+    val actorName = remember(syncSession.syncMode, signedProfile?.fullName, signedProfile?.role, syncSession.waDisplayName, syncSession.waRole) {
         container.syncSession.actorDisplayName()
     }
 
@@ -311,12 +311,12 @@ fun ProfileScreen(
     val areaByUuid = remember(areas) { areas.associateBy { it.recordUuid } }
 
     val displayNameText = when {
-        isSupabase && profile != null -> profile.fullName.ifBlank { profile.email }
+        signedProfile != null -> signedProfile.fullName.ifBlank { signedProfile.email }
         syncSession.waDisplayName.isNotBlank() -> syncSession.waDisplayName
         else -> stringResource(R.string.app_short_name)
     }
     val rolePillText = when {
-        isSupabase && profile != null -> profile.role.name
+        signedProfile != null -> signedProfile.role.name
         isWhatsApp || syncSession.waDisplayName.isNotBlank() -> syncSession.waRole.name
         else -> stringResource(R.string.prof_role_offline)
     }
@@ -331,15 +331,15 @@ fun ProfileScreen(
         else -> Tone(c.accentDeep, c.accentSoft)
     }
     val subCentreLine = when {
-        isSupabase && profile != null -> {
-            val areaPart = if (profile.role == StaffRole.ANM) {
+        signedProfile != null -> {
+            val areaPart = if (signedProfile.role == StaffRole.ANM) {
                 stringResource(R.string.prof_all_areas_count, areas.size)
             } else {
-                profile.assignedAreaUuid?.let { uuid ->
+                signedProfile.assignedAreaUuid?.let { uuid ->
                     areaByUuid[uuid]?.name?.let(::displayName) ?: uuid.take(8)
                 } ?: stringResource(R.string.prof_area_unassigned)
             }
-            "${profile.teamName.ifBlank { "Sub-Centre" }} · $areaPart"
+            "${signedProfile.teamName.ifBlank { "Sub-Centre" }} · $areaPart"
         }
         else -> stringResource(R.string.prof_all_areas_count, areas.size)
     }
@@ -405,7 +405,7 @@ fun ProfileScreen(
         scope.launch {
             val plain = withContext(Dispatchers.IO) {
                 when {
-                    isSupabase && profile != null -> container.profileActivity.revealTeamPassphrase(profile.userId)
+                    signedProfile != null -> container.profileActivity.revealTeamPassphrase(signedProfile.userId)
                     isWhatsApp -> container.profileActivity.revealWhatsAppPassphrase()
                     else -> null
                 }
@@ -516,11 +516,11 @@ fun ProfileScreen(
                     showChevron = false,
                 )
             }
-            if (isSupabase && profile != null) {
+            if (signedProfile != null) {
                 row {
                     GroupedRow(
                         title = stringResource(R.string.prof_login_id),
-                        subtitle = profile.email,
+                        subtitle = signedProfile.email,
                         showChevron = false,
                     )
                 }

@@ -12,7 +12,7 @@ class AreaAshaFormatterTest {
         role: StaffRole,
         area: String?,
         active: Boolean = true,
-        email: String = "$id@janani.local",
+        email: String = "$id@maatrini.local",
     ) = StaffProfile(
         userId = id,
         email = email,

@@ -296,7 +296,7 @@ class AutoBackupManager(
                     val mod = if (modIdx >= 0 && !c.isNull(modIdx)) c.getLong(modIdx) else 0L
                     if (!docId.isNullOrBlank() && !name.isNullOrBlank() &&
                         mime != DocumentsContract.Document.MIME_TYPE_DIR &&
-                        name.startsWith(FILE_PREFIX)
+                        (name.startsWith(FILE_PREFIX) || name.startsWith(LEGACY_FILE_PREFIX))
                     ) {
                         result.add(BackupChild(docId, name, mod))
                     }
@@ -427,7 +427,8 @@ class AutoBackupManager(
         private const val KEY_KEPT_COPIES = "kept_copies"
         private const val KEY_LAST_ERROR = "last_error"
 
-        private const val FILE_PREFIX = "Janani_Backup_"
+        private const val FILE_PREFIX = "Maatrini_Backup_"
+        private const val LEGACY_FILE_PREFIX = "Janani_Backup_"
         private const val FILE_EXT = ".rchbak"
         private const val MIME_BACKUP = "application/vnd.rch.backup"
 

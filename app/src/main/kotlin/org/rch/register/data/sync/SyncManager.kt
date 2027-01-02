@@ -964,11 +964,12 @@ class SyncManager(
                     newestServerTs = ts
                 }
             }
-            val cursorAdvanced = !newestServerTs.isNullOrBlank() && newestServerTs != cursor
+            val nextCursor = newestServerTs?.takeIf { it.isNotBlank() && it != cursor }
+            val cursorAdvanced = nextCursor != null
             val applied = db.withTransaction {
                 val count = applyPage(page)
-                if (cursorAdvanced && newestServerTs != null) {
-                    syncDao.upsertCursor(SyncCursorEntity(table, newestServerTs, System.currentTimeMillis()))
+                if (nextCursor != null) {
+                    syncDao.upsertCursor(SyncCursorEntity(table, nextCursor, System.currentTimeMillis()))
                 }
                 count
             }

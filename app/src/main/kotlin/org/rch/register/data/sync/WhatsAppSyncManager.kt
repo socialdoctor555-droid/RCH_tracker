@@ -289,7 +289,7 @@ class WhatsAppSyncManager(
                 exportDir.listFiles()?.forEach { it.delete() }
                 val stamp = FILE_STAMP_FMT.format(Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()))
                 val slug = WhatsAppSyncCrypto.sanitizeAreaSlug(exportAreaName)
-                val outFile = File(exportDir, "eMaatrini_${slug}_$stamp.rchsync")
+                val outFile = File(exportDir, "Maatrini_${slug}_$stamp.rchsync")
 
                 DataOutputStream(BufferedOutputStream(outFile.outputStream(), 16_384)).use { out ->
                     out.writeUTF(WhatsAppSyncCrypto.MAGIC)
@@ -856,7 +856,7 @@ class WhatsAppSyncManager(
         DataInputStream(BufferedInputStream(raw, 4_096)).use { input ->
             val magic = input.readUTF()
             if (magic != WhatsAppSyncCrypto.MAGIC) {
-                throw IOException("Not an e-Maatrini .rchsync update file.")
+                throw IOException("Not a Maatrini .rchsync update file.")
             }
             val version = input.readByte()
             if (version != WhatsAppSyncCrypto.FORMAT_VERSION) {

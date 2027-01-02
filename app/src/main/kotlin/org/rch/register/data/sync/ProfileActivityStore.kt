@@ -376,7 +376,7 @@ class ProfileActivityStore(
 
         fun isLocalOnlyLoginId(email: String): Boolean {
             val lower = email.trim().lowercase()
-            return lower.endsWith(".local") || lower.endsWith("@emaatrini.local") || lower.endsWith("@janani.local")
+            return lower.endsWith(".local") || lower.endsWith("@maatrini.local") || lower.endsWith("@emaatrini.local") || lower.endsWith("@janani.local")
         }
     }
 }

@@ -37,7 +37,6 @@ import org.rch.register.data.db.displayPhotoPath
 import org.rch.register.data.repository.Kpi
 import org.rch.register.data.repository.PwSummary
 import org.rch.register.data.sync.SyncMode
-import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.JananiEnrollment
@@ -123,11 +122,6 @@ fun Dashboard(
     onBackupNow: () -> Unit = {},
     onDismissBackupBanner: () -> Unit = {},
     syncSession: SyncSessionState = SyncSessionState(),
-    syncRunState: SyncRunState = SyncRunState.Idle,
-    pendingSyncCount: Int = 0,
-    onSyncNow: () -> Unit = {},
-    onSendWhatsApp: () -> Unit = {},
-    onImportWhatsApp: () -> Unit = {},
 ) {
     val model: DashboardViewModel = viewModel(factory = ViewModels.dashboard(container))
     val today by model.today.collectAsStateWithLifecycle()
@@ -235,7 +229,7 @@ fun Dashboard(
                 }
                 item(key = "kpis", contentType = "kpis") {
                     val allTiles = remember(columns) {
-                        (Kpi.entries.map { it as Any } + listOf("IMM_DUE", "IMM_OVERDUE", "JANANI_PENDING")).chunked(columns)
+                        (listOf<Any>("JANANI_PENDING") + Kpi.entries + listOf("IMM_DUE", "IMM_OVERDUE")).chunked(columns)
                     }
                     Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         allTiles.forEachIndexed { rowIdx, group ->

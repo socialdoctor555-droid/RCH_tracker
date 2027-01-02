@@ -520,18 +520,6 @@ private fun MainScreenBody(
                             },
                             onDismissBackupBanner = { dismissedBannerSession = unlockSession },
                             syncSession = syncSession,
-                            syncRunState = syncRunState,
-                            pendingSyncCount = pendingSyncCount,
-                            onSyncNow = { scope.launch { container.syncManager.syncNow() } },
-                            onSendWhatsApp = {
-                                waSendPreselectedAreaId = null
-                                if (syncSession.hasWaPassphrase) {
-                                    showWaSendSheet = true
-                                } else {
-                                    waPassphraseNeededForSend = true
-                                }
-                            },
-                            onImportWhatsApp = { pickWaFile.launch(arrayOf("*/*")) },
                         )
                     }
                 }
@@ -783,17 +771,16 @@ private fun Sidebar(
     onGo: (String) -> Unit,
 ) {
     val colors = Pink.colors
-    val profile = syncSession.profile
-    val isSignedIn = syncSession.isSupabaseActive && profile != null
-    val isSignedInAnm = isSignedIn && profile?.role == StaffRole.ANM
+    val signedProfile = if (syncSession.isSupabaseActive) syncSession.profile else null
+    val isSignedInAnm = signedProfile?.role == StaffRole.ANM
 
     val profileTitle = when {
-        isSignedIn && profile != null -> "${profile.fullName.ifBlank { profile.email }} (${profile.role.name})"
+        signedProfile != null -> "${signedProfile.fullName.ifBlank { signedProfile.email }} (${signedProfile.role.name})"
         syncSession.waDisplayName.isNotBlank() -> "${syncSession.waDisplayName} (${syncSession.waRole.name})"
         else -> stringResource(R.string.prof_title)
     }
     val profileSub = when {
-        isSignedIn && profile != null -> profile.teamName.ifBlank { stringResource(R.string.prof_sidebar_view_sub) }
+        signedProfile != null -> signedProfile.teamName.ifBlank { stringResource(R.string.prof_sidebar_view_sub) }
         syncSession.isWhatsAppMode -> stringResource(R.string.prof_status_whatsapp)
         else -> stringResource(R.string.prof_sidebar_view_sub)
     }

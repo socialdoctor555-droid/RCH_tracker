@@ -228,15 +228,16 @@ class ClinicalRules(val config: ClinicalRuleConfig = ClinicalRuleConfig()) {
             baseWeight != null && baseWeight < c.minWeightKg -> baseWeight
             else -> null
         }
-        val isUnderweightBmi = computedBmi != null && computedBmi < c.minBmi
-        if (lowWeightVal != null || isUnderweightBmi) {
+        val lowBmiVal = computedBmi?.takeIf { it < c.minBmi }
+        if (lowWeightVal != null || lowBmiVal != null) {
             flags.add(RiskFlag.UNDERWEIGHT)
             reasons.add(
                 when {
-                    lowWeightVal != null && isUnderweightBmi ->
-                        "Underweight (${fmt1(lowWeightVal)} kg, BMI ${fmt1(computedBmi!!)})"
+                    lowWeightVal != null && lowBmiVal != null ->
+                        "Underweight (${fmt1(lowWeightVal)} kg, BMI ${fmt1(lowBmiVal)})"
                     lowWeightVal != null -> "Underweight (${fmt1(lowWeightVal)} kg)"
-                    else -> "Underweight (BMI ${fmt1(computedBmi!!)})"
+                    lowBmiVal != null -> "Underweight (BMI ${fmt1(lowBmiVal)})"
+                    else -> "Underweight"
                 },
             )
         } else if (computedBmi != null && computedBmi >= c.obeseBmi) {

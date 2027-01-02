@@ -2,7 +2,6 @@
     <string name="app_name">Maatrini</string>
     <string name="app_short_name">Maatrini</string>
     <string name="app_full_name">Maternal, Antenatal &amp; Newborn Register</string>
-    <string name="phase_one_ready">Setup complete. Screens arrive in later phases.</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
@@ -19,6 +18,5 @@
     <string name="kpi_hbnc_due">HBNC due / missed</string>
     <string name="id_photo_attached">ID photo attached</string>
     <string name="id_photo_none">No ID photo</string>
-    <string name="aadhaar_length_warning">Aadhaar number is usually 12 digits. You can still save.</string>
     <string name="consent_noted">Patient consent noted</string>
 </resources>

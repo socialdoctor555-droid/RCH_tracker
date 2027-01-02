@@ -1,9 +1,9 @@
-# Baseline Profile for ANM's Janani (org.rch.register)
+# Baseline Profile for Maatrini (org.rch.register)
 # Merged with Compose, Room, Lifecycle, and Core library profiles by AGP and
 # rewritten by R8 for minified release builds. Installed on sideloaded APKs by
 # androidx.profileinstaller for faster cold start and jank-free first visits.
 
-# --- Cold start, unlock, repository, and Dashboard hot paths (Hot + Startup + Post-startup) ---
+# --- Cold start, unlock, repository, motion, and Dashboard hot paths (Hot + Startup + Post-startup) ---
 HSPLorg/rch/register/RchApplication;->**(**)**
 HSPLorg/rch/register/MainActivity**;->**(**)**
 HSPLorg/rch/register/di/**;->**(**)**
@@ -19,12 +19,15 @@ HSPLorg/rch/register/ui/main/Lists**;->**(**)**
 
 # --- Post-startup interactive screens (Hot + Post-startup; prevents first-visit JIT spikes) ---
 HPLorg/rch/register/data/photo/**;->**(**)**
+HPLorg/rch/register/data/sync/**;->**(**)**
 HPLorg/rch/register/ui/main/Detail**;->**(**)**
 HPLorg/rch/register/ui/main/Form**;->**(**)**
+HPLorg/rch/register/ui/main/ChildHealthUi**;->**(**)**
+HPLorg/rch/register/ui/main/NotificationsUi**;->**(**)**
+HPLorg/rch/register/ui/main/ProfileUi**;->**(**)**
 HPLorg/rch/register/ui/main/Manage**;->**(**)**
 HPLorg/rch/register/ui/main/Photos**;->**(**)**
 HPLorg/rch/register/ui/main/Onboarding**;->**(**)**
-HPLorg/rch/register/data/sync/**;->**(**)**
 HPLorg/rch/register/ui/main/SyncUi**;->**(**)**
 HPLorg/rch/register/ui/main/SyncInvitesUi**;->**(**)**
 HPLorg/rch/register/ui/main/WhatsAppSyncUi**;->**(**)**

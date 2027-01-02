@@ -2,6 +2,18 @@
 
 All notable changes to **Maatrini** are documented in this file.
 
+## [5.1.0] — 2027-01-02 (Stable Release)
+
+### Final Polish, Dashboard Priority, Repo Cleanup & Stable Packaging
+- **Dashboard `Janani Pending` Moved to #1:** Moved **`Janani Pending`** to the very first card position on the Dashboard so ANMs and ASHAs see pending Janani portal enrollments immediately on opening the app (grouped area-wise on tap).
+- **Complete Maatrini Branding Sweep:** Updated GitHub Release titles (`Maatrini v5.1.0`), release APK filenames (`Maatrini-v5.1.0.apk`), build artifacts (`maatrini-apk`), WhatsApp export filenames (`Maatrini_<area>_<date>.rchsync`), auto-backup prefixes (`Maatrini_Backup_*`, while continuing to prune legacy `Janani_Backup_*`), backup folder tips, About repository links (`socialdoctor555-droid/Maatrini`), and illustrated user guides.
+- **Full Repository Audit, Zero-Warning Compile & ART Profile Expansion:**
+  - Fixed all 11 Kotlin compiler warnings across `SyncManager`, `ClinicalRules`, `ChildHealthUi`, `MainScreen`, `ProfileUi`, and `Onboarding`.
+  - Removed unused legacy Dashboard parameters (`syncRunState`, `pendingSyncCount`, `onSyncNow`, `onSendWhatsApp`, `onImportWhatsApp`), unused constants/helpers (`PreviousDeliveryOptions`, `ObstetricKeys`, `isPinkDark`), and obsolete Phase 1/6 placeholder strings.
+  - Expanded `baseline-prof.txt` and `startup-prof.txt` to include all v5.1 screens (`ProfileUi`, `NotificationsUi`, `ChildHealthUi`, `CupertinoMotion`, `JananiEnrollment`, `ObstetricHistory`, `InputValidators`).
+  - Optimized the README hero banner from `4.54 MB` to `~150 KB` WebP and added step-by-step illustrated ANM/ASHA setup guides under `docs/guides/`.
+- **All v5.0 Beta Features Promoted to Stable:** Includes the MoHFW/NHM conditional 1st vs. 2nd+ pregnancy registration flow, Blood group in basic details, `Enrolled in Janani` profile switch, max 3 simultaneous devices per account with Active Devices inspector in My Profile, max 3 Co-ANMs & max 5 ASHAs per Area, 6–12 character password policy, ephemeral peer photo relay, ANM-only mother deletion, Child Health / RBSK / HBYC / NIS vaccination tracking, Smart Notification Center, 120 Hz zero-recomposition motion & draw-phase blur, automatic ≤ 4 GB low-RAM detection, and zero-idle post-sync quiescence.
+
 ## [5.0.4-beta] — 2027-01-02
 
 ### Janani Pending Dashboard Card & Profile Enrollment Tracker
