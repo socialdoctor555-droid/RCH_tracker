@@ -61,12 +61,24 @@ data class DeviceRegisterResult(
     val ok: Boolean,
     val deviceLimitReached: Boolean = false,
     val activeDevices: List<String> = emptyList(),
-    val maxDevices: Int = 2,
+    val maxDevices: Int = 3,
 )
 
 data class DeviceVerifyResult(
     val allowed: Boolean,
     val reason: String = "",
+)
+
+data class StaffActiveDevice(
+    val deviceId: String,
+    val deviceName: String,
+    val createdAtIso: String = "",
+    val lastSeenAtIso: String = "",
+)
+
+data class ActiveDevicesResult(
+    val devices: List<StaffActiveDevice>,
+    val maxDevices: Int = 3,
 )
 
 /**
@@ -495,7 +507,7 @@ class SupabaseClient(
         }
     }
 
-    // ---------- Per-Account Max-2-Device Enforcement RPCs ----------
+    // ---------- Per-Account Max-3-Device Enforcement & Inspection RPCs ----------
     fun registerStaffDevice(
         accessToken: String,
         deviceId: String,
@@ -515,7 +527,7 @@ class SupabaseClient(
             val obj = executeJsonObject(req)
             val ok = obj.optBoolean("ok", true)
             val code = obj.optString("code", "")
-            val maxDev = obj.optInt("max_devices", 2)
+            val maxDev = obj.optInt("max_devices", 3)
             val devsArr = obj.optJSONArray("active_devices")
             val devices = if (devsArr != null) {
                 List(devsArr.length()) { idx ->
@@ -577,6 +589,37 @@ class SupabaseClient(
         val url = "${config.restBaseUrl}/rpc/unregister_staff_device".toHttpUrl()
         val req = authedBuilder(url, accessToken).post(body).build()
         runCatching { executeEmpty(req) }
+    }
+
+    fun listMyStaffDevices(accessToken: String): ActiveDevicesResult {
+        ensureConfigured()
+        val body = "{}".toRequestBody(JSON_MEDIA)
+        val url = "${config.restBaseUrl}/rpc/list_my_staff_devices".toHttpUrl()
+        val req = authedBuilder(url, accessToken).post(body).build()
+        return try {
+            val obj = executeJsonObject(req)
+            val maxDev = obj.optInt("max_devices", 3).coerceAtLeast(1)
+            val arr = obj.optJSONArray("devices")
+            val list = if (arr != null) {
+                List(arr.length()) { idx ->
+                    val d = arr.optJSONObject(idx)
+                    StaffActiveDevice(
+                        deviceId = d?.optString("device_id", "").orEmpty(),
+                        deviceName = d?.optString("device_name", "")?.takeIf { it.isNotBlank() } ?: "Registered device",
+                        createdAtIso = d?.optString("created_at", "").orEmpty(),
+                        lastSeenAtIso = d?.optString("last_seen_at", "").orEmpty(),
+                    )
+                }
+            } else emptyList()
+            ActiveDevicesResult(devices = list, maxDevices = maxDev)
+        } catch (err: SyncException) {
+            val msg = err.message.orEmpty()
+            if (msg.contains("list_my_staff_devices", ignoreCase = true) || msg.contains("PGRST202", ignoreCase = true)) {
+                ActiveDevicesResult(devices = emptyList(), maxDevices = 3)
+            } else {
+                throw err
+            }
+        }
     }
 
     // ---------- Ephemeral Peer Photo Restore Queue ----------

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Max 2 Devices Per Account Confirmation -->
-    <string name="v5_device_limit_title">2-Device Limit Reached</string>
+    <!-- Max 3 Devices Per Account Confirmation -->
+    <string name="v5_device_limit_title">3-Device Limit Reached</string>
     <string name="v5_device_limit_body">This account is already signed in on %1$d devices (maximum %2$d allowed per ANM/ASHA account). To sign in on this phone, your previous devices must be logged out.</string>
     <string name="v5_device_limit_active_header">Currently signed-in devices</string>
     <string name="v5_device_limit_confirm">Log out previous &amp; sign in</string>

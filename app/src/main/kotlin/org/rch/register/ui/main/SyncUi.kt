@@ -409,11 +409,11 @@ private fun TeamSyncSignInSheet(
             0 -> password.isNotEmpty()
             1 -> teamName.trim().length >= 2 &&
                 fullName.trim().length >= 2 &&
-                password.length >= 6 &&
+                InputValidators.isValidPasswordLength(password) &&
                 passphrase == passphraseAgain
             else -> InviteCodeHelper.isValid(inviteCode) &&
                 fullName.trim().length >= 2 &&
-                password.length >= 6
+                InputValidators.isValidPasswordLength(password)
         }
 
     CupertinoSheet(
@@ -485,7 +485,12 @@ private fun TeamSyncSignInSheet(
             }
             CupertinoTextField(
                 value = password,
-                onValueChange = { password = it; error = null },
+                onValueChange = { v ->
+                    if (modeTab == 0 || v.length <= InputValidators.PASSWORD_MAX_LENGTH) {
+                        password = v
+                        error = null
+                    }
+                },
                 label = stringResource(
                     if (modeTab == 0) R.string.sync_password_label else R.string.sync_password_min_label,
                 ),

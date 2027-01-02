@@ -154,7 +154,7 @@ class SyncManager(
             require(teamName.trim().length >= 2) { "Sub-Centre name must be at least 2 characters" }
             require(fullName.trim().length >= 2) { "Your name must be at least 2 characters" }
             require(email.contains("@")) { "Enter a valid login ID / email (e.g. anm@maatrini.local)" }
-            require(password.length >= 6) { "Password must be at least 6 characters" }
+            require(InputValidators.isValidPasswordLength(password)) { "Password must be 6 to 12 characters" }
             require(teamPassphrase.size >= 8) { "Sub-Centre sync passphrase must be at least 8 characters" }
 
             val auth = signUpOrSignIn(email.trim(), password, fullName.trim())
@@ -185,7 +185,7 @@ class SyncManager(
             require(InviteCodeHelper.isValid(normalizedCode)) { "Invite code must be 8 characters (e.g. A1B2-C3D4)" }
             require(fullName.trim().length >= 2) { "Your name must be at least 2 characters" }
             require(email.contains("@")) { "Enter a valid login ID / email (e.g. asha1@maatrini.local)" }
-            require(password.length >= 6) { "Password must be at least 6 characters" }
+            require(InputValidators.isValidPasswordLength(password)) { "Password must be 6 to 12 characters" }
             require(teamPassphrase.size >= 8) { "Sub-Centre sync passphrase must be at least 8 characters" }
 
             val auth = signUpOrSignIn(email.trim(), password, fullName.trim())
@@ -269,9 +269,28 @@ class SyncManager(
         }
     }
 
+    fun currentDeviceId(): String = session.getOrCreateDeviceId()
+
+    suspend fun listMyActiveDevices(): Result<ActiveDevicesResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (token, _) = ensureValidSession(forceProfileCheck = false)
+            // Touch current device heartbeat before listing so "This device" always shows up-to-date.
+            runCatching {
+                client.verifyStaffDevice(token, session.getOrCreateDeviceId(), currentDeviceName())
+            }
+            val result = client.listMyStaffDevices(token)
+            val thisId = session.getOrCreateDeviceId()
+            val sorted = result.devices.sortedWith(
+                compareByDescending<StaffActiveDevice> { it.deviceId == thisId }
+                    .thenByDescending { it.lastSeenAtIso },
+            )
+            result.copy(devices = sorted)
+        }
+    }
+
     suspend fun changeLoginPassword(newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            require(newPassword.length >= 6) { "New password must be at least 6 characters." }
+            require(InputValidators.isValidPasswordLength(newPassword)) { "New password must be 6 to 12 characters." }
             val (token, _) = ensureValidSession(forceProfileCheck = false)
             client.updatePassword(token, newPassword)
         }
@@ -305,7 +324,7 @@ class SyncManager(
         runCatching {
             require(email.contains("@")) { "Enter your Staff Login ID / email." }
             require(answer.trim().length >= 2) { "Enter your recovery answer." }
-            require(newPassword.length >= 6) { "New password must be at least 6 characters." }
+            require(InputValidators.isValidPasswordLength(newPassword)) { "New password must be 6 to 12 characters." }
             val res = client.resetPasswordWithRecovery(email.trim(), answer.trim(), newPassword)
             if (!res.ok) {
                 throw SyncException(res.error.ifBlank { "Could not reset password." })

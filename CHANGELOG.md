@@ -2,6 +2,13 @@
 
 All notable changes to **Maatrini** are documented in this file.
 
+## [5.0.3-beta] — 2027-01-02
+
+### Multi-Device Expansion (Max 3), Profile Active Devices & Password Policy
+- **Max 3 Simultaneous Devices Per Account:** Increased the per-account simultaneous login limit from 2 to **3 devices** across Supabase (`supabase_v5_3_devices_and_password_policy.sql`) and the Android app.
+- **Active Devices Inspector in My Profile:** Signed-in ANM and ASHA accounts can now view all active signed-in devices directly in **My Profile** (device count `N / 3`, device model names, `This device` vs `Active` badges, last active time, sign-in date, and one-tap refresh).
+- **6–12 Character Password Policy:** Enforced a **6 to 12 character** password range across new ANM registration, invite sign-up, Change Login Password, and Forgot Password recovery (while existing signed-up accounts can still sign in cleanly).
+
 ## [5.0.2-beta] — 2027-01-01
 
 ### Branding, Battery Quiescence, Low-RAM Auto-Detect & Smart Obstetric Flow

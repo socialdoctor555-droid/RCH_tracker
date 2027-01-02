@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/socialdoctor555-droid/e-Maatrini/releases"><img src="https://img.shields.io/github/v/release/socialdoctor555-droid/e-Maatrini?include_prereleases&style=for-the-badge&color=0D9488&label=Latest%20APK" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-5.0.2--beta-DF6589?style=for-the-badge" alt="Version 5.0.2-beta" />
+  <img src="https://img.shields.io/badge/Version-5.0.3--beta-DF6589?style=for-the-badge" alt="Version 5.0.3-beta" />
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026–37)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Security-SQLCipher%20%2B%20AES--256%20E2EE-2563EB?style=for-the-badge&logo=sqlite&logoColor=white" alt="Encrypted Storage" />
   <img src="https://img.shields.io/badge/Cost-Free%20for%20Sub--Centres-7C3AED?style=for-the-badge" alt="Free for Sub-Centres" />
@@ -37,7 +37,7 @@
 
 **Meet `Maatrini`** — your entire sub-centre's maternal, newborn & child immunization register in your pocket, shared securely across your ANMs and ASHAs.
 
-| Everyday Paper Struggle | With **Maatrini (v5.0.2-beta)** |
+| Everyday Paper Struggle | With **Maatrini (v5.0.3-beta)** |
 | :--- | :--- |
 | Flipping through worn-out registers to find one mother | **Instant Global Search** by Name, Husband/Guardian, Mobile, or ABHA ID |
 | Chasing ASHAs for hardcopies of vitals, reports, or IDs | **Live ASHA ↔ ANM Sync** with encrypted multi-page lab reports & automatic local photo backup |
@@ -58,7 +58,7 @@ Switch cleanly anytime in **Settings → Sync Mode** (mutually exclusive — ena
 - 👩‍⚕️ **Sub-Centre Governance (v5.0):**
   - **Max 3 Co-ANMs per Sub-Centre** sharing equal add, edit, and delete rights over mothers, areas, invites, and staff.
   - **Max 5 ASHAs per Area** with database-level Row-Level Security (RLS) isolation and all allotted ASHA names shown in the left Sidebar.
-  - **Max 2 Active Devices per Account** — signing in on a 3rd device prompts to confirm logging out previous devices.
+  - **Max 3 Active Devices per Account** — inspect all signed-in devices in **My Profile**; signing in on a 4th device prompts to confirm logging out previous devices.
 
 ---
 
@@ -115,7 +115,7 @@ Switch cleanly anytime in **Settings → Sync Mode** (mutually exclusive — ena
 - 🔐 **Encrypted Local Vault:** Room database encrypted with **SQLCipher (AES-256)**; local keys protected by **Android Keystore (`AES/GCM/NoPadding`)**.
 - 🛡️ **Client-Side E2EE for Synced Sensitive Docs:** Optional government ID numbers and compressed card/report photos are encrypted on-device with **AES-256-GCM** using your shared **Sub-Centre Sync Passphrase** before upload, and temporary cloud photos auto-clear once backed up locally.
 - 🚫 **Zero UIDAI / Online Verification:** ID fields and card photos are strictly optional, masked by default, excluded from search and CSV exports, and perform zero UIDAI/e-KYC calls.
-- 🔒 **App Lock, Device Cap & Screenshot Protection:** Optional PIN + biometric unlock, 60-second background auto re-lock, max 2 devices per account, `android:allowBackup="false"`, and app-wide `FLAG_SECURE`.
+- 🔒 **App Lock, Device Cap & Screenshot Protection:** Optional PIN + biometric unlock, 60-second background auto re-lock, max 3 devices per account, `android:allowBackup="false"`, and app-wide `FLAG_SECURE`.
 - 🚨 **Instant Lost-Phone Revocation:** Any active ANM can deactivate a lost or reassigned ASHA device immediately from **Manage ASHA & ANM Staff**.
 
 ---
@@ -156,7 +156,7 @@ All schedules and high-risk thresholds live in auditable domain modules: [`Clini
 - **GitHub Actions Secrets** (*Settings → Secrets and variables → Actions*):
   - Signing: `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
   - Sync backend: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
-- **Release Tag Pattern:** Push a tag starting with `sync-v` (e.g., `sync-v5.0.2-beta`) to trigger automated signed APK attachment on GitHub Releases (tags containing `-beta`, `-rc`, or `-alpha` are automatically marked as Pre-releases).
+- **Release Tag Pattern:** Push a tag starting with `sync-v` (e.g., `sync-v5.0.3-beta`) to trigger automated signed APK attachment on GitHub Releases (tags containing `-beta`, `-rc`, or `-alpha` are automatically marked as Pre-releases).
 
 </details>
 

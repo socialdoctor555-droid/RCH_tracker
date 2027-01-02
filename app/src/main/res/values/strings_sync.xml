@@ -89,7 +89,7 @@
     <string name="sync_full_name_placeholder">e.g., Meena or Anita</string>
     <string name="sync_invite_code_label">Invite code (8 chars)</string>
     <string name="sync_invite_code_placeholder">e.g., A1B2-C3D4</string>
-    <string name="sync_password_min_label">Create password (6+ chars)</string>
+    <string name="sync_password_min_label">Create password (6–12 chars)</string>
     <string name="sync_login_id_tip">Use a simple login ID ending in @maatrini.local (no real email required).</string>
     <string name="sync_create_subcentre_btn">Create &amp; start</string>
     <string name="sync_join_subcentre_btn">Join &amp; sync</string>

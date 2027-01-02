@@ -12,8 +12,10 @@ object InputValidators {
     const val UWIN_RCH_DIGITS = 14
     const val MAX_CO_ANMS = 3
     const val MAX_ASHAS_PER_AREA = 5
-    const val MAX_DEVICES_PER_ACCOUNT = 2
+    const val MAX_DEVICES_PER_ACCOUNT = 3
     const val MAX_OBSTETRIC_VALUE = 9
+    const val PASSWORD_MIN_LENGTH = 6
+    const val PASSWORD_MAX_LENGTH = 12
 
     /**
      * Person name / caste / descriptive label without digits:
@@ -94,6 +96,10 @@ object InputValidators {
     }
 
     fun containsDigits(raw: String): Boolean = raw.any { it.isDigit() }
+
+    /** Account login passwords must be between 6 and 12 characters. */
+    fun isValidPasswordLength(raw: String): Boolean =
+        raw.length in PASSWORD_MIN_LENGTH..PASSWORD_MAX_LENGTH
 
     fun isValidMobileOptional(raw: String): Boolean {
         val clean = raw.trim()

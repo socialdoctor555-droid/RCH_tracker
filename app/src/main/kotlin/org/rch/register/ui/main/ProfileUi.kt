@@ -46,9 +46,11 @@ import org.rch.register.data.db.AreaEntity
 import org.rch.register.data.db.VisitPhotoPaths
 import org.rch.register.data.sync.LoginMethod
 import org.rch.register.data.sync.ProfileActivityStore
+import org.rch.register.data.sync.StaffActiveDevice
 import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.SyncMode
 import org.rch.register.di.AppContainer
+import org.rch.register.domain.InputValidators
 import org.rch.register.security.RECOVERY_QUESTION_RES
 import org.rch.register.ui.cupertino.*
 import java.time.Instant
@@ -75,6 +77,19 @@ private data class ProfileDbStats(
     val reportPages: Int = 0,
     val earliestRegDate: LocalDate? = null,
 )
+
+private fun formatDeviceLastSeen(iso: String, nowMs: Long): String {
+    if (iso.isBlank()) return ""
+    val instant = runCatching { Instant.parse(iso) }.getOrNull() ?: return ""
+    val elapsedMs = (nowMs - instant.toEpochMilli()).coerceAtLeast(0L)
+    return if (elapsedMs < 60_000L) "Just now" else AutoBackupManager.formatTimeAgo(elapsedMs)
+}
+
+private fun formatDeviceDate(iso: String): String {
+    if (iso.isBlank()) return ""
+    val instant = runCatching { Instant.parse(iso) }.getOrNull() ?: return ""
+    return instant.atZone(ZoneId.systemDefault()).toLocalDate().format(ProfileDateFmt)
+}
 
 private fun copySecretToClipboard(context: Context, label: String, text: String, sensitive: Boolean) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
@@ -177,6 +192,11 @@ fun ProfileScreen(
 
     var stats by remember { mutableStateOf(ProfileDbStats()) }
     var loadingStats by remember { mutableStateOf(true) }
+    var activeDevices by remember { mutableStateOf<List<StaffActiveDevice>>(emptyList()) }
+    var maxDevicesAllowed by remember { mutableIntStateOf(InputValidators.MAX_DEVICES_PER_ACCOUNT) }
+    var loadingDevices by remember { mutableStateOf(false) }
+    var devicesError by remember { mutableStateOf<String?>(null) }
+    val currentDeviceId = remember(container) { container.syncSession.getOrCreateDeviceId() }
     var revealedPassphrase by remember { mutableStateOf<String?>(null) }
     var showPinGate by remember { mutableStateOf(false) }
     var showChangePassphrase by rememberSaveable { mutableStateOf(false) }
@@ -271,6 +291,19 @@ fun ProfileScreen(
         loadingStats = false
         if (isSupabase) {
             container.syncManager.refreshProfileMetadata()
+            loadingDevices = true
+            devicesError = null
+            val devRes = container.syncManager.listMyActiveDevices()
+            loadingDevices = false
+            devRes.onSuccess { res ->
+                activeDevices = res.devices
+                maxDevicesAllowed = res.maxDevices
+            }.onFailure { err ->
+                devicesError = err.message
+            }
+        } else {
+            activeDevices = emptyList()
+            devicesError = null
         }
     }
 
@@ -545,6 +578,102 @@ fun ProfileScreen(
             }
         }
 
+        // 2b. Active Signed-In Devices (up to 3 simultaneous devices per account)
+        if (isSupabase) {
+            val devNowMs = remember(activeDevices, loadingDevices) { System.currentTimeMillis() }
+            val devCount = activeDevices.size
+            val countPillTone = when {
+                devCount >= maxDevicesAllowed -> c.ancMissed
+                devCount >= 2 -> c.deliveryDue
+                else -> c.noRisk
+            }
+            InsetGroupedSection(header = stringResource(R.string.prof_sec_devices)) {
+                row {
+                    GroupedRow(
+                        title = stringResource(R.string.prof_devices_summary_title),
+                        subtitle = stringResource(R.string.prof_devices_summary_sub, maxDevicesAllowed),
+                        icon = R.drawable.ic_phone,
+                        iconTone = countPillTone,
+                        showChevron = false,
+                        trailing = {
+                            if (loadingDevices) {
+                                CupertinoSpinner(size = 18.dp)
+                            } else {
+                                Pill(
+                                    stringResource(R.string.prof_devices_count_pill, devCount, maxDevicesAllowed),
+                                    countPillTone,
+                                )
+                            }
+                        },
+                    )
+                }
+                if (activeDevices.isNotEmpty()) {
+                    activeDevices.forEach { dev ->
+                        val isThisDevice = dev.deviceId == currentDeviceId
+                        val lastSeen = formatDeviceLastSeen(dev.lastSeenAtIso, devNowMs)
+                        val signedInDate = formatDeviceDate(dev.createdAtIso)
+                        row(58.dp) {
+                            val subText = buildList {
+                                if (lastSeen.isNotBlank()) add(stringResource(R.string.prof_device_last_active, lastSeen))
+                                if (signedInDate.isNotBlank()) add(stringResource(R.string.prof_device_signed_in, signedInDate))
+                            }.joinToString(" · ").ifBlank { stringResource(R.string.prof_device_active_fallback) }
+                            GroupedRow(
+                                title = dev.deviceName,
+                                subtitle = subText,
+                                icon = R.drawable.ic_phone,
+                                iconTone = if (isThisDevice) c.noRisk else c.deliveryDue,
+                                showChevron = false,
+                                trailing = {
+                                    Pill(
+                                        stringResource(
+                                            if (isThisDevice) R.string.prof_device_this_pill else R.string.prof_device_other_pill,
+                                        ),
+                                        if (isThisDevice) c.noRisk else c.deliveryDue,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                } else if (!loadingDevices) {
+                    row {
+                        PinkText(
+                            devicesError ?: stringResource(R.string.prof_devices_empty_hint),
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            PinkType.footnote,
+                            if (devicesError != null) c.highRisk.ink else c.textSecondary,
+                        )
+                    }
+                }
+                row {
+                    Box(Modifier.padding(12.dp)) {
+                        CupertinoButton(
+                            text = stringResource(
+                                if (loadingDevices) R.string.prof_devices_refreshing else R.string.prof_devices_refresh,
+                            ),
+                            onClick = {
+                                scope.launch {
+                                    loadingDevices = true
+                                    devicesError = null
+                                    val devRes = container.syncManager.listMyActiveDevices()
+                                    loadingDevices = false
+                                    devRes.onSuccess { res ->
+                                        activeDevices = res.devices
+                                        maxDevicesAllowed = res.maxDevices
+                                    }.onFailure { err ->
+                                        devicesError = err.message
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            kind = ButtonKind.SOFT,
+                            enabled = !loadingDevices,
+                            icon = R.drawable.ic_sync,
+                        )
+                    }
+                }
+            }
+        }
+
         // 3. Register Statistics (Since Beginning)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PinkText(
@@ -691,7 +820,7 @@ fun ProfileScreen(
                                         text = stringResource(R.string.prof_passphrase_copy),
                                         onClick = {
                                             revealedPassphrase?.let { secret ->
-                                                copySecretToClipboard(context, "e-Maatrini Sync Passphrase", secret, sensitive = true)
+                                                copySecretToClipboard(context, "Maatrini Sync Passphrase", secret, sensitive = true)
                                                 statusErr = false
                                                 statusMsg = passphraseCopiedMsg
                                             }
@@ -1125,6 +1254,7 @@ private fun ChangeLoginPasswordSheet(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val mismatchMsg = stringResource(R.string.prof_change_pw_mismatch)
+    val lengthErrMsg = stringResource(R.string.prof_change_pw_length_err)
 
     CupertinoSheet(
         visible = true,
@@ -1133,14 +1263,14 @@ private fun ChangeLoginPasswordSheet(
     ) {
         CupertinoTextField(
             value = pw1,
-            onValueChange = { pw1 = it; error = null },
+            onValueChange = { if (it.length <= InputValidators.PASSWORD_MAX_LENGTH) { pw1 = it; error = null } },
             label = stringResource(R.string.prof_change_pw_new),
             enabled = !busy,
             visualTransformation = PasswordVisualTransformation(),
         )
         CupertinoTextField(
             value = pw2,
-            onValueChange = { pw2 = it; error = null },
+            onValueChange = { if (it.length <= InputValidators.PASSWORD_MAX_LENGTH) { pw2 = it; error = null } },
             label = stringResource(R.string.prof_change_pw_confirm),
             enabled = !busy,
             visualTransformation = PasswordVisualTransformation(),
@@ -1157,6 +1287,10 @@ private fun ChangeLoginPasswordSheet(
             CupertinoButton(
                 stringResource(R.string.action_save),
                 {
+                    if (!InputValidators.isValidPasswordLength(pw1)) {
+                        error = lengthErrMsg
+                        return@CupertinoButton
+                    }
                     if (pw1 != pw2) {
                         error = mismatchMsg
                         return@CupertinoButton
@@ -1177,7 +1311,7 @@ private fun ChangeLoginPasswordSheet(
                 },
                 Modifier.weight(1f),
                 ButtonKind.PRIMARY,
-                enabled = !busy && pw1.length >= 6 && pw2.isNotEmpty(),
+                enabled = !busy && InputValidators.isValidPasswordLength(pw1) && pw2.isNotEmpty(),
             )
         }
     }
@@ -1298,21 +1432,26 @@ fun AccountRecoverySheet(
                     )
                     CupertinoTextField(
                         value = newPw,
-                        onValueChange = { newPw = it; error = null },
+                        onValueChange = { if (it.length <= InputValidators.PASSWORD_MAX_LENGTH) { newPw = it; error = null } },
                         label = stringResource(R.string.prof_change_pw_new),
                         enabled = !busy,
                         visualTransformation = PasswordVisualTransformation(),
                     )
                     CupertinoTextField(
                         value = newPwAgain,
-                        onValueChange = { newPwAgain = it; error = null },
+                        onValueChange = { if (it.length <= InputValidators.PASSWORD_MAX_LENGTH) { newPwAgain = it; error = null } },
                         label = stringResource(R.string.prof_change_pw_confirm),
                         enabled = !busy,
                         visualTransformation = PasswordVisualTransformation(),
                     )
+                    val recLenErr = stringResource(R.string.prof_change_pw_length_err)
                     CupertinoButton(
                         text = stringResource(R.string.rec_reset_btn),
                         onClick = {
+                            if (!InputValidators.isValidPasswordLength(newPw)) {
+                                error = recLenErr
+                                return@CupertinoButton
+                            }
                             if (newPw != newPwAgain) {
                                 error = mismatchMsg
                                 return@CupertinoButton
@@ -1335,7 +1474,7 @@ fun AccountRecoverySheet(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         kind = ButtonKind.PRIMARY,
-                        enabled = !busy && answer.trim().length >= 2 && newPw.length >= 6 && newPwAgain.isNotEmpty(),
+                        enabled = !busy && answer.trim().length >= 2 && InputValidators.isValidPasswordLength(newPw) && newPwAgain.isNotEmpty(),
                     )
                 } else if (checked && !questionFound) {
                     val isLocal = ProfileActivityStore.isLocalOnlyLoginId(email)

@@ -74,7 +74,8 @@
 
     <string name="prof_change_pw_title">Change login password</string>
     <string name="prof_change_pw_sub">Update the password used to sign in to Team Sync</string>
-    <string name="prof_change_pw_new">New password (6+ chars)</string>
+    <string name="prof_change_pw_new">New password (6–12 chars)</string>
+    <string name="prof_change_pw_length_err">Password must be 6 to 12 characters</string>
     <string name="prof_change_pw_confirm">Re-enter new password</string>
     <string name="prof_change_pw_saved">Login password updated successfully</string>
     <string name="prof_change_pw_mismatch">Passwords do not match</string>
@@ -113,4 +114,18 @@
     <string name="prof_avatar_removed">Profile photo removed</string>
     <string name="prof_avatar_failed">Could not save profile photo</string>
     <string name="prof_camera_flip">Flip</string>
+
+    <!-- Active Devices Section inside My Profile (Max 3 simultaneous devices) -->
+    <string name="prof_sec_devices">Active Devices</string>
+    <string name="prof_devices_summary_title">Signed-in devices</string>
+    <string name="prof_devices_summary_sub">Up to %1$d devices can use this account simultaneously</string>
+    <string name="prof_devices_count_pill">%1$d / %2$d</string>
+    <string name="prof_device_this_pill">This device</string>
+    <string name="prof_device_other_pill">Active</string>
+    <string name="prof_device_last_active">Last active %1$s</string>
+    <string name="prof_device_signed_in">Signed in %1$s</string>
+    <string name="prof_device_active_fallback">Signed-in device</string>
+    <string name="prof_devices_empty_hint">Active device list will appear here once synced online.</string>
+    <string name="prof_devices_refresh">Refresh active devices</string>
+    <string name="prof_devices_refreshing">Checking devices…</string>
 </resources>

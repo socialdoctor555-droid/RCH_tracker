@@ -536,4 +536,16 @@ class WhatsAppSyncLogicTest {
         assertEquals(PreviousDelivery.LSCS, decoded[0].deliveryMode)
         assertEquals(PrevPregnancyOutcome.ABORTION, decoded[1].outcome)
     }
+
+    @Test
+    fun v503_deviceLimitAndPasswordLengthPolicy() {
+        assertEquals(3, InputValidators.MAX_DEVICES_PER_ACCOUNT)
+        assertEquals(6, InputValidators.PASSWORD_MIN_LENGTH)
+        assertEquals(12, InputValidators.PASSWORD_MAX_LENGTH)
+        assertFalse(InputValidators.isValidPasswordLength(""))
+        assertFalse(InputValidators.isValidPasswordLength("12345"))
+        assertTrue(InputValidators.isValidPasswordLength("123456"))
+        assertTrue(InputValidators.isValidPasswordLength("maatrini1234"))
+        assertFalse(InputValidators.isValidPasswordLength("1234567890123"))
+    }
 }
