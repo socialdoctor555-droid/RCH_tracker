@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -61,6 +62,8 @@ import org.rch.register.ui.viewmodel.AreaViewModel
 import org.rch.register.ui.viewmodel.BackupViewModel
 import org.rch.register.ui.viewmodel.ViewModels
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -635,18 +638,44 @@ fun SettingsScreen(container: AppContainer, areas: List<AreaEntity>, modifier: M
                     showChevron = true,
                     onClick = null,
                     modifier = Modifier.pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            val startedAt = SystemClock.uptimeMillis()
-                            val up = withTimeoutOrNull(6_000L) {
-                                waitForUpOrCancellation()
-                            }
-                            val heldMs = SystemClock.uptimeMillis() - startedAt
-                            if (up != null) {
-                                infoModal = "about"
-                            } else if (heldMs >= 5_900L) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                showFestiveDialog = true
+                        coroutineScope {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val startedAt = SystemClock.uptimeMillis()
+                                val downPos = down.position
+                                val maxDriftPx = 28.dp.toPx()
+                                var triggered = false
+                                var movedTooFar = false
+                                var cancelled = false
+                                val holdJob = launch {
+                                    delay(6_000L)
+                                    triggered = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showFestiveDialog = true
+                                }
+                                try {
+                                    while (!triggered) {
+                                        val event = awaitPointerEvent(PointerEventPass.Final)
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                        if (change == null || !change.pressed) {
+                                            break
+                                        }
+                                        if ((change.position - downPos).getDistance() > maxDriftPx) {
+                                            movedTooFar = true
+                                            break
+                                        }
+                                        if (change.isConsumed) {
+                                            cancelled = true
+                                            break
+                                        }
+                                    }
+                                } finally {
+                                    holdJob.cancel()
+                                }
+                                val heldMs = SystemClock.uptimeMillis() - startedAt
+                                if (!triggered && !movedTooFar && !cancelled && heldMs < 750L) {
+                                    infoModal = "about"
+                                }
                             }
                         }
                     },
@@ -1140,6 +1169,7 @@ private val FestiveDividerBrush = Brush.horizontalGradient(
 
 @Composable
 private fun FestiveCelebrationDialog(onDismiss: () -> Unit) {
+    val openedAtMs = remember { SystemClock.uptimeMillis() }
     val timeSec = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         var startNanos = -1L
@@ -1163,7 +1193,7 @@ private fun FestiveCelebrationDialog(onDismiss: () -> Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         val up = waitForUpOrCancellation()
-                        if (up != null) onDismiss()
+                        if (up != null && SystemClock.uptimeMillis() - openedAtMs > 350L) onDismiss()
                     }
                 }
                 .safeDrawingPadding()
