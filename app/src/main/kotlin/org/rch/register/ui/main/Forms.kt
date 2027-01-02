@@ -315,7 +315,10 @@ fun WomanForm(container: AppContainer, old: PregnantWomanEntity?, modifier: Modi
             previousDeliveryMode = obSummary.previousDeliveryMode,
             previousStillbirth = obSummary.previousStillbirth,
             previousPreEclampsia = obSummary.previousPreEclampsia,
-            previousComplicationsNotes = if (isFirstPregnancy) "" else ObstetricHistory.encode(prevPlainNotes, effectivePrevRecords),
+            previousComplicationsNotes = JananiEnrollment.withEnrolled(
+                rawNotes = if (isFirstPregnancy) "" else ObstetricHistory.encode(prevPlainNotes, effectivePrevRecords),
+                enrolled = JananiEnrollment.isEnrolled(old?.previousComplicationsNotes),
+            ),
             bloodGroup = f.optional("bloodGroup"),
             hbsAgStatus = f.pick("hbsAgStatus", TestResult.NOT_DONE),
             malariaStatus = f.pick("malariaStatus", TestResult.NOT_DONE),

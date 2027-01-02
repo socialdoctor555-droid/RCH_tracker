@@ -63,6 +63,7 @@ import org.rch.register.data.sync.SyncMode
 import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
 import org.rch.register.di.AppContainer
+import org.rch.register.domain.JananiEnrollment
 import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.viewmodel.AreaViewModel
 import org.rch.register.ui.viewmodel.ViewModels
@@ -260,6 +261,11 @@ private fun MainScreenBody(
             route = "pw:$id"
         }
     }
+    val jananiPendingCount = remember(dashboardSummaries) {
+        dashboardSummaries.count {
+            JananiEnrollment.isPendingForDashboard(it.woman.status, it.woman.previousComplicationsNotes)
+        }
+    }
     val hasDueAlertsToday = remember(dashboardSummaries, immStats) {
         immStats.dueCount > 0 || immStats.overdueCount > 0 ||
             dashboardSummaries.any { it.ancDue || it.ancMissed || it.deliveryDue || it.pncDue || it.hbncDueBabies > 0 }
@@ -447,6 +453,18 @@ private fun MainScreenBody(
                             onOpenWomanTab = openWomanTabFromNotifications,
                             modifier = content,
                         )
+                        activeRoute == "janani:pending" -> JananiPendingListScreen(
+                            container = container,
+                            areas = areas,
+                            summaries = dashboardSummaries,
+                            onBack = { go("home") },
+                            onWoman = { pwId ->
+                                pwReturnRoute = "janani:pending"
+                                pwInitialTab = 0
+                                route = "pw:$pwId"
+                            },
+                            modifier = content,
+                        )
                         activeRoute == "imm:due" || activeRoute == "imm:overdue" -> {
                             val overdueOnly = activeRoute == "imm:overdue"
                             ImmunizationListScreen(
@@ -482,6 +500,8 @@ private fun MainScreenBody(
                             onImmunizationOverdue = { go("imm:overdue") },
                             immunizationDueCount = immStats.dueCount,
                             immunizationOverdueCount = immStats.overdueCount,
+                            onJananiPending = { go("janani:pending") },
+                            jananiPendingCount = jananiPendingCount,
                             onExtra = { go("extra:$it") },
                             onWoman = openWomanFromHome,
                             modifier = content,

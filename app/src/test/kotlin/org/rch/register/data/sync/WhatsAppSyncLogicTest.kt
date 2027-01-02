@@ -3,7 +3,9 @@ package org.rch.register.data.sync
 import org.junit.Assert.*
 import org.junit.Test
 import org.rch.register.domain.InputValidators
+import org.rch.register.domain.JananiEnrollment
 import org.rch.register.domain.ObstetricHistory
+import org.rch.register.domain.PwStatus
 import org.rch.register.domain.PrevAbortionType
 import org.rch.register.domain.PrevPregnancyOutcome
 import org.rch.register.domain.PreviousDelivery
@@ -547,5 +549,37 @@ class WhatsAppSyncLogicTest {
         assertTrue(InputValidators.isValidPasswordLength("123456"))
         assertTrue(InputValidators.isValidPasswordLength("maatrini1234"))
         assertFalse(InputValidators.isValidPasswordLength("1234567890123"))
+    }
+
+    @Test
+    fun v504_jananiEnrollment_tracksPendingAndPreservesObstetricNotes() {
+        // Default: not enrolled -> pending for ACTIVE_ANC & DELIVERED_PNC_HBNC, not for MIGRATED_OUT/CLOSED
+        assertFalse(JananiEnrollment.isEnrolled(""))
+        assertTrue(JananiEnrollment.isPendingForDashboard(PwStatus.ACTIVE_ANC, ""))
+        assertTrue(JananiEnrollment.isPendingForDashboard(PwStatus.DELIVERED_PNC_HBNC, ""))
+        assertFalse(JananiEnrollment.isPendingForDashboard(PwStatus.MIGRATED_OUT, ""))
+        assertFalse(JananiEnrollment.isPendingForDashboard(PwStatus.CLOSED, ""))
+
+        // Mark enrolled on Primigravida (empty notes) -> cleared from pending, plain notes stay empty
+        val primiEnrolled = JananiEnrollment.withEnrolled("", true)
+        assertTrue(JananiEnrollment.isEnrolled(primiEnrolled))
+        assertFalse(JananiEnrollment.isPendingForDashboard(PwStatus.ACTIVE_ANC, primiEnrolled))
+        assertEquals("", ObstetricHistory.extractPlainNotes(primiEnrolled))
+        assertTrue(ObstetricHistory.parseRecords(primiEnrolled).isEmpty())
+
+        // Mark enrolled alongside ObstetricHistory records -> preserves both cleanly
+        val prev = listOf(PreviousPregnancyRecord(index = 1, outcome = PrevPregnancyOutcome.LIVE_BIRTH))
+        val obEncoded = ObstetricHistory.encode("Managed at PHC", prev)
+        val combined = JananiEnrollment.withEnrolled(obEncoded, true)
+        assertTrue(JananiEnrollment.isEnrolled(combined))
+        assertEquals("Managed at PHC", ObstetricHistory.extractPlainNotes(combined))
+        assertEquals(1, ObstetricHistory.parseRecords(combined).size)
+
+        // Toggle back OFF -> returns to Janani Pending while keeping OBH data intact
+        val toggledOff = JananiEnrollment.withEnrolled(combined, false)
+        assertFalse(JananiEnrollment.isEnrolled(toggledOff))
+        assertTrue(JananiEnrollment.isPendingForDashboard(PwStatus.ACTIVE_ANC, toggledOff))
+        assertEquals("Managed at PHC", ObstetricHistory.extractPlainNotes(toggledOff))
+        assertEquals(1, ObstetricHistory.parseRecords(toggledOff).size)
     }
 }

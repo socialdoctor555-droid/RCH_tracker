@@ -59,4 +59,11 @@
     <string name="v5_ob_abortion_date">Abortion date (optional)</string>
     <string name="v5_ob_risk_banner_title">Obstetric High-Risk Factors Identified (MoHFW / PMSMA)</string>
     <string name="v5_ob_summary_header">Prior Delivery &amp; Td History</string>
+
+    <!-- Janani Portal Enrollment Tracking (Local & Synced Checklist) -->
+    <string name="kpi_janani_pending">Janani Pending</string>
+    <string name="janani_enrolled_title">Enrolled in Janani</string>
+    <string name="janani_enrolled_yes_sub">Enrolled — cleared from Janani Pending</string>
+    <string name="janani_enrolled_no_sub">Not enrolled yet — listed in Janani Pending</string>
+    <string name="janani_pending_empty">All active and delivered mothers are marked enrolled in Janani.</string>
 </resources>

@@ -40,6 +40,7 @@ import org.rch.register.data.sync.SyncMode
 import org.rch.register.data.sync.SyncRunState
 import org.rch.register.data.sync.SyncSessionState
 import org.rch.register.di.AppContainer
+import org.rch.register.domain.JananiEnrollment
 import org.rch.register.domain.PwStatus
 import org.rch.register.ui.cupertino.*
 import org.rch.register.ui.viewmodel.DashboardViewModel
@@ -111,6 +112,8 @@ fun Dashboard(
     onImmunizationOverdue: () -> Unit = {},
     immunizationDueCount: Int = 0,
     immunizationOverdueCount: Int = 0,
+    onJananiPending: () -> Unit = {},
+    jananiPendingCount: Int = 0,
     onExtra: (String) -> Unit,
     onWoman: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -232,7 +235,7 @@ fun Dashboard(
                 }
                 item(key = "kpis", contentType = "kpis") {
                     val allTiles = remember(columns) {
-                        (Kpi.entries.map { it as Any } + listOf("IMM_DUE", "IMM_OVERDUE")).chunked(columns)
+                        (Kpi.entries.map { it as Any } + listOf("IMM_DUE", "IMM_OVERDUE", "JANANI_PENDING")).chunked(columns)
                     }
                     Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         allTiles.forEachIndexed { rowIdx, group ->
@@ -259,9 +262,19 @@ fun Dashboard(
                                             modifier = Modifier.weight(1f).fillMaxHeight(),
                                             onClick = onImmunizationOverdue,
                                         )
+                                        "JANANI_PENDING" -> DashboardMetricCard(
+                                            icon = R.drawable.ic_janani_pending,
+                                            tone = Pink.colors.ancMissed,
+                                            count = jananiPendingCount,
+                                            label = stringResource(R.string.kpi_janani_pending),
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            onClick = onJananiPending,
+                                        )
                                     }
                                 }
-                                repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                                if (group.size > 1) {
+                                    repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                                }
                             }
                         }
                     }
@@ -879,5 +892,113 @@ private fun WomanRow(container: AppContainer, item: PwSummary, areaName: String,
             ) { PinkIcon(R.drawable.ic_phone, call, tint = colors.accentDeep, size = 20.dp) }
         }
         PinkIcon(R.drawable.ic_chevron_right, null, tint = colors.textTertiary, size = 16.dp)
+    }
+}
+
+@Composable
+fun JananiPendingListScreen(
+    container: AppContainer,
+    areas: List<AreaEntity>,
+    summaries: List<PwSummary>,
+    onBack: () -> Unit,
+    onWoman: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val areaNames = remember(areas) { areas.associate { it.id to displayName(it.name) } }
+    val pendingAll = remember(summaries) {
+        summaries.filter { JananiEnrollment.isPendingForDashboard(it.woman.status, it.woman.previousComplicationsNotes) }
+    }
+    val shown = remember(pendingAll, query, areaNames) {
+        val q = query.trim()
+        if (q.isEmpty()) pendingAll
+        else pendingAll.filter { item ->
+            val w = item.woman
+            val aName = areaNames[w.areaId].orEmpty()
+            w.name.contains(q, true) ||
+                w.husbandOrGuardianName.contains(q, true) ||
+                w.mobileNumber.contains(q) ||
+                w.rchMcpId.orEmpty().contains(q, true) ||
+                aName.contains(q, true)
+        }
+    }
+    val state = rememberLazyListState()
+    val collapsed by remember { derivedStateOf { state.firstVisibleItemIndex > 0 } }
+    val title = stringResource(R.string.kpi_janani_pending)
+    val unassignedArea = stringResource(R.string.v5_area_unassigned)
+
+    Column(modifier.fillMaxSize()) {
+        CupertinoTopBar(
+            title,
+            collapsed,
+            leading = { CircleIconButton(R.drawable.ic_back, stringResource(R.string.back), onBack) },
+        )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val side = if (maxWidth > 872.dp) (maxWidth - 840.dp) / 2 else 16.dp
+            LazyColumn(
+                state = state,
+                modifier = Modifier.fillMaxSize().imePadding(),
+                contentPadding = PaddingValues(
+                    start = side,
+                    end = side,
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp,
+                ),
+            ) {
+                item(key = "title") { CupertinoLargeTitle(title, Modifier.padding(bottom = 12.dp)) }
+                item(key = "search") {
+                    CupertinoSearchBar(
+                        query,
+                        { query = it },
+                        stringResource(R.string.search_hint),
+                        Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                if (shown.isEmpty()) {
+                    item(key = "empty") { EmptyNote(stringResource(R.string.janani_pending_empty)) }
+                } else {
+                    val byArea = shown
+                        .groupBy { areaNames[it.woman.areaId]?.takeIf { n -> n.isNotBlank() } ?: unassignedArea }
+                        .entries
+                        .sortedBy { it.key.lowercase() }
+                    byArea.forEach { (areaTitle, areaWomen) ->
+                        item(key = "jp_hdr_$areaTitle", contentType = "area_header") {
+                            val c = Pink.colors
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PinkIcon(R.drawable.ic_location, null, tint = c.ancMissed.ink, size = 15.dp)
+                                PinkText(
+                                    areaTitle,
+                                    Modifier.weight(1f),
+                                    style = PinkType.headline,
+                                    color = c.textPrimary,
+                                    maxLines = 1,
+                                )
+                                Pill("${areaWomen.size}", c.ancMissed)
+                            }
+                        }
+                        val lastIndex = areaWomen.lastIndex
+                        itemsIndexed(
+                            items = areaWomen,
+                            key = { _, item -> "jp_${areaTitle}_${item.woman.id}" },
+                            contentType = { _, _ -> "woman_row" },
+                        ) { index, item ->
+                            val rowShape = groupedRowShape(index, lastIndex)
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .iosScrollMotion("jp_${item.woman.id}")
+                                    .clip(rowShape)
+                                    .background(Pink.colors.surface),
+                            ) {
+                                if (index > 0) Hairline(startInset = 68.dp)
+                                WomanRow(container, item, areaName = "") { onWoman(item.woman.id) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

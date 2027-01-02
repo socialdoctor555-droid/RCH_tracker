@@ -2,6 +2,12 @@
 
 All notable changes to **Maatrini** are documented in this file.
 
+## [5.0.4-beta] — 2027-01-02
+
+### Janani Pending Dashboard Card & Profile Enrollment Tracker
+- **Dashboard `Janani Pending` Card:** Added a live **`Janani Pending`** card to the Dashboard tracking active and delivered mothers not yet marked as enrolled in JANANI, opening into a searchable **area-wise grouped list**.
+- **Mother Profile Enrollment Toggle:** Added an **`Enrolled in Janani`** switch card directly between the Profile header actions (`Edit` / `Change status`) and the `Profile & ID` tab bar — toggling it ON clears the mother from `Janani Pending` immediately and syncs automatically across ANM and ASHA devices with zero schema changes.
+
 ## [5.0.3-beta] — 2027-01-02
 
 ### Multi-Device Expansion (Max 3), Profile Active Devices & Password Policy

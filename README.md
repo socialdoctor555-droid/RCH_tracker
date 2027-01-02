@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/socialdoctor555-droid/e-Maatrini/releases"><img src="https://img.shields.io/github/v/release/socialdoctor555-droid/e-Maatrini?include_prereleases&style=for-the-badge&color=0D9488&label=Latest%20APK" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Version-5.0.3--beta-DF6589?style=for-the-badge" alt="Version 5.0.3-beta" />
+  <img src="https://img.shields.io/badge/Version-5.0.4--beta-DF6589?style=for-the-badge" alt="Version 5.0.4-beta" />
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026–37)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Security-SQLCipher%20%2B%20AES--256%20E2EE-2563EB?style=for-the-badge&logo=sqlite&logoColor=white" alt="Encrypted Storage" />
   <img src="https://img.shields.io/badge/Cost-Free%20for%20Sub--Centres-7C3AED?style=for-the-badge" alt="Free for Sub-Centres" />
@@ -37,12 +37,12 @@
 
 **Meet `Maatrini`** — your entire sub-centre's maternal, newborn & child immunization register in your pocket, shared securely across your ANMs and ASHAs.
 
-| Everyday Paper Struggle | With **Maatrini (v5.0.3-beta)** |
+| Everyday Paper Struggle | With **Maatrini (v5.0.4-beta)** |
 | :--- | :--- |
 | Flipping through worn-out registers to find one mother | **Instant Global Search** by Name, Husband/Guardian, Mobile, or ABHA ID |
 | Chasing ASHAs for hardcopies of vitals, reports, or IDs | **Live ASHA ↔ ANM Sync** with encrypted multi-page lab reports & automatic local photo backup |
 | Large villages with multiple ASHAs or joint ANMs | **Up to 3 Co-ANMs per Sub-Centre** (equal rights) & **up to 5 ASHAs per Area** |
-| Missing due ANC, high-risk mothers, or child vaccines | **8 Colour-Coded Live KPI Cards** + **Area-Wise Lists** + **Smart Notification Center** |
+| Missing due ANC, high-risk mothers, or child vaccines | **9 Colour-Coded Live KPI Cards (incl. Janani Pending)** + **Area-Wise Lists** + **Smart Notification Center** |
 | Accidental typos (digits in names, extra digits in IDs/vitals) | **Strict Validation**, mandatory DOB with auto-Age, & **Cupertino Scrolling Wheel Pickers** |
 | Zero mobile signal in remote hamlets | **100% Offline-First** — save locally with zero signal; sync via WhatsApp `.rchsync` or Supabase Cloud |
 
@@ -156,7 +156,7 @@ All schedules and high-risk thresholds live in auditable domain modules: [`Clini
 - **GitHub Actions Secrets** (*Settings → Secrets and variables → Actions*):
   - Signing: `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
   - Sync backend: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
-- **Release Tag Pattern:** Push a tag starting with `sync-v` (e.g., `sync-v5.0.3-beta`) to trigger automated signed APK attachment on GitHub Releases (tags containing `-beta`, `-rc`, or `-alpha` are automatically marked as Pre-releases).
+- **Release Tag Pattern:** Push a tag starting with `sync-v` (e.g., `sync-v5.0.4-beta`) to trigger automated signed APK attachment on GitHub Releases (tags containing `-beta`, `-rc`, or `-alpha` are automatically marked as Pre-releases).
 
 </details>
 

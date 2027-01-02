@@ -106,13 +106,14 @@ object ObstetricHistory {
     }
 
     fun extractPlainNotes(raw: String): String {
-        val start = raw.indexOf(MARKER_PREFIX)
-        if (start < 0) return raw.trim()
-        val end = raw.indexOf(MARKER_SUFFIX, start + MARKER_PREFIX.length)
+        val withoutJanani = JananiEnrollment.stripMarker(raw)
+        val start = withoutJanani.indexOf(MARKER_PREFIX)
+        if (start < 0) return withoutJanani.trim()
+        val end = withoutJanani.indexOf(MARKER_SUFFIX, start + MARKER_PREFIX.length)
         return if (end > start) {
-            (raw.substring(0, start) + raw.substring(end + 1)).trim()
+            (withoutJanani.substring(0, start) + withoutJanani.substring(end + 1)).trim()
         } else {
-            raw.substring(0, start).trim()
+            withoutJanani.substring(0, start).trim()
         }
     }
 

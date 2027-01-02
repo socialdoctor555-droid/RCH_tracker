@@ -41,6 +41,7 @@ import org.rch.register.data.sync.StaffRole
 import org.rch.register.data.sync.SyncManager
 import org.rch.register.di.AppContainer
 import org.rch.register.domain.DueState
+import org.rch.register.domain.JananiEnrollment
 import org.rch.register.domain.ObstetricHistory
 import org.rch.register.domain.PwStatus
 import org.rch.register.domain.TdDose
@@ -100,6 +101,7 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initia
     var showDeleteMother by remember { mutableStateOf(false) }
     var deletingMother by remember { mutableStateOf(false) }
     var deleteMotherError by remember { mutableStateOf<String?>(null) }
+    var savingJanani by remember { mutableStateOf(false) }
     val canDeleteMother = SyncManager.canDeleteMother(syncSession)
 
     val d = detail ?: return
@@ -288,6 +290,61 @@ fun DetailScreen(container: AppContainer, pwId: Long, modifier: Modifier, initia
                         }
                     }
                 }
+            }
+
+            val jananiEnrolled = remember(w.previousComplicationsNotes) {
+                JananiEnrollment.isEnrolled(w.previousComplicationsNotes)
+            }
+            val jananiTone = if (jananiEnrolled) colors.noRisk else colors.ancMissed
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(DetailCardShape)
+                    .background(colors.surface)
+                    .border(
+                        width = if (!jananiEnrolled) 1.dp else 0.5.dp,
+                        color = if (!jananiEnrolled) colors.ancMissed.ink.copy(alpha = 0.4f)
+                        else if (colors.isDark) colors.hairline else colors.surface,
+                        shape = DetailCardShape,
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                IconBadge(
+                    icon = if (jananiEnrolled) R.drawable.ic_check else R.drawable.ic_janani_pending,
+                    tone = jananiTone,
+                    size = 36.dp,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    PinkText(stringResource(R.string.janani_enrolled_title), style = PinkType.headline)
+                    PinkText(
+                        stringResource(
+                            if (jananiEnrolled) R.string.janani_enrolled_yes_sub
+                            else R.string.janani_enrolled_no_sub,
+                        ),
+                        style = PinkType.caption,
+                        color = if (jananiEnrolled) colors.noRisk.ink else colors.ancMissed.ink,
+                    )
+                }
+                CupertinoSwitch(
+                    checked = jananiEnrolled,
+                    enabled = !savingJanani,
+                    onCheckedChange = { checked ->
+                        savingJanani = true
+                        val updatedNotes = JananiEnrollment.withEnrolled(w.previousComplicationsNotes, checked)
+                        detailScope.launch {
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    container.repository.saveWoman(
+                                        w.copy(previousComplicationsNotes = updatedNotes),
+                                        null,
+                                    )
+                                }
+                            }
+                            savingJanani = false
+                        }
+                    },
+                )
             }
 
             val tProfile = stringResource(S.f_tab_profile)
